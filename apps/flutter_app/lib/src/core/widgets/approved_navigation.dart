@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -30,9 +31,11 @@ class ApprovedBrokerNavigation extends StatelessWidget {
     // Floating pill that sits low on the screen (small gap below it, so the
     // home-bar area is used). Inside: 12 above the icons, 20 below them, so
     // the icons sit slightly high, not centred. Side margin 12.
+    // Android: phones with the three navigation buttons have no home-bar
+    // space to use, so keep the pill above the system buttons there.
     return SafeArea(
       top: false,
-      bottom: false,
+      bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         padding: const EdgeInsets.fromLTRB(8, 12, 8, 20),

@@ -1594,3 +1594,13 @@ verification: flutter analyze clean; test/tk2 46/46 (staging and Ajay's branch);
 ## Change 98 (16 Nov 2026): missing details are shown, not just marked
 
 Add / edit property (broker app, TK2 and the main app): when Next or Save property is tapped with something missing, the parts are still marked in red, and now the first one is also brought on screen above the bottom bar (the page scrolls to it), a missing text box gets the cursor, and the phone gives a light tap. Before, a red box below the fold (e.g. "Choose the furnishing" behind the Save bar, or the size on the address step) could stay out of sight. `broker_property_screen.dart` (`_mark`), test in `test/broker_property_test.dart`.
+
+## Change 99 (2 Dec 2026): TK2 broker app on Android (installable APK)
+
+Branch `fix/tk2-android-apk` (on top of Change 98). Same app and flows as the iPhone build (demo: data on the phone, login code 123456); only Android-specific adjustments:
+- `android/app/src/main/AndroidManifest.xml` `<queries>`: declares https, tel (VIEW/DIAL), sms (VIEW/SENDTO), whatsapp scheme and the WhatsApp packages. Android 11+ hides other apps without this, so "Tap to call", "WhatsApp TrustKeyper" (Help) and "Send link to owner → WhatsApp" did nothing or fell back to the browser.
+- `lib/main_tk2.dart`: on Android only, dark status-bar icons and a white navigation bar with dark buttons (white screens; default could draw white icons on white).
+- `lib/src/core/widgets/approved_navigation.dart`: on Android only, the bottom bar keeps clear of the system navigation buttons (`SafeArea(bottom: true)`); iPhone keeps using the home-bar area as before.
+- Build: `flutter build apk --release -t lib/main_tk2.dart --target-platform android-arm,android-arm64` with signing passed by the existing `TRUSTKEYPER_UPLOAD_*` environment variables (no file in the repo). The test key is kept outside the repo (see docs/TRUSTKEEPER2-MOBILE.md, "Android APK for direct install"). App id `com.trustkeyper.mobile`, label "TrustKeyper", version 2.0.0 (47).
+- Tests: `flutter test test/tk2 test/broker_property_test.dart` pass. 12 failures in `test/design_layout_test.dart` and `test/build44_design_test.dart` also fail on staging without this change (font/golden environment), not caused by it.
+

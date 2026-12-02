@@ -67,3 +67,25 @@ with `bundletool`. If Google Play re-signs the app, register the public Play
 app-signing certificate fingerprints on the staging Firebase Android app before
 testing OTP from that track. This staging app uses test bookings, and real
 payments and agreement signing are outside the pilot.
+
+## Android APK for direct install (demo build)
+
+For installing the broker app on an Android phone without Google Play (same demo
+build as the iPhone: data on the phone, login code 123456). From `apps/flutter_app`:
+
+```bash
+export TRUSTKEYPER_UPLOAD_STORE_FILE=/path/outside/repo/tk2-test-release.jks \
+       TRUSTKEYPER_UPLOAD_KEY_ALIAS=tk2 \
+       TRUSTKEYPER_UPLOAD_STORE_PASSWORD=... TRUSTKEYPER_UPLOAD_KEY_PASSWORD=... \
+       TRUSTKEYPER_SKIP_CRASHLYTICS_UPLOAD=true
+flutter build apk --release -t lib/main_tk2.dart --target-platform android-arm,android-arm64
+```
+
+Output: `build/app/outputs/flutter-apk/app-release.apk`. The test key (`tk2-test-release.jks`
+with its `key.properties`) is kept on Aman's Mac in `~/Documents/TrustKeyper-Android-signing/`,
+never in the repo. Every later APK must be signed with the same key or Android refuses to
+install it over the earlier one. This key is not the Play upload key; Play builds keep using
+`./scripts/build-flutter-aab.ps1 -Tk2Staging`. The APK uses the app id `com.trustkeyper.mobile`,
+so it cannot be installed next to a Play-installed TrustKeyper app signed with another key.
+Gradle needs about 4 GB heap on the build machine (`org.gradle.jvmargs` in `~/.gradle/gradle.properties`).
+
