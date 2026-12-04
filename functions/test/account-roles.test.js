@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccountRoleService } from '../account-roles.js';
-function fixture(profile = { roles: ['owner'], displayName: 'TEST owner' }, uid = 'user') {
-  const records = new Map([['users/user', structuredClone(profile)]]);
-  const service = createAccountRoleService({ auth: uid ? { uid } : {}, now: () => 100,
+function fixture(profile = { roles: ['owner'], displayName: 'TEST owner' }, uid = 'user', token = {}, extra = []) {
+  const records = new Map([['users/user', structuredClone(profile)], ...extra]);
+  const service = createAccountRoleService({ auth: uid ? { uid, token } : {}, now: () => 100,
     store: { transaction: async handler => handler({ get: async path => structuredClone(records.get(path)),
       set: (path, data) => records.set(path, data), update: (path, data) => records.set(path, { ...records.get(path), ...data }) }) } });
   return { service, records };
@@ -33,4 +33,17 @@ test('unknown, admin, unregistered, anonymous, paused and missing roles cannot b
     await assert.rejects(current.service.read(), { code: 'permission-denied' });
   }
   await assert.rejects(fixture({}, null).service.read(), { code: 'unauthenticated' });
+});
+
+test('Rental Desk access: approved broker, or allowlisted verified phone or email, and nobody else', async () => {
+  const broker = { roles: ['broker'], approvalStatus: 'pending' };
+  const allow = (key, status = 'approved') => [[`brokerDeskAllowlist/${key}`, { status }]];
+  assert.equal((await fixture({ roles: ['broker'], approvalStatus: 'approved' }).service.read()).deskAccess, true);
+  assert.equal((await fixture(broker).service.read()).deskAccess, false);
+  assert.equal((await fixture(broker, 'user', { phone_number: '+919876543210' }, allow('9876543210')).service.read()).deskAccess, true);
+  assert.equal((await fixture(broker, 'user', { email: 'Raj@Example.com', email_verified: true }, allow('raj@example.com')).service.select({ role: 'broker' })).deskAccess, true);
+  assert.equal((await fixture(broker, 'user', { email: 'raj@example.com', email_verified: false }, allow('raj@example.com')).service.read()).deskAccess, false, 'unverified email never counts');
+  assert.equal((await fixture(broker, 'user', { phone_number: '+919876543210' }, allow('9876543210', 'rejected')).service.read()).deskAccess, false);
+  assert.equal((await fixture(broker, 'user', { phone_number: '+919000000000' }, allow('9876543210')).service.read()).deskAccess, false);
+  assert.equal((await fixture({ roles: ['broker', 'owner'], approvalStatus: 'approved' }).service.select({ role: 'owner' })).deskAccess, false, 'only the broker role opens the desk');
 });

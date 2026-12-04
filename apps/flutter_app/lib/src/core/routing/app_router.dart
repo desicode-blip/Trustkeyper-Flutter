@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
-import '../../features/broker/presentation/broker_web_entry_screen.dart';
+
+import '../../features/broker/presentation/broker_desk_gate.dart';
 import '../widgets/session_bound_screen.dart';
 import '../../features/agreement_approvals/presentation/recipient_approval_screen.dart';
 import '../../features/document_requests/presentation/recipient_document_screen.dart';
@@ -167,18 +168,20 @@ final appRouter = GoRouter(
       path: '/broker',
       builder: (context, state) => SessionBoundScreen(
         expectedUid: FirebaseAuthService.instance.currentUser?.uid,
-        child: BrokerShell(
-          approvalPending: state.uri.queryParameters['approval'] == 'pending',
-        ),
+        // On the web, brokers work in the Rental Desk, not in this app.
+        child: kIsWeb
+            ? const BrokerDeskGate()
+            : BrokerShell(
+                approvalPending:
+                    state.uri.queryParameters['approval'] == 'pending',
+              ),
       ),
     ),
     GoRoute(
       path: '/broker/approval',
       builder: (context, state) {
         final user = FirebaseAuthService.instance.currentUser;
-        if (kIsWeb) {
-          return BrokerWebEntryScreen(phone: user?.phoneNumber ?? '');
-        }
+        if (kIsWeb) return const BrokerDeskGate();
         return BrokerApprovalScreen(
           phoneVerified: user?.phoneNumber?.isNotEmpty == true,
           emailVerified: user?.emailVerified == true,

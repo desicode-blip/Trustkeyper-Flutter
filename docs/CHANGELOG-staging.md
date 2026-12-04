@@ -1590,3 +1590,28 @@ branch: staging (never main)
 files: apps/flutter_app/lib/src/tk2/{tk2_app,tk2_store,tk2_widgets,tk2_designs,tk2_link}.dart, apps/flutter_app/lib/src/features/broker/data/property_onboarding.dart (clear()), apps/flutter_app/assets/images/example-home.jpg (new), apps/flutter_app/test/tk2/tk2_test.dart, docs/CHANGELOG-staging.md
 verification: flutter analyze clean; test/tk2 46/46 (staging and Ajay's branch); headless check of the example card
 ```
+
+## Change 97 – Brokers on the web go to the Rental Desk (approved) or see a contact-admin message
+Date: 2026-12-04 · Branch: `staging` · Status: pushed; not deployed (Ajay deploys)
+
+What & why: the website's Sign Up/Login opens this app. A person who picks Broker on the web is now sent to desk.trustkeyper.com if staff have approved them, otherwise told they are not authorised and shown the admin number. Replaces the old "Brokers use the TrustKeyper app" page on the web.
+
+Behaviour
+- Allowed = approved broker account, or verified phone, or verified email on `brokerDeskAllowlist/{phone|email}` with `status = approved`. Checked on the server.
+- Allowed -> opens the Rental Desk in the same tab. Not allowed -> "You are not authorised as a broker yet", WhatsApp and call +91 8088516875. A failed check shows Try again and never lets anyone in.
+- Mobile app, owner and tenant unchanged.
+- Not included: one-click entry (the desk has only a shared password; needs a desk change by Codex) and per-agent lead access.
+
+Files: `functions/account-roles.js` (+test), `apps/flutter_app/lib/src/features/auth/data/account_roles.dart`, `apps/flutter_app/lib/src/features/broker/presentation/broker_desk_gate.dart` (new), `apps/flutter_app/lib/src/core/routing/app_router.dart`, `apps/flutter_app/test/broker_desk_gate_test.dart` (new), `docs/HANDOFF-broker-desk-access-ajay.md`.
+
+Test: `cd functions && npm test` (new test passes; `agreement-imports` and `camera-orientation` already fail on staging in the cloud sandbox). Flutter was not available in the sandbox, so `flutter analyze` and `flutter test test/broker_desk_gate_test.dart` still need running by Ajay before deploy. Web: log in, choose Broker with an approved and an unlisted number.
+
+```
+AGENT RECORD – Change 97
+id: CHG-097
+date: 2026-12-04
+branch: staging (never main)
+files: functions/account-roles.js, functions/test/account-roles.test.js, apps/flutter_app/lib/src/features/auth/data/account_roles.dart, apps/flutter_app/lib/src/features/broker/presentation/broker_desk_gate.dart, apps/flutter_app/lib/src/core/routing/app_router.dart, apps/flutter_app/test/broker_desk_gate_test.dart, docs/HANDOFF-broker-desk-access-ajay.md, docs/CHANGELOG-staging.md
+verification: functions node tests 252 pass, 2 pre-existing failures unrelated; Dart formatted; flutter analyze/test NOT run (no Flutter in sandbox)
+```
+

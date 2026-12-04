@@ -5,10 +5,14 @@ class AccountRoles {
     required this.name,
     required this.roles,
     this.brokerApproved = false,
+    this.deskAccess = false,
   });
   final String name;
   final List<String> roles;
   final bool brokerApproved;
+
+  /// May open the Rental Desk: approved broker, or on the staff allowlist by phone/email.
+  final bool deskAccess;
 }
 
 abstract interface class AccountRoleGateway {
@@ -30,6 +34,7 @@ class FirebaseAccountRoleGateway implements AccountRoleGateway {
       name: data['displayName'] as String? ?? '',
       roles: List<String>.from(data['roles'] as List),
       brokerApproved: data['brokerApproved'] == true,
+      deskAccess: data['deskAccess'] == true,
     );
   }
 
@@ -51,8 +56,12 @@ class FirebaseAccountRoleGateway implements AccountRoleGateway {
 class OfflineAccountRoleGateway implements AccountRoleGateway {
   final roles = ['broker', 'owner'];
   @override
-  Future<AccountRoles> read() async =>
-      AccountRoles(name: 'Rahul', roles: List.of(roles), brokerApproved: true);
+  Future<AccountRoles> read() async => AccountRoles(
+    name: 'Rahul',
+    roles: List.of(roles),
+    brokerApproved: true,
+    deskAccess: true,
+  );
   @override
   Future<String> select(String role) async {
     if (!roles.contains(role)) {
