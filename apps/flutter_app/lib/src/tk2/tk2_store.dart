@@ -11,6 +11,7 @@ import 'tk2_cloud.dart';
 import 'tk2_deal.dart';
 import 'tk2_link.dart';
 import 'tk2_sync.dart';
+import 'tk2_tenant.dart';
 
 // TrustKeeper 2 – broker MVP. Everything is stored on the phone for now
 // (SharedPreferences). The backend plan is in docs/TRUSTKEEPER2.md.
@@ -670,6 +671,7 @@ class Tk2Store extends ChangeNotifier {
   final List<({String name, String phone, String email})> _contacts = [];
   final List<Tk2Listing> _listings = [];
   final List<Tk2Visit> _visits = [];
+  final List<Tk2Tenant> _tenants = [];
   bool _loaded = false;
 
   /// True right after the broker's first own property replaced the sample.
@@ -700,6 +702,7 @@ class Tk2Store extends ChangeNotifier {
   Future<void> load() async {
     if (_loaded) return;
     final prefs = await SharedPreferences.getInstance();
+    language = prefs.getString(_languageKey) ?? '';
     final raw = prefs.getString(_key);
     if (raw != null) {
       try {
@@ -745,6 +748,12 @@ class Tk2Store extends ChangeNotifier {
             for (final v in (json['visits'] as List? ?? const []))
               if (v is Map) Tk2Visit.fromJson(Map<String, dynamic>.from(v)),
           ]);
+        _tenants
+          ..clear()
+          ..addAll([
+            for (final t in (json['tenants'] as List? ?? const []))
+              if (t is Map) Tk2Tenant.fromJson(Map<String, dynamic>.from(t)),
+          ]);
         notesReadBefore = (json['notesReadBefore'] as num?)?.toInt() ?? 0;
         notesRead
           ..clear()
@@ -777,6 +786,7 @@ class Tk2Store extends ChangeNotifier {
         'listings': [for (final l in _listings) l.toJson()],
         'visits': [for (final v in _visits) v.toJson()],
         'deals': [for (final d in _deals) d.toJson()],
+        'tenants': [for (final t in _tenants) t.toJson()],
         'playbooks': playbooks,
         'notesReadBefore': notesReadBefore,
         'notesRead': notesRead.toList(),
@@ -784,6 +794,63 @@ class Tk2Store extends ChangeNotifier {
       }),
     );
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- tenants
+
+  /// App language chosen after the welcome screen ('' = not chosen yet).
+  /// Kept when the broker signs out, like a phone setting.
+  String language = '';
+
+  static const _languageKey = 'tk2_language';
+
+  Future<void> setLanguage(String code) async {
+    language = code;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_languageKey, code);
+    notifyListeners();
+  }
+
+  /// The agent's own tenants (typed in by the agent), newest first.
+  List<Tk2Tenant> get tenants => [..._tenants]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  Tk2Tenant? tenant(String id) => _tenants.where((t) => t.id == id).firstOrNull;
+
+  /// Add a new tenant (empty id) or save changes to one.
+  Future<Tk2Tenant> saveTenant(Tk2Tenant t) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final Tk2Tenant out;
+    if (t.id.isEmpty) {
+      out = Tk2Tenant.fromJson({...t.toJson(), 'id': _id('t'), 'createdAt': now, 'updatedAt': now});
+      _tenants.add(out);
+    } else {
+      out = t.copyWith(updatedAt: now);
+      final at = _tenants.indexWhere((x) => x.id == t.id);
+      if (at < 0) {
+        _tenants.add(out);
+      } else {
+        _tenants[at] = out;
+      }
+    }
+    await _save();
+    return out;
+  }
+
+  Future<void> removeTenant(String id) async {
+    _tenants.removeWhere((t) => t.id == id);
+    await _save();
+  }
+
+  /// Remember that [listingId] was sent to the tenant with this phone number.
+  Future<void> markShared(String phone, String listingId) async {
+    final key = phone.replaceAll(RegExp(r'\D'), '');
+    var changed = false;
+    for (var i = 0; i < _tenants.length; i++) {
+      final t = _tenants[i];
+      if (t.phone.replaceAll(RegExp(r'\D'), '') != key || t.shared.contains(listingId)) continue;
+      _tenants[i] = t.copyWith(shared: [...t.shared, listingId]);
+      changed = true;
+    }
+    if (changed) await _save();
   }
 
   // ------------------------------------------------------------------ deals
@@ -1037,6 +1104,7 @@ class Tk2Store extends ChangeNotifier {
     _listings.clear();
     _visits.clear();
     _deals.clear();
+    _tenants.clear();
     playbooks.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);
@@ -1183,7 +1251,10 @@ class Tk2Store extends ChangeNotifier {
   List<({String name, String phone, String email})> get contacts {
     final seen = <String>{};
     final out = <({String name, String phone, String email})>[];
-    for (final c in [..._contacts.reversed, for (final v in _visits.reversed) (name: v.customerName, phone: v.customerPhone, email: '')]) {
+    for (final c in [
+      for (final t in tenants) (name: t.name, phone: t.phone, email: t.email),
+      ..._contacts.reversed,
+      for (final v in _visits.reversed) (name: v.customerName, phone: v.customerPhone, email: '')]) {
       final key = c.phone.replaceAll(RegExp(r'\D'), '');
       if (key.isEmpty || !seen.add(key)) continue;
       out.add(c);
@@ -1207,6 +1278,7 @@ class Tk2Store extends ChangeNotifier {
     _contacts.removeWhere((c) => c.phone.replaceAll(RegExp(r'\D'), '') == key);
     _contacts.add((name: name.trim(), phone: phone.trim(), email: email.trim().isNotEmpty ? email.trim() : old?.email ?? ''));
     sync?.profile();
+    await markShared(phone, listingId);
     await _save();
   }
 

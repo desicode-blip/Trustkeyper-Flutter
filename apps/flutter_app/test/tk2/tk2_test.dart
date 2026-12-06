@@ -461,7 +461,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Namaste, Suresh'), findsOneWidget);
-    expect(find.text('Add property'), findsOneWidget);
+    // Today's work is the main block; nothing to do yet → share nudge.
+    expect(find.text("Today's work"), findsOneWidget);
+    expect(find.text('Nothing to do right now.'), findsOneWidget);
+    expect(find.text('Add'), findsOneWidget); // small "+ Add" by the properties
     // Home shows Design B only; door number never on cards.
     expect(find.text('Sri Sai Residency'), findsNothing); // no repeated society line
     expect(find.textContaining('2 BHK  ·  ₹32,000/m', findRichText: true), findsOneWidget); // B title
@@ -530,6 +533,7 @@ void main() {
     addTearDown(tester.view.reset);
     final store = Tk2Store.forTest();
     await store.load();
+    await store.setLanguage('en');
     Future<void> logIn(String number) async {
       final router = buildTk2Router(store)..go('/login');
       await tester.pumpWidget(MaterialApp.router(key: UniqueKey(), routerConfig: router));
@@ -611,7 +615,7 @@ void main() {
     final router = buildTk2Router(store)..go('/home');
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add property'));
+    await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     // Name first, then the choice.
     expect(find.text('Add new property'), findsWidgets);
@@ -652,7 +656,7 @@ void main() {
     final router = buildTk2Router(store)..go('/home');
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add property'));
+    await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Flat 402');
     await tester.tap(find.text('Next'));

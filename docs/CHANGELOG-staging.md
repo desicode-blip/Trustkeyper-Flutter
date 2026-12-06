@@ -1615,3 +1615,46 @@ files: functions/account-roles.js, functions/test/account-roles.test.js, apps/fl
 verification: functions node tests 252 pass, 2 pre-existing failures unrelated; Dart formatted; flutter analyze/test NOT run (no Flutter in sandbox)
 ```
 
+
+## Change 98 – Today's work on Home, Tenants, new bottom bar, language choice
+Date: 2026-12-06 · Commit: see `git log` on `staging` · Status: ready to build on iPhone (TK2 demo build)
+
+What & why: TK2 becomes the property agent's daily tool. Agents who read little need one clear thing to do: Home now opens on "Today's work". Agents also keep their own tenants in the app (scraped leads stay in the Rental Desk), and the app suggests which of their homes suit each tenant.
+
+Behaviour
+- Home: "Today's work" is the main block. Numbered rows, each with a tag (Visit / Deal step / Tenant / Property), a name, one line of why, and Call + Open. Order: visits today or passed without the code, deal steps waiting on the agent, tenants to call back today, houses being set up that need the agent, tenants with suiting homes not yet sent, properties without rent, homes switched off whose reminder is due, tenants with details missing. First 5 shown, "Show all N" for the rest. Empty: "Nothing to do right now" with "Share a property".
+- Home no longer has the Visits and Fees tiles or the separate Continue panel (unfinished houses are rows in Today's work). Properties come second with a small "+ Add".
+- Bottom bar: Home · Properties · Tenants · Visits · Payments. Profile left the bar; it opens from the photo at the top left of Home.
+- Properties tab: "Add property", houses moving in, all properties (sort and filter as before).
+- Tenants tab: search, "Add tenant", newest first; each card shows what they need, "Details missing", "Call today" and how many homes suit.
+- Add / Edit tenant (Rental Desk fields, TK2 look): Must fill: name, number, budget + "Budget is adjustable" (+₹2,000 / 5,000 / 10,000 / 15,000 / 20,000 or typed), preferred societies or areas, Home or room, Rooms (only for Entire home), Furnished, Tenant type, Move-in date. Who will live: people, work, food, pets. Only for you: brokerage from tenant (none, 15 days, 20 days, 1 month, other amount), email, LinkedIn. Save shows every missing part in red at once; the button scrolls with the page.
+- Tenant page: Call, WhatsApp, status (Looking / Found a home / Not interested), next call (date + why), a red "Ask: …" box while details are missing, "Homes for <name>" with Share (opens the share sheet already set to this tenant; "Sent" marks homes already shared), call notes, all details, Edit, Remove.
+- Matching (own active homes, entire home only): rooms must match (2.5 BHK also fits 2 and 3; 4+ fits 4 and up), rent plus extra maintenance within budget plus stretch (over budget flagged), furnishing (unless Any), who can rent, pets, home free within 15 days of move-in (later flagged). Homes in the tenant's areas first.
+- Language: after the welcome screens, before login: English, हिन्दी, తెలుగు. English continues; Hindi and Telugu show a small "coming soon" screen with "Continue in English". The choice is kept on the phone even after logging out.
+
+Files: `lib/src/tk2/tk2_app.dart` (shell, Home, Properties tab, /language route), `tk2_today.dart` (new), `tk2_tenant.dart` (new: model + matching), `tk2_tenants.dart` (new: list, form, tenant page), `tk2_language.dart` (new), `tk2_store.dart` (tenants saved under `tenants`, language under its own key, tenants first in Share's recent people, sharing marks the tenant), `tk2_send.dart` (optional person to share with), `assets/design/nav-properties.svg`, `nav-tenants.svg`, tests `test/tk2/tk2_tenant_test.dart` (new) and `tk2_test.dart` (updated for the new Home).
+
+Checks: `flutter analyze --no-pub` (no new issues; one older info in broker_desk_gate.dart), `flutter test test/tk2` 51 passed.
+
+Simulator note: on the Mac, the iPhone 17 Pro simulator (iOS 26.5) refuses to open `com.trustkeyper.tk2` ("request was denied by service delegate (SBMainWorkspace)"); an earlier run showed a white screen with no Dart start. Not caused by this change; tracked separately.
+
+```
+AGENT RECORD – Change 98
+id: CHG-098
+date: 2026-12-06
+repo: desicode-blip/Trustkeyper-Flutter
+branch: staging   (never main)
+app_dir: apps/flutter_app
+entry: lib/main_tk2.dart
+files:
+  - lib/src/tk2/tk2_app.dart: Tk2Shell 5 tabs [Tk2Home, Tk2PropertiesTab, Tk2TenantsTab, Tk2Visits, Tk2Payments]; profile = pushed AccountProfilePanel; route /language; /login redirects to /language when store.language is empty
+  - lib/src/tk2/tk2_today.dart: Tk2Task(kind,id,tag,name,reason,phone); tk2TodayTasks(store, onboardingOpen, now); Tk2TodayWork widget
+  - lib/src/tk2/tk2_tenant.dart: Tk2Tenant (toJson/fromJson, missing, summary, brokerageFor, followUpDue); tk2MatchHomes; tk2AreaMatch
+  - lib/src/tk2/tk2_tenants.dart: Tk2TenantsTab, Tk2TenantCard, Tk2TenantForm, Tk2TenantPage, tk2Call, tk2WhatsApp
+  - lib/src/tk2/tk2_language.dart: Tk2LanguageScreen (keys lang-en/hi/te), Tk2LanguageSoon
+  - lib/src/tk2/tk2_store.dart: tenants, tenant(id), saveTenant, removeTenant, markShared(phone, listingId); language + setLanguage (prefs key tk2_language, survives sign out); contacts lists tenants first; sendListing marks tenants
+  - lib/src/tk2/tk2_send.dart: showTk2Send(..., to:) opens on "Share by"
+backend: tenants are phone-only for now (not in Tk2Sync); Ajay to add a tk2Tenants collection later
+not_changed: main app screens, routes outside TK2, Firebase rules
+verification: flutter analyze --no-pub; flutter test test/tk2 (51 passed)
+```

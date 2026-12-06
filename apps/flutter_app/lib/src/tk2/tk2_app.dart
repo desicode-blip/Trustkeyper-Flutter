@@ -9,9 +9,7 @@ import '../core/widgets/primary_button.dart';
 import '../features/account/presentation/account_screens.dart';
 import '../features/auth/presentation/approved_auth_widgets.dart';
 import '../features/auth/presentation/auth_screens.dart';
-import '../features/broker/data/agreement_progress_repository.dart';
 import '../features/broker/data/broker_repository.dart';
-import '../features/broker/presentation/broker_draft_cards.dart';
 import '../features/broker/presentation/approved_broker_home.dart';
 import '../features/broker/presentation/broker_property_screen.dart';
 import '../tkweb/tkweb_auth.dart';
@@ -23,10 +21,14 @@ import 'tk2_account.dart';
 import 'tk2_designs.dart';
 import 'tk2_invite.dart';
 import 'tk2_token.dart';
+import 'tk2_language.dart';
 import 'tk2_listing.dart';
 import 'tk2_money.dart';
 import 'tk2_notes.dart';
 import 'tk2_store.dart';
+import 'tk2_tenants.dart';
+import 'tk2_today.dart';
+import 'tk2_widgets.dart';
 import 'tk2_visits.dart';
 
 /// TrustKeeper 2: the main app's splash, welcome carousel, login look and
@@ -74,8 +76,14 @@ GoRouter buildTk2Router(Tk2Store store) => GoRouter(
       path: '/onboarding',
       builder: (context, state) => OnboardingScreen(initialPage: int.tryParse(state.uri.queryParameters['page'] ?? '') ?? 0),
     ),
+    // After the welcome screens: language first (English only for now).
+    GoRoute(
+      path: '/language',
+      builder: (context, state) => Tk2LanguageScreen(store: store),
+    ),
     GoRoute(
       path: '/login',
+      redirect: (context, state) => store.language.isEmpty ? '/language' : null,
       builder: (context, state) =>
           Tk2Login(store: store, onBack: state.uri.queryParameters['from'] == 'onboarding' ? () => context.go('/onboarding?page=3') : null),
     ),
@@ -305,6 +313,57 @@ class _Tk2ShellState extends State<Tk2Shell> {
   int tab = 0;
   late final account = Tk2AccountGateway(widget.store);
 
+  /// Profile opens from the photo at the top of Home (not in the bottom bar).
+  void _openProfile() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (page) => ListenableBuilder(
+        listenable: widget.store,
+        builder: (page, _) {
+          final store = widget.store;
+          return Scaffold(
+            appBar: AppBar(backgroundColor: Colors.white, surfaceTintColor: Colors.white),
+            backgroundColor: Colors.white,
+            // The main app's profile, as is: My details, Bank, Language, Help,
+            // Log out and Delete account, backed by the phone's store.
+            body: AccountProfilePanel(
+              name: store.brokerName,
+              phone: store.brokerPhone,
+              email: store.account['email'] as String? ?? '',
+              bankName: store.account['bankName'] as String? ?? '',
+              bankLast4: store.account['bankAccountLast4'] as String? ?? '',
+              role: 'broker',
+              gateway: account,
+              extraRows: [
+                (
+                  icon: 'money',
+                  title: 'Token amount',
+                  subtitle: '${Tk2Store.money(store.defaultToken)} · filled in for new properties',
+                  onTap: () => Navigator.of(page).push(
+                    MaterialPageRoute<void>(
+                      builder: (screen) => Tk2TokenScreen(store: store, onDone: () => Navigator.of(screen).pop()),
+                    ),
+                  ),
+                ),
+              ],
+              onSignedOut: () {
+                if (context.mounted) context.go('/onboarding');
+              },
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
+  /// Share a property: the Properties tab, or Add property when there is none.
+  void _share() {
+    if (widget.store.listings.isEmpty) {
+      context.push('/add');
+    } else {
+      setState(() => tab = 1);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -313,41 +372,11 @@ class _Tk2ShellState extends State<Tk2Shell> {
       builder: (context, _) {
         final profile = BrokerProfile(displayName: store.brokerName, email: '', phone: store.brokerPhone, approvalStatus: 'approved');
         final pages = [
-          Tk2Home(
-            store: store,
-            profile: profile,
-            onOpenProfile: () => setState(() => tab = 3),
-            onOpenVisits: () => setState(() => tab = 1),
-            onOpenPayments: () => setState(() => tab = 2),
-          ),
-          Tk2Visits(store: store, onShare: () => setState(() => tab = 0)),
+          Tk2Home(store: store, profile: profile, onOpenProfile: _openProfile, onShare: _share),
+          Tk2PropertiesTab(store: store),
+          Tk2TenantsTab(store: store),
+          Tk2Visits(store: store, onShare: _share),
           Tk2Payments(store: store),
-          // The main app's profile, as is: My details, Bank, Language, Help,
-          // Log out and Delete account, backed by the phone's store.
-          AccountProfilePanel(
-            name: store.brokerName,
-            phone: store.brokerPhone,
-            email: store.account['email'] as String? ?? '',
-            bankName: store.account['bankName'] as String? ?? '',
-            bankLast4: store.account['bankAccountLast4'] as String? ?? '',
-            role: 'broker',
-            gateway: account,
-            extraRows: [
-              (
-                icon: 'money',
-                title: 'Token amount',
-                subtitle: '${Tk2Store.money(store.defaultToken)} · filled in for new properties',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (screen) => Tk2TokenScreen(store: store, onDone: () => Navigator.of(screen).pop()),
-                  ),
-                ),
-              ),
-            ],
-            onSignedOut: () {
-              if (context.mounted) context.go('/onboarding');
-            },
-          ),
         ];
         return Scaffold(
           body: SafeArea(
@@ -355,8 +384,8 @@ class _Tk2ShellState extends State<Tk2Shell> {
           ),
           bottomNavigationBar: ApprovedBrokerNavigation(
             selectedIndex: tab,
-            labels: const ['Home', 'Visits', 'Payments', 'Profile'],
-            icons: const ['home', 'visits', 'payments', 'profile'],
+            labels: const ['Home', 'Properties', 'Tenants', 'Visits', 'Payments'],
+            icons: const ['home', 'properties', 'tenants', 'visits', 'payments'],
             onSelected: (i) => setState(() => tab = i),
           ),
         );
@@ -365,15 +394,14 @@ class _Tk2ShellState extends State<Tk2Shell> {
   }
 }
 
-/// The main app's broker home, with "Add property" as the main action and
-/// the property list below it.
+/// Home: Today's work is the one main block; the agent's properties come
+/// second, with a small "+ Add".
 class Tk2Home extends StatefulWidget {
-  const Tk2Home({required this.store, required this.profile, required this.onOpenProfile, required this.onOpenVisits, required this.onOpenPayments, super.key});
+  const Tk2Home({required this.store, required this.profile, required this.onOpenProfile, required this.onShare, super.key});
   final Tk2Store store;
   final BrokerProfile profile;
   final VoidCallback onOpenProfile;
-  final VoidCallback onOpenVisits;
-  final VoidCallback onOpenPayments;
+  final VoidCallback onShare;
 
   @override
   State<Tk2Home> createState() => _Tk2HomeState();
@@ -402,16 +430,12 @@ class _Tk2HomeState extends State<Tk2Home> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final upcoming = store.upcoming.length;
     final unread = tk2UnreadNotes(store, DateTime.now());
-    final earned = tk2MoneyTotals(store, tk2Ledger(store), DateTime.now()).received;
     return ApprovedBrokerHome(
       profile: widget.profile,
       approvalPending: false,
       onOpenProfile: widget.onOpenProfile,
       showBankPrompt: false,
-      // Onboarding in progress (owner link sent, papers, agreement) – same panel as the main app.
-      savedDrafts: BrokerDraftSection(repository: _NoAgreementDrafts()),
       trailing: Badge(
         isLabelVisible: unread > 0,
         label: Text(unread > 99 ? '99+' : '$unread'),
@@ -421,77 +445,88 @@ class _Tk2HomeState extends State<Tk2Home> {
           icon: const Icon(Icons.notifications_none, color: AppColors.heading),
         ),
       ),
-      actions: Column(
-        children: [
-          HomeTile(icon: 'house', label: 'Add property', primary: true, showArrow: true, onPressed: () => context.push('/add')),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: HomeTile(icon: 'tenants', label: upcoming > 0 ? 'Visits · $upcoming' : 'Visits', onPressed: widget.onOpenVisits),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: HomeTile(icon: 'bank', label: 'Fees ${Tk2Store.money(earned)}', onPressed: widget.onOpenPayments),
-              ),
-            ],
-          ),
-        ],
-      ),
+      // Unfinished houses and deal steps are rows inside Today's work.
+      actions: Tk2TodayWork(store: store, onShare: widget.onShare),
       below: [
-        // Finalised houses: token paid (or asked for) → documents → agreement → keys.
-        if (store.deals.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          const Text(
-            'Moving in',
-            style: TextStyle(fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600, color: AppColors.heading),
-          ),
-          const SizedBox(height: 10),
-          for (final d in store.deals.where((d) => d.ended == null || d == store.deals.first).take(5))
-            Tk2DealCard(
-              deal: d,
-              role: DealRole.broker,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => Tk2DealPage(store: store, dealId: d.id, role: DealRole.broker),
-                ),
-              ),
-            ),
-        ],
         const SizedBox(height: 28),
-        Row(
-          children: [
-            Text(
-              store.listings.isEmpty ? 'Example property' : 'Your properties',
-              style: const TextStyle(fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600, color: AppColors.heading),
-            ),
-            const Spacer(),
-            if (store.listings.isNotEmpty) Text('${store.listings.length}', style: const TextStyle(fontSize: 15, color: AppColors.muted)),
-          ],
-        ),
-        if (store.listings.isEmpty) ...[
-          const SizedBox(height: 4),
-          const Text(
-            'Add your first property and this example goes away.',
-            style: TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted),
-          ),
-        ],
+        Tk2PropertiesHeading(store: store),
         Tk2PropertyList(store: store),
       ],
     );
   }
 }
 
-/// TrustKeeper 2 has no saved rent-agreement drafts yet; only property
-/// onboarding shows in the "Continue" panel.
-class _NoAgreementDrafts implements AgreementProgressRepository {
+/// "Your properties" with a small "+ Add" (Home and the Properties tab).
+class Tk2PropertiesHeading extends StatelessWidget {
+  const Tk2PropertiesHeading({required this.store, super.key});
+  final Tk2Store store;
+
   @override
-  Stream<List<AgreementProgress>> watch() => Stream.value(const []);
-  @override
-  Future<AgreementProgress> load(String id) => Future.error(StateError('No drafts in TrustKeeper 2'));
-  @override
-  Future<int> save(AgreementProgress progress) async => 0;
-  @override
-  Future<void> remove(String id, int version) async {}
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              store.listings.isEmpty ? 'Example property' : 'Your properties · ${store.listings.length}',
+              style: const TextStyle(fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600, color: AppColors.heading),
+            ),
+          ),
+          TextButton.icon(onPressed: () => context.push('/add'), icon: const Icon(Icons.add, size: 20), label: const Text('Add')),
+        ],
+      ),
+      if (store.listings.isEmpty)
+        const Text(
+          'Add your first property and this example goes away.',
+          style: TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted),
+        ),
+    ],
+  );
 }
+
+/// Bottom bar tab: houses moving in, then all properties.
+class Tk2PropertiesTab extends StatelessWidget {
+  const Tk2PropertiesTab({required this.store, super.key});
+  final Tk2Store store;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+    children: [
+      Row(
+        children: [
+          const Expanded(child: Tk2Title('Properties')),
+          FilledButton.icon(onPressed: () => context.push('/add'), icon: const Icon(Icons.add), label: const Text('Add property')),
+        ],
+      ),
+      // Finalised houses: token paid (or asked for) → documents → agreement → keys.
+      if (store.deals.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        const Text(
+          'Moving in',
+          style: TextStyle(fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600, color: AppColors.heading),
+        ),
+        const SizedBox(height: 10),
+        for (final d in store.deals.where((d) => d.ended == null || d == store.deals.first).take(5))
+          Tk2DealCard(
+            deal: d,
+            role: DealRole.broker,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Tk2DealPage(store: store, dealId: d.id, role: DealRole.broker),
+              ),
+            ),
+          ),
+      ],
+      const SizedBox(height: 24),
+      if (store.listings.isEmpty)
+        const Text(
+          'Add your first property and this example goes away.',
+          style: TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted),
+        ),
+      Tk2PropertyList(store: store),
+    ],
+  );
+}
+

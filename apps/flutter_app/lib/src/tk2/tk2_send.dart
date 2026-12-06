@@ -10,13 +10,15 @@ import 'tk2_widgets.dart';
 /// Recent people (tap one) or Add new (number + optional name)
 /// → WhatsApp / Text message / Email, any mix (checkboxes) → "Sent".
 /// Demo build: the send is recorded; the backend delivers the messages later.
-Future<void> showTk2Send(BuildContext context, Tk2Store store, Tk2Listing l) async {
+/// With [to], the sheet opens straight on "Share by" for that person
+/// (used from a tenant's page).
+Future<void> showTk2Send(BuildContext context, Tk2Store store, Tk2Listing l, {({String name, String phone, String email})? to}) async {
   final sentTo = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: Colors.white,
-    builder: (sheet) => _SendSheet(store: store, listing: l),
+    builder: (sheet) => _SendSheet(store: store, listing: l, to: to),
   );
   if (sentTo != null && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('Sent to $sentTo')));
@@ -26,9 +28,10 @@ Future<void> showTk2Send(BuildContext context, Tk2Store store, Tk2Listing l) asy
 typedef _Person = ({String name, String phone, String email});
 
 class _SendSheet extends StatefulWidget {
-  const _SendSheet({required this.store, required this.listing});
+  const _SendSheet({required this.store, required this.listing, this.to});
   final Tk2Store store;
   final Tk2Listing listing;
+  final _Person? to;
 
   @override
   State<_SendSheet> createState() => _SendSheetState();
@@ -38,8 +41,8 @@ class _SendSheetState extends State<_SendSheet> {
   late final List<_Person> recent = widget.store.contacts.take(6).toList();
 
   /// who · new · how · sent
-  late String page = recent.isEmpty ? 'new' : 'who';
-  _Person? target;
+  late String page = widget.to != null ? 'how' : (recent.isEmpty ? 'new' : 'who');
+  late _Person? target = widget.to;
 
   final name = TextEditingController();
   final phone = TextEditingController();
@@ -54,6 +57,12 @@ class _SendSheetState extends State<_SendSheet> {
   bool sending = false;
 
   static final _emailOk = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$');
+
+  @override
+  void initState() {
+    super.initState();
+    email.text = widget.to?.email ?? '';
+  }
 
   @override
   void dispose() {
@@ -230,7 +239,7 @@ class _SendSheetState extends State<_SendSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          tk2SheetTitle('Share by', 'To ${t.name.isEmpty ? t.phone : '${t.name} · ${t.phone}'}', onBack: () => _go(recent.contains(t) ? 'who' : 'new')),
+          tk2SheetTitle('Share by', 'To ${t.name.isEmpty ? t.phone : '${t.name} · ${t.phone}'}', onBack: widget.to != null ? null : () => _go(recent.contains(t) ? 'who' : 'new')),
           _check(whatsapp, tk2WhatsAppLogo(size: 28), 'WhatsApp', (v) => whatsapp = v),
           _check(sms, const Icon(Icons.sms_outlined, size: 28, color: AppColors.primaryDark), 'Text message', (v) => sms = v),
           _check(byEmail, const Icon(Icons.mail_outline, size: 28, color: AppColors.primaryDark), 'Email', (v) => byEmail = v),
