@@ -996,6 +996,7 @@ class OnbOwnerMessages {
 
 String onbViaName(String via) => switch (via) {
   'whatsapp' => 'WhatsApp',
+  'whatsapp-business' => 'WhatsApp Business',
   'sms' => 'Text message',
   'email' => 'Email',
   'gmail' => 'Gmail',

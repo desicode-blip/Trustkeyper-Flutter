@@ -1736,3 +1736,28 @@ backend: Ajay to add upload of tk2_call_queue recordings + server transcription/
 not_changed: main app flows (OnbOwnerMessages hooks are null there: reminders behave as before minus the 2-hour lock)
 verification: flutter test test/tk2 (57 passed)
 ```
+
+## Change 101 – Choose WhatsApp or WhatsApp Business when sending
+Date: 2026-12-07 · Commit: see `git log` on `staging` · Status: ready to build on iPhone
+
+What & why (Aman, 7 Dec): a phone can have both WhatsApp and WhatsApp Business; the agent picks which app sends the link or reminder.
+
+Behaviour
+- "Where should we send it?" shows "WhatsApp Business" next to "WhatsApp" when WhatsApp Business is on the iPhone. WhatsApp opens the regular app (`whatsapp-consumer://`, then `whatsapp://`, then wa.me); WhatsApp Business opens `whatsapp-smb://`. Reminders reuse the app picked last time.
+- Copy link now reads "Paste in any other app"; the "From" line hint shows only for email owners.
+- Android: wa.me lets Android ask which WhatsApp to use.
+
+Files: `lib/src/tk2/tk2_invite.dart` (tk2HasWhatsAppBusiness, 'whatsapp-business' via), `lib/src/features/broker/presentation/onboarding_widgets.dart` (onbViaName), `ios/Runner/Info.plist` (LSApplicationQueriesSchemes + whatsapp-consumer, whatsapp-smb, googlegmail).
+
+Checks: `flutter test test/tk2` 57 passed.
+
+```
+AGENT RECORD – Change 101
+id: CHG-101
+date: 2026-12-07
+branch: staging   (never main)
+files:
+  - lib/src/tk2/tk2_invite.dart: via 'whatsapp-business' -> whatsapp-smb://send?phone=&text=; tk2PickVia is async (checks canLaunchUrl('whatsapp-smb://') on iOS)
+  - ios/Runner/Info.plist: LSApplicationQueriesSchemes adds whatsapp-consumer, whatsapp-smb, googlegmail
+verification: flutter test test/tk2 (57 passed)
+```

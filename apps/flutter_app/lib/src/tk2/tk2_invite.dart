@@ -10,7 +10,7 @@ import 'tk2_send.dart';
 import 'tk2_widgets.dart';
 
 /// Ways a message can go out from the phone.
-/// 'whatsapp' · 'sms' · 'email' (Mail app) · 'gmail' · 'copy' (any other app).
+/// 'whatsapp' · 'whatsapp-business' · 'sms' · 'email' (Mail app) · 'gmail' · 'copy' (any other app).
 String tk2ViaName(String via) => onbViaName(via);
 
 /// Phone number with country code, digits only ("91…").
@@ -26,10 +26,20 @@ Future<bool> tk2OpenVia(BuildContext context, String via, {String phone = '', St
   final messenger = ScaffoldMessenger.of(context);
   switch (via) {
     case 'whatsapp':
-      // The normal WhatsApp app directly (no wa.me chooser), else wa.me.
-      final app = Uri.parse('whatsapp://send?phone=$full&text=$body');
-      final ok = await canLaunchUrl(app) && await launchUrl(app, mode: LaunchMode.externalApplication);
-      return ok || await launchUrl(Uri.parse('https://wa.me/$full?text=$body'), mode: LaunchMode.externalApplication);
+      // The normal WhatsApp app directly. "whatsapp-consumer" is only the
+      // regular app (WhatsApp Business also answers "whatsapp"), else wa.me.
+      for (final scheme in ['whatsapp-consumer', 'whatsapp']) {
+        final app = Uri.parse('$scheme://send?phone=$full&text=$body');
+        if (await canLaunchUrl(app) && await launchUrl(app, mode: LaunchMode.externalApplication)) return true;
+      }
+      return launchUrl(Uri.parse('https://wa.me/$full?text=$body'), mode: LaunchMode.externalApplication);
+    case 'whatsapp-business':
+      final app = Uri.parse('whatsapp-smb://send?phone=$full&text=$body');
+      try {
+        return await launchUrl(app, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        return false;
+      }
     case 'sms':
       // iOS reads "sms:number&body=", Android "sms:number?body=".
       return launchUrl(Uri.parse('sms:+$full${defaultTargetPlatform == TargetPlatform.iOS ? '&' : '?'}body=$body'), mode: LaunchMode.externalApplication);
@@ -57,7 +67,20 @@ Future<bool> tk2OpenVia(BuildContext context, String via, {String phone = '', St
 /// Shows WhatsApp and Text message when there is a number, Email and Gmail
 /// when there is an email, and Copy link always. [current] is marked
 /// "Used last time". Returns the pick, or null when closed.
-Future<String?> tk2PickVia(BuildContext context, {required String title, String phone = '', String email = '', String? current}) {
+/// True when WhatsApp Business is on this phone (iPhone; Android picks the
+/// app itself when wa.me opens).
+Future<bool> tk2HasWhatsAppBusiness() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+  try {
+    return await canLaunchUrl(Uri.parse('whatsapp-smb://'));
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<String?> tk2PickVia(BuildContext context, {required String title, String phone = '', String email = '', String? current}) async {
+  final business = await tk2HasWhatsAppBusiness();
+  if (!context.mounted) return null;
   final full = tk2FullNumber(phone);
   final hasPhone = full.length >= 10;
   final hasEmail = email.contains('@');
@@ -80,6 +103,14 @@ Future<String?> tk2PickVia(BuildContext context, {required String title, String 
               tk2SheetTitle(title, hasPhone && hasEmail ? '$shown · $email' : shown),
               if (hasPhone) ...[
                 tk2SheetRow(key: const ValueKey('via-whatsapp'), leading: tk2WhatsAppLogo(size: 28), title: 'WhatsApp', sub: last('whatsapp'), onTap: () => pick('whatsapp')),
+                if (business || current == 'whatsapp-business')
+                  tk2SheetRow(
+                    key: const ValueKey('via-whatsapp-business'),
+                    leading: tk2WhatsAppLogo(size: 28),
+                    title: 'WhatsApp Business',
+                    sub: last('whatsapp-business'),
+                    onTap: () => pick('whatsapp-business'),
+                  ),
                 tk2SheetRow(
                   key: const ValueKey('via-sms'),
                   leading: const Icon(Icons.sms_outlined, size: 28, color: AppColors.primaryDark),
@@ -108,17 +139,14 @@ Future<String?> tk2PickVia(BuildContext context, {required String title, String 
                 key: const ValueKey('via-copy'),
                 leading: const Icon(Icons.copy_rounded, size: 28, color: AppColors.primaryDark),
                 title: 'Copy link',
-                sub: last('copy') ?? 'For WhatsApp Business, a second WhatsApp or any app',
+                sub: last('copy') ?? 'Paste in any other app',
                 onTap: () => pick('copy'),
               ),
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'iPhone does not let apps see which WhatsApp or email accounts are on the phone. '
-                  'For a second WhatsApp use Copy link; for email pick the account in "From".',
-                  style: TextStyle(fontSize: 13, color: AppColors.muted),
+              if (hasEmail)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Email: pick the sending account in the "From" line.', style: TextStyle(fontSize: 13, color: AppColors.muted)),
                 ),
-              ),
             ],
           ),
         ),
