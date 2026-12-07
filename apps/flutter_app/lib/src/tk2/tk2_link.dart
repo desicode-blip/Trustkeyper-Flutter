@@ -63,7 +63,9 @@ String tk2DealLink(Tk2Deal d, DealRole to, Tk2Listing? l) => Tk2Cloud.on
 /// on it points to an invite saved in Firestore (#i-ID), else the details
 /// ride in the link (#owner-…).
 String tk2OwnerLink(String brokerName, String houseName, {String? inviteId}) =>
-    inviteId != null ? '${Tk2Cloud.webUrl}#i-$inviteId' : '$tk2WebApp#owner-${tk2Base32(jsonEncode({'bn': brokerName, 'h': houseName}))}';
+    inviteId != null
+        ? '${Tk2Cloud.webUrl}#i-$inviteId'
+        : '$tk2WebApp#owner-${tk2Base32(jsonEncode({'bn': brokerName, 'h': houseName, if (Tk2Store.instance.brokerPhone.isNotEmpty) 'bp': Tk2Store.instance.brokerPhone}))}';
 
 /// Lower-case base32 (a–z, 2–7): the only characters the link's #name allows.
 String tk2Base32(String text) {

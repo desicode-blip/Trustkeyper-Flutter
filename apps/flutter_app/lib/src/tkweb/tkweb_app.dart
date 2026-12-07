@@ -19,6 +19,9 @@ import 'tkweb_keyboard.dart';
 import 'tkweb_session.dart';
 import 'tkweb_tenant.dart';
 
+/// Links a demo phone makes: the data rides in the link itself.
+bool tkwPayloadLink(String fragment) => fragment.startsWith('owner') || fragment.startsWith('p-') || fragment.startsWith('deal-');
+
 /// What the WhatsApp link opened: a property (#p-…), an owner invite (#owner-…), or nothing.
 sealed class TkwStart {
   const TkwStart();
@@ -77,6 +80,9 @@ sealed class TkwStart {
       }
       if (fragment.startsWith('owner')) {
         final j = fragment.length > 6 ? jsonDecode(tk2Base32Decode(fragment.substring(6))) as Map<String, dynamic> : const <String, dynamic>{};
+        // Newer links also carry the broker's number, so the owner can send the details back.
+        Tk2Store.instance.brokerName = j['bn'] as String? ?? '';
+        Tk2Store.instance.brokerPhone = j['bp'] as String? ?? '';
         return TkwOpenOwner(j['bn'] as String? ?? '', j['h'] as String? ?? '');
       }
       if (fragment == 'sample') {

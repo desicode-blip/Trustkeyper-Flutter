@@ -1658,3 +1658,38 @@ backend: tenants are phone-only for now (not in Tk2Sync); Ajay to add a tk2Tenan
 not_changed: main app screens, routes outside TK2, Firebase rules
 verification: flutter analyze --no-pub; flutter test test/tk2 (51 passed)
 ```
+
+## Change 99 – Owner links from the phone open again
+Date: 2026-12-07 · Commit: see `git log` on `staging` · Status: web app must be redeployed to trustkeyper-tk2-staging.web.app; phone part copied to the Mac
+
+What & why: Every "add your house" link the broker sent to an owner showed "This link is no longer active. Ask your broker for a new one." The broker phone runs the demo build, which puts the details inside the link (`#owner-…`, and `#p-…` / `#deal-…` for tenants). The website at trustkeyper-tk2-staging.web.app is the backend build, which only accepted id links (`#i-…`, `#l-…`, `#d-…`) and called every other link "no longer active".
+
+Behaviour
+- The website now opens demo-phone links (`#owner-…`, `#p-…`, `#deal-…`) in demo mode, even on the backend site. Links already sent start working once the site is redeployed. Id links keep using the backend as before.
+- Owner flow in demo mode: what we ask → sign up (demo code 123456, shown on screen) → house, rent, photos → keys → All done.
+- All done (demo mode): new main button "Send details to <broker> on WhatsApp". It opens WhatsApp with the owner's name and number, house, address, rent and deposit, available from, number of photos, and who has the keys. New links carry the broker's number, so WhatsApp opens the broker's chat; older links let the owner pick the chat. Until sent, a banner says this is the last step and "Done" is the second button.
+- Photos stay in the owner's browser in demo mode (WhatsApp text cannot carry them).
+
+Files: `lib/main_tk2_web.dart` (no backend start for demo-phone links), `lib/src/tkweb/tkweb_app.dart` (`tkwPayloadLink`; owner link sets broker name and number), `lib/src/tkweb/tkweb_owner.dart` (send-to-broker button, `tkwOwnerDetailsText`), `lib/src/tk2/tk2_link.dart` (owner link adds `bp` = broker phone), test `test/tk2/tk2_owner_link_test.dart` (new).
+
+Checks: `flutter analyze` on lib/src/tk2, lib/src/tkweb, main_tk2_web.dart (no issues); `flutter test test/tk2` 54 passed.
+
+Deploy: `scripts/tk2-build.sh web staging` then `scripts/tk2-build.sh deploy-web` (needs `apps/flutter_app/tk2_cloud.json` and a Firebase login with access to trustkeyper-app-staging).
+
+```
+AGENT RECORD – Change 99
+id: CHG-099
+date: 2026-12-07
+repo: desicode-blip/Trustkeyper-Flutter
+branch: staging   (never main)
+app_dir: apps/flutter_app
+entry: lib/main_tk2_web.dart (web), lib/main_tk2.dart (phone)
+files:
+  - lib/main_tk2_web.dart: skip Tk2Cloud.start() when tkwPayloadLink(fragment)
+  - lib/src/tkweb/tkweb_app.dart: tkwPayloadLink(fragment) = owner* | p-* | deal-*; #owner- sets Tk2Store.brokerName/brokerPhone from bn/bp
+  - lib/src/tkweb/tkweb_owner.dart: TkwOwnerDone._sendToBroker (wa.me, session key sentToBroker); tkwOwnerDetailsText(listing, answers, name, contact)
+  - lib/src/tk2/tk2_link.dart: tk2OwnerLink payload {bn, h, bp?}
+backend: none; real fix is the phone on the backend build (invite links #i-) when Ajay connects it
+not_changed: backend links, Firebase rules, main app
+verification: flutter test test/tk2 (54 passed)
+```

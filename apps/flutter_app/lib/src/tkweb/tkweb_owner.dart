@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
@@ -556,14 +557,34 @@ class _TkwOwnerDoneState extends State<TkwOwnerDone> {
     if (mounted) setState(() => closeTried = true);
   }
 
+  /// Without the backend nothing reaches the broker's phone on its own, so the
+  /// owner sends the house details on WhatsApp (to the broker's number when
+  /// the link carries it, else WhatsApp asks whom to send to).
+  Future<void> _sendToBroker() async {
+    final store = Tk2Store.instance;
+    final text = tkwOwnerDetailsText(store.listing(widget.houseId), a, TkwSession.instance.name, TkwSession.instance.contact);
+    final phone = store.brokerPhone.replaceAll(RegExp(r'\D'), '');
+    final to = phone.length == 10 ? '91$phone' : phone;
+    await launchUrl(Uri.parse('https://wa.me/$to?text=${Uri.encodeComponent(text)}'), mode: LaunchMode.externalApplication);
+    a['sentToBroker'] = true;
+    await TkwSession.instance.save();
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final docs = a['docsSent'] == true;
+    final broker = widget.brokerName.isEmpty ? 'your broker' : widget.brokerName.split(' ').first;
+    final mustSend = !Tk2Cloud.on && a['sentToBroker'] != true;
     return OnbPage(
       title: 'All done',
       showBack: false,
       footer: [
-        PrimaryButton(label: 'Done', onPressed: _done),
+        if (!Tk2Cloud.on) ...[
+          PrimaryButton(label: 'Send details to $broker on WhatsApp', icon: Icons.send_outlined, onPressed: _sendToBroker),
+          const SizedBox(height: 10),
+        ],
+        if (mustSend) OnbSecondaryButton(label: 'Done', onPressed: _done) else PrimaryButton(label: 'Done', onPressed: _done),
         if (!docs && !Tk2Cloud.on) ...[
           const SizedBox(height: 10),
           OnbSecondaryButton(
@@ -584,6 +605,10 @@ class _TkwOwnerDoneState extends State<TkwOwnerDone> {
               '${Tk2Cloud.on ? '' : ' We message you on WhatsApp when someone books a visit.'}',
         ),
         const SizedBox(height: 24),
+        if (mustSend) ...[
+          OnbBanner('Last step: send the details to $broker on WhatsApp, so the house reaches the broker.', kind: 'wait', icon: Icons.send_outlined),
+          const SizedBox(height: 12),
+        ],
         if (!Tk2Cloud.on) docs
             ? const OnbBanner(
                 'Documents received. We use them to make the rent agreement when a tenant blocks your house.',
@@ -680,4 +705,23 @@ class _TkwOwnerDocsState extends State<TkwOwnerDocs> {
       _row('oldAgreement', 'Old or current rent agreement', 'Optional · only if it was rented before'),
     ],
   );
+}
+
+/// The house details an owner sends the broker on WhatsApp (demo links).
+String tkwOwnerDetailsText(Tk2Listing? l, Map<String, dynamic> a, String name, String contact) {
+  final keys = a['keys'] as String? ?? '';
+  final keyPerson = [a['keyName'] as String? ?? '', a['keyPhone'] as String? ?? ''].where((s) => s.isNotEmpty).join(', ');
+  final keyNote = a['keyNote'] as String? ?? '';
+  return [
+    'House details for TrustKeyper',
+    if (name.isNotEmpty || contact.isNotEmpty) 'Owner: ${[name, contact].where((s) => s.isNotEmpty).join(', ')}',
+    if (l != null) ...[
+      if (l.publicTitle.isNotEmpty) 'House: ${l.publicTitle}',
+      if (l.fullAddress.isNotEmpty) 'Address: ${l.fullAddress}',
+      if (l.hasRent) 'Rent: ${l.rentLine}${l.deposit > 0 ? ' · Deposit ${Tk2Store.money(l.deposit)}' : ''}',
+      'Available ${l.availableFrom.isEmpty ? 'now' : 'from ${l.availableFrom}'}',
+      if (l.photos.isNotEmpty) 'Photos: ${l.photos.length} added',
+    ],
+    if (keys.isNotEmpty) 'Keys: $keys${keyPerson.isEmpty ? '' : ' ($keyPerson)'}${keyNote.isEmpty ? '' : ' · $keyNote'}',
+  ].join('\n');
 }

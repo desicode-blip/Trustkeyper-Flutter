@@ -16,7 +16,9 @@ Future<void> main() async {
   setUrlStrategy(null);
   WidgetsFlutterBinding.ensureInitialized();
   // Backend on only when built with tk2_cloud.json (docs/TRUSTKEEPER2-BACKEND.md).
-  await Tk2Cloud.start();
+  // Links made by a demo phone (#owner-…, #p-…, #deal-…) carry their own data:
+  // they open in demo mode even on the backend site, so they never show "gone".
+  if (!tkwPayloadLink(fragment)) await Tk2Cloud.start();
   if (Tk2Cloud.on) Tk2Store.instance.sync = Tk2Sync(Tk2Store.instance);
   await Tk2Store.instance.load();
   await TkwSession.instance.load();
