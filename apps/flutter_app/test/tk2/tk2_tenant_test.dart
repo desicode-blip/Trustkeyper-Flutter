@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trustkeyper/src/features/broker/data/broker_property_repository.dart';
@@ -139,6 +140,10 @@ void main() {
     expect(find.text('No tenants yet'), findsOneWidget);
     await tester.tap(find.text('Add tenant').first);
     await tester.pumpAndSettle();
+    // First: add details myself (picked) or send a link to the tenant.
+    expect(find.text('Send link to tenant'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('add-tenant-next')));
+    await tester.pumpAndSettle();
 
     Finder scroll() => find.byType(Scrollable).first;
     Future<void> tapText(String t) async {
@@ -192,7 +197,9 @@ void main() {
     await tester.tap(find.text('Fill the boxes'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Filled:'), findsOneWidget);
-    await tapText('Entire home'); // the agent's own pick
+    // Several picks: add 3 BHK next to the 2 BHK the assistant heard.
+    await tapText('3 BHK');
+    await tapText('Private room');
     await tapText('Next');
 
     // Screen 3 (good to have): all optional.
@@ -203,21 +210,27 @@ void main() {
     final saved = store.tenants.single;
     expect(saved.name, 'Ravi Kumar');
     expect(saved.areas, 'Gachibowli, Kondapur');
-    expect(saved.rooms, '2 BHK');
+    expect(saved.rooms, '2 BHK, 3 BHK');
+    expect(saved.space, 'Entire home, Private room');
     expect(saved.tenantType, 'Family');
     expect(saved.furnished, 'Any');
     expect(saved.moveIn, isNotEmpty);
+    expect(find.text('Send properties'), findsOneWidget);
     expect(find.text('Call'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
     expect(find.text('Homes for Ravi'), findsOneWidget);
-    await tester.tap(find.text('Share'));
+
+    // Send properties: the home that suits is ticked; one message; pick the app.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+    await tester.tap(find.byKey(const ValueKey('send-properties')));
     await tester.pumpAndSettle();
-    expect(find.text('Share by'), findsOneWidget); // straight to "how", already for Ravi
-    await tester.tap(find.text('Send'));
-    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Send 1 home'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('send-homes')));
+    await tester.pumpAndSettle();
+    expect(find.text('Send to Ravi'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('via-copy')));
     await tester.pumpAndSettle();
     expect(store.tenants.single.shared, hasLength(1));
-    expect(find.text('Sent'), findsOneWidget);
   });
 
   testWidgets('language: after welcome; English goes on, Hindi and Telugu say coming soon', (tester) async {

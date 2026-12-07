@@ -103,7 +103,13 @@ class Tk2Tenant {
   static const brokerages = {'none': 'No brokerage', '15': '15 days rent', '20': '20 days rent', '30': '1 month rent', 'other': 'Other amount'};
 
   bool get looking => status == 'looking';
-  bool get wholeHome => space == 'Entire home';
+  /// Home or room, rooms and furnished can each hold several picks, saved
+  /// as "A, B" (older single values read the same way).
+  static List<String> split(String v) => [for (final x in v.split(',')) if (x.trim().isNotEmpty) x.trim()];
+  List<String> get spaceList => split(space);
+  List<String> get roomList => split(rooms);
+  List<String> get furnishedList => split(furnished);
+  bool get wholeHome => spaceList.contains('Entire home');
 
   /// Mandatory fields still empty (keys used by the form to turn them red).
   List<String> get missing => [
@@ -275,21 +281,22 @@ typedef Tk2Match = ({Tk2Listing listing, bool areaMatch, List<String> confirm});
 /// date. Area is a preference: matching areas come first.
 List<Tk2Match> tk2MatchHomes(Tk2Tenant t, Tk2Store store) {
   if (!t.wholeHome || t.budget <= 0) return const [];
-  final want = t.rooms.isEmpty ? null : tk2Bhk(t.rooms);
+  final wants = [for (final r in t.roomList) tk2Bhk(r)];
+  final furnishing = t.furnishedList;
   final out = <Tk2Match>[];
   for (final l in store.listings) {
     if (l.sample || !l.hasRent || !store.isActive(l.id)) continue;
     final confirm = <String>[];
     final have = tk2Bhk(l.property.rooms);
-    if (want != null && have != want) {
-      final near = (have == 2.5 && (want == 2 || want == 3)) || (want == 2.5 && (have == 2 || have == 3)) || (want >= 4.5 && have >= 4);
-      if (!near) continue;
+    if (wants.isNotEmpty && !wants.contains(have)) {
+      bool near(double want) => (have == 2.5 && (want == 2 || want == 3)) || (want == 2.5 && (have == 2 || have == 3)) || (want >= 4.5 && have >= 4);
+      if (!wants.any(near)) continue;
       confirm.add('${l.property.rooms} for a ${t.rooms} need');
     }
     final cost = l.rent + (l.maintenanceIncluded ? 0 : l.maintenance);
     if (cost > t.budget + t.budgetFlex) continue;
     if (cost > t.budget) confirm.add('${Tk2Store.money(cost - t.budget)} over budget');
-    if (t.furnished.isNotEmpty && t.furnished != 'Any' && l.property.furnishing.isNotEmpty && l.property.furnishing != t.furnished) continue;
+    if (furnishing.isNotEmpty && !furnishing.contains('Any') && l.property.furnishing.isNotEmpty && !furnishing.contains(l.property.furnishing)) continue;
     if (t.tenantType.isNotEmpty) {
       final allowed = Tk2Listing.tenantSet(l.tenants);
       final type = t.tenantType == 'Company' ? 'Companies' : t.tenantType;

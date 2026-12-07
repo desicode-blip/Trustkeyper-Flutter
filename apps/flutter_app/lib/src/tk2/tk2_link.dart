@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:archive/archive.dart';
+
 import '../features/broker/data/broker_property_repository.dart';
 
 import 'tk2_cloud.dart';
@@ -50,14 +52,14 @@ Map<String, Object?> tk2PublicPayload(Tk2Listing l, String brokerName, [String b
 /// listing (#l-ID). Demo build: the public details ride in the link (#p-…).
 String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '']) => Tk2Cloud.on
     ? '${Tk2Cloud.webUrl}#l-${l.id}'
-    : '$tk2WebApp#p-${tk2Base32(jsonEncode(tk2PublicPayload(l, brokerName, brokerPhone)))}';
+    : '$tk2WebApp#p-${tk2Pack(tk2PublicPayload(l, brokerName, brokerPhone))}';
 
 /// Link to a deal for the tenant or the owner (broker reminders). Backend:
 /// a short link (#d-ID). Demo build: the deal itself rides in the link
 /// (#deal-…) with who it is for and the public listing, as the phones share nothing.
 String tk2DealLink(Tk2Deal d, DealRole to, Tk2Listing? l) => Tk2Cloud.on
     ? '${Tk2Cloud.webUrl}#d-${d.id}'
-    : '$tk2WebApp#deal-${tk2Base32(jsonEncode({'r': Tk2Deal.who(to), 'd': d.toJson(), if (l != null) 'l': tk2PublicPayload(l, d.brokerName, d.brokerPhone)}))}';
+    : '$tk2WebApp#deal-${tk2Pack({'r': Tk2Deal.who(to), 'd': d.toJson(), if (l != null) 'l': tk2PublicPayload(l, d.brokerName, d.brokerPhone)})}';
 
 /// Owner invite link: the owner signs up and adds the house. With the backend
 /// on it points to an invite saved in Firestore (#i-ID), else the details
@@ -67,12 +69,38 @@ String tk2OwnerLink(String brokerName, String houseName, {String? inviteId}) =>
         ? '${Tk2Cloud.webUrl}#i-$inviteId'
         : '$tk2WebApp#owner-${tk2Base32(jsonEncode({'bn': brokerName, 'h': houseName, if (Tk2Store.instance.brokerPhone.isNotEmpty) 'bp': Tk2Store.instance.brokerPhone}))}';
 
+/// "Upload photos for this property" link: anyone who opens it can pick
+/// photos for the house (the broker on another phone, the owner, a helper).
+String tk2PhotoLink(String title, String brokerName, String brokerPhone) =>
+    '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#photos-${tk2Pack({'t': title, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone})}';
+
+/// "Send link to tenant": the tenant fills their own home search.
+String tk2TenantFormLink(String tenantName, String brokerName, String brokerPhone) =>
+    '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#tenant-${tk2Pack({if (tenantName.isNotEmpty) 'n': tenantName, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone})}';
+
+/// Data for a demo link, squeezed: JSON → deflate → base32, marked with a
+/// leading "2" (plain base32 JSON always starts with "p", so old links
+/// still open). About half the length of the plain form.
+String tk2Pack(Object? data) {
+  final raw = utf8.encode(jsonEncode(data));
+  final packed = Deflate(raw, level: 9).getBytes();
+  return packed.length < raw.length ? '2${_base32(packed)}' : _base32(raw);
+}
+
+/// Reads [tk2Pack] links and the older plain ones.
+Map<String, dynamic> tk2Unpack(String code) {
+  final text = code.startsWith('2') ? utf8.decode(Inflate(_base32Bytes(code.substring(1))).getBytes(), allowMalformed: true) : tk2Base32Decode(code);
+  return jsonDecode(text) as Map<String, dynamic>;
+}
+
 /// Lower-case base32 (a–z, 2–7): the only characters the link's #name allows.
-String tk2Base32(String text) {
+String tk2Base32(String text) => _base32(utf8.encode(text));
+
+String _base32(List<int> bytes) {
   const abc = 'abcdefghijklmnopqrstuvwxyz234567';
   final out = StringBuffer();
   var value = 0, bits = 0;
-  for (final b in utf8.encode(text)) {
+  for (final b in bytes) {
     value = (value << 8) | b;
     bits += 8;
     while (bits >= 5) {
@@ -129,7 +157,9 @@ Tk2Listing tk2ListingFromPublic(Map<String, dynamic> j) {
 }
 
 /// Decode the text after "#p-" / "#owner-".
-String tk2Base32Decode(String code) {
+String tk2Base32Decode(String code) => utf8.decode(_base32Bytes(code), allowMalformed: true);
+
+List<int> _base32Bytes(String code) {
   const abc = 'abcdefghijklmnopqrstuvwxyz234567';
   final out = <int>[];
   var value = 0, bits = 0;
@@ -144,5 +174,5 @@ String tk2Base32Decode(String code) {
     }
     value &= (1 << bits) - 1;
   }
-  return utf8.decode(out, allowMalformed: true);
+  return out;
 }

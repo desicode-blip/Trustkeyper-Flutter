@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
+import 'src/features/broker/presentation/broker_property_screen.dart';
 import 'src/tk2/tk2_cloud.dart';
+import 'src/tk2/tk2_places.dart';
 import 'src/tk2/tk2_store.dart';
 import 'src/tk2/tk2_sync.dart';
 import 'src/tkweb/tkweb_app.dart';
@@ -24,6 +26,8 @@ Future<void> main() async {
   await TkwSession.instance.load();
   // Still logged in from last time: follow own visits again.
   if (Tk2Cloud.uid != null && TkwSession.instance.signedIn) Tk2Store.instance.sync?.startTenant();
+  // Owner adding a house: area and society suggestions as in the broker app.
+  BrokerPropertyScreen.placeSuggestions = (typed, kind) => tk2PropertyPlaceSuggestions(typed, kind, Tk2Store.instance);
   final start = await TkwStart.fromFragment(fragment);
   runApp(TkWebApp(start: start));
 }

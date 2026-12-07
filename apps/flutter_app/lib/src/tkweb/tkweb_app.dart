@@ -14,13 +14,14 @@ import '../tk2/tk2_deal_page.dart';
 import '../tk2/tk2_link.dart';
 import '../tk2/tk2_store.dart';
 import 'tkweb_deal.dart';
+import 'tkweb_forms.dart';
 import 'tkweb_owner.dart';
 import 'tkweb_keyboard.dart';
 import 'tkweb_session.dart';
 import 'tkweb_tenant.dart';
 
 /// Links a demo phone makes: the data rides in the link itself.
-bool tkwPayloadLink(String fragment) => fragment.startsWith('owner') || fragment.startsWith('p-') || fragment.startsWith('deal-');
+bool tkwPayloadLink(String fragment) => ['owner', 'p-', 'deal-', 'photos-', 'tenant-'].any(fragment.startsWith);
 
 /// What the WhatsApp link opened: a property (#p-…), an owner invite (#owner-…), or nothing.
 sealed class TkwStart {
@@ -50,7 +51,7 @@ sealed class TkwStart {
       // Payload links belong to the local demo. Cloud builds only accept ids.
       if (sync != null) return TkwOpenHome(gone: fragment.isNotEmpty);
       if (fragment.startsWith('deal-')) {
-        final j = jsonDecode(tk2Base32Decode(fragment.substring(5))) as Map<String, dynamic>;
+        final j = tk2Unpack(fragment.substring(5));
         final role = j['r'] == 'owner' ? DealRole.owner : DealRole.tenant;
         final store = Tk2Store.instance;
         final d = Tk2Deal.fromJson(Map<String, dynamic>.from(j['d'] as Map));
@@ -70,13 +71,21 @@ sealed class TkwStart {
         return TkwOpenDeal(d.id, role, signedIn: TkwSession.instance.signedIn);
       }
       if (fragment.startsWith('p-')) {
-        final listing = tk2ListingFromPublic(jsonDecode(tk2Base32Decode(fragment.substring(2))) as Map<String, dynamic>);
+        final j = tk2Unpack(fragment.substring(2));
+        final listing = tk2ListingFromPublic(j);
         await Tk2Store.instance.putListing(listing);
-        final j = jsonDecode(tk2Base32Decode(fragment.substring(2))) as Map<String, dynamic>;
         final broker = j['bn'] as String? ?? '';
         if (broker.isNotEmpty) Tk2Store.instance.brokerName = broker;
         Tk2Store.instance.brokerPhone = j['bp'] as String? ?? '';
         return TkwOpenProperty(listing.id);
+      }
+      // Photo upload link and the tenant's own form (broker's details ride along).
+      if (fragment.startsWith('photos-') || fragment.startsWith('tenant-')) {
+        final photos = fragment.startsWith('photos-');
+        final j = tk2Unpack(fragment.substring(7));
+        Tk2Store.instance.brokerName = j['bn'] as String? ?? '';
+        Tk2Store.instance.brokerPhone = j['bp'] as String? ?? '';
+        return photos ? TkwOpenPhotos(j['t'] as String? ?? '', j['bn'] as String? ?? '') : TkwOpenTenantForm(j['bn'] as String? ?? '', j['n'] as String? ?? '');
       }
       if (fragment.startsWith('owner')) {
         final j = fragment.length > 6 ? jsonDecode(tk2Base32Decode(fragment.substring(6))) as Map<String, dynamic> : const <String, dynamic>{};
@@ -115,6 +124,18 @@ class TkwOpenDeal extends TkwStart {
   final bool signedIn;
 }
 
+class TkwOpenPhotos extends TkwStart {
+  const TkwOpenPhotos(this.title, this.brokerName);
+  final String title;
+  final String brokerName;
+}
+
+class TkwOpenTenantForm extends TkwStart {
+  const TkwOpenTenantForm(this.brokerName, this.tenantName);
+  final String brokerName;
+  final String tenantName;
+}
+
 class TkwOpenHome extends TkwStart {
   const TkwOpenHome({this.gone = false});
 
@@ -142,6 +163,8 @@ class _TkWebAppState extends State<TkWebApp> {
     TkwOpenOwner(:final brokerName, :final houseName, :final inviteId) => TkwOwnerInvite(brokerName: brokerName, houseName: houseName, inviteId: inviteId),
     TkwOpenDeal(:final dealId, :final role, :final signedIn) =>
       signedIn && role != null ? TkwDeal(dealId: dealId, role: role) : TkwDealStart(dealId: dealId, role: role),
+    TkwOpenPhotos(:final title, :final brokerName) => TkwPhotoUpload(title: title, brokerName: brokerName),
+    TkwOpenTenantForm(:final brokerName, :final tenantName) => TkwTenantForm(brokerName: brokerName, tenantName: tenantName),
     TkwOpenHome(:final gone) => TkwHome(gone: gone),
   };
 

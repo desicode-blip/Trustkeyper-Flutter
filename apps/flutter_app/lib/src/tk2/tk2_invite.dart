@@ -28,13 +28,17 @@ Future<bool> tk2OpenVia(BuildContext context, String via, {String phone = '', St
     case 'whatsapp':
       // The normal WhatsApp app directly. "whatsapp-consumer" is only the
       // regular app (WhatsApp Business also answers "whatsapp"), else wa.me.
+      // No number = WhatsApp opens its chat list to pick someone.
+      final to = full.isEmpty ? '' : 'phone=$full&';
       for (final scheme in ['whatsapp-consumer', 'whatsapp']) {
-        final app = Uri.parse('$scheme://send?phone=$full&text=$body');
-        if (await canLaunchUrl(app) && await launchUrl(app, mode: LaunchMode.externalApplication)) return true;
+        final app = Uri.parse('$scheme://send?${to}text=$body');
+        try {
+          if (await canLaunchUrl(app) && await launchUrl(app, mode: LaunchMode.externalApplication)) return true;
+        } catch (_) {}
       }
       return launchUrl(Uri.parse('https://wa.me/$full?text=$body'), mode: LaunchMode.externalApplication);
     case 'whatsapp-business':
-      final app = Uri.parse('whatsapp-smb://send?phone=$full&text=$body');
+      final app = Uri.parse('whatsapp-smb://send?${full.isEmpty ? '' : 'phone=$full&'}text=$body');
       try {
         return await launchUrl(app, mode: LaunchMode.externalApplication);
       } catch (_) {
@@ -42,7 +46,7 @@ Future<bool> tk2OpenVia(BuildContext context, String via, {String phone = '', St
       }
     case 'sms':
       // iOS reads "sms:number&body=", Android "sms:number?body=".
-      return launchUrl(Uri.parse('sms:+$full${defaultTargetPlatform == TargetPlatform.iOS ? '&' : '?'}body=$body'), mode: LaunchMode.externalApplication);
+      return launchUrl(Uri.parse('sms:${full.isEmpty ? '' : '+$full'}${defaultTargetPlatform == TargetPlatform.iOS ? '&' : '?'}body=$body'), mode: LaunchMode.externalApplication);
     case 'email':
       return launchUrl(Uri.parse('mailto:$email?subject=${Uri.encodeComponent(subject)}&body=$body'), mode: LaunchMode.externalApplication);
     case 'gmail':
@@ -63,10 +67,6 @@ Future<bool> tk2OpenVia(BuildContext context, String via, {String phone = '', St
   }
 }
 
-/// "Where should we send it?" – asked every time a link goes out.
-/// Shows WhatsApp and Text message when there is a number, Email and Gmail
-/// when there is an email, and Copy link always. [current] is marked
-/// "Used last time". Returns the pick, or null when closed.
 /// True when WhatsApp Business is on this phone (iPhone; Android picks the
 /// app itself when wa.me opens).
 Future<bool> tk2HasWhatsAppBusiness() async {
@@ -78,82 +78,168 @@ Future<bool> tk2HasWhatsAppBusiness() async {
   }
 }
 
-Future<String?> tk2PickVia(BuildContext context, {required String title, String phone = '', String email = '', String? current}) async {
+/// "Where should we send it?" – asked every time a link goes out.
+/// Shows WhatsApp and Text message when there is a number, Email and Gmail
+/// when there is an email, and Copy link always. [current] is marked
+/// "Used last time". Returns the pick, or null when closed.
+Future<String?> tk2PickVia(BuildContext context, {required String title, String phone = '', String email = '', String? current, bool whatsappOnly = false}) async {
+  final pick = await tk2ShareSheet(
+    context,
+    title: title,
+    phone: phone,
+    email: email,
+    current: current,
+    order: whatsappOnly ? const ['whatsapp'] : const ['apps', 'copy'],
+  );
+  return pick?.via;
+}
+
+/// Someone already in the app who can get the message (a tenant).
+/// [tag] is a short note under the name, e.g. "Suits this home".
+typedef Tk2SharePerson = ({String name, String phone, String email, String tag});
+
+/// What was picked on the common share sheet: a person in the app
+/// (via is '' then; ask the app next) or a way to send.
+typedef Tk2ShareChoice = ({String via, Tk2SharePerson? person});
+
+/// The one share sheet used everywhere (owner links, tenant links, property
+/// share, photo links). Every option is there; only the order changes:
+/// [order] lists 'people' (people already in the app), 'copy' (Copy link),
+/// 'apps' (WhatsApp, WhatsApp Business, Text message, Email, Gmail) and
+/// 'whatsapp' (only the two WhatsApp apps). Without [phone] or [email] the
+/// apps open with nobody chosen yet, so the broker picks the chat there.
+Future<Tk2ShareChoice?> tk2ShareSheet(
+  BuildContext context, {
+  required String title,
+  String? sub,
+  String phone = '',
+  String email = '',
+  String? current,
+  Widget? preview,
+  List<Tk2SharePerson> people = const [],
+  String peopleTitle = 'Your tenants',
+  List<String> order = const ['apps', 'copy'],
+}) async {
   final business = await tk2HasWhatsAppBusiness();
   if (!context.mounted) return null;
   final full = tk2FullNumber(phone);
   final hasPhone = full.length >= 10;
   final hasEmail = email.contains('@');
+  final anyone = !hasPhone && !hasEmail;
   final shown = hasPhone ? '+${full.length == 12 ? '${full.substring(0, 2)} ${full.substring(2, 7)} ${full.substring(7)}' : full}' : email;
-  return showModalBottomSheet<String>(
+  return showModalBottomSheet<Tk2ShareChoice>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: Colors.white,
     builder: (sheet) {
-      void pick(String how) => Navigator.of(sheet).pop(how);
+      void pick(String how) => Navigator.of(sheet).pop((via: how, person: null));
       String? last(String via) => current == via ? 'Used last time' : null;
-      return SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              tk2SheetTitle(title, hasPhone && hasEmail ? '$shown · $email' : shown),
-              if (hasPhone) ...[
-                tk2SheetRow(key: const ValueKey('via-whatsapp'), leading: tk2WhatsAppLogo(size: 28), title: 'WhatsApp', sub: last('whatsapp'), onTap: () => pick('whatsapp')),
-                if (business || current == 'whatsapp-business')
-                  tk2SheetRow(
-                    key: const ValueKey('via-whatsapp-business'),
-                    leading: tk2WhatsAppLogo(size: 28),
-                    title: 'WhatsApp Business',
-                    sub: last('whatsapp-business'),
-                    onTap: () => pick('whatsapp-business'),
-                  ),
-                tk2SheetRow(
-                  key: const ValueKey('via-sms'),
-                  leading: const Icon(Icons.sms_outlined, size: 28, color: AppColors.primaryDark),
-                  title: 'Text message',
-                  sub: last('sms'),
-                  onTap: () => pick('sms'),
+      Widget label(String text) => Padding(
+        padding: const EdgeInsets.only(left: 2, top: 6, bottom: 8),
+        child: Text(
+          text.toUpperCase(),
+          style: const TextStyle(fontSize: 12.5, letterSpacing: 0.8, fontWeight: FontWeight.w600, color: AppColors.muted),
+        ),
+      );
+      Widget icon(IconData i) => Icon(i, size: 28, color: AppColors.primaryDark);
+      final whatsapp = [
+        if (hasPhone || anyone)
+          tk2SheetRow(key: const ValueKey('via-whatsapp'), leading: tk2WhatsAppLogo(size: 28), title: 'WhatsApp', sub: last('whatsapp'), onTap: () => pick('whatsapp')),
+        if ((hasPhone || anyone) && (business || current == 'whatsapp-business'))
+          tk2SheetRow(
+            key: const ValueKey('via-whatsapp-business'),
+            leading: tk2WhatsAppLogo(size: 28),
+            title: 'WhatsApp Business',
+            sub: last('whatsapp-business'),
+            onTap: () => pick('whatsapp-business'),
+          ),
+      ];
+      final sections = <String, List<Widget>>{
+        'people': [
+          if (people.isNotEmpty) label(peopleTitle),
+          for (final p in people)
+            tk2SheetRow(
+              key: ValueKey('share-person-${p.phone}'),
+              leading: CircleAvatar(
+                radius: 20,
+                backgroundColor: AppColors.surfaceMuted,
+                child: Text(
+                  tk2Initials(p.name.isEmpty ? '?' : p.name),
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryDark),
                 ),
-              ],
-              if (hasEmail) ...[
-                tk2SheetRow(
-                  key: const ValueKey('via-email'),
-                  leading: const Icon(Icons.mail_outline, size: 28, color: AppColors.primaryDark),
-                  title: 'Email',
-                  sub: last('email') ?? 'Mail app. Pick the sending account in "From".',
-                  onTap: () => pick('email'),
-                ),
-                tk2SheetRow(
-                  key: const ValueKey('via-gmail'),
-                  leading: const Icon(Icons.alternate_email, size: 28, color: AppColors.primaryDark),
-                  title: 'Gmail',
-                  sub: last('gmail') ?? 'Pick the sending account in "From".',
-                  onTap: () => pick('gmail'),
-                ),
-              ],
-              tk2SheetRow(
-                key: const ValueKey('via-copy'),
-                leading: const Icon(Icons.copy_rounded, size: 28, color: AppColors.primaryDark),
-                title: 'Copy link',
-                sub: last('copy') ?? 'Paste in any other app',
-                onTap: () => pick('copy'),
               ),
-              if (hasEmail)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('Email: pick the sending account in the "From" line.', style: TextStyle(fontSize: 13, color: AppColors.muted)),
-                ),
-            ],
+              title: p.name.isEmpty ? p.phone : p.name,
+              sub: [if (p.tag.isNotEmpty) p.tag, if (p.name.isNotEmpty) p.phone].join(' · '),
+              trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+              onTap: () => Navigator.of(sheet).pop((via: '', person: p)),
+            ),
+        ],
+        'copy': [
+          tk2SheetRow(
+            key: const ValueKey('via-copy'),
+            leading: icon(Icons.copy_rounded),
+            title: 'Copy link',
+            sub: last('copy') ?? 'Paste in any other app',
+            onTap: () => pick('copy'),
+          ),
+        ],
+        'whatsapp': whatsapp,
+        'apps': [
+          if (order.contains('people') && people.isNotEmpty) label('Send with an app'),
+          ...whatsapp,
+          if (hasPhone || anyone)
+            tk2SheetRow(key: const ValueKey('via-sms'), leading: icon(Icons.sms_outlined), title: 'Text message', sub: last('sms'), onTap: () => pick('sms')),
+          if (hasEmail || anyone) ...[
+            tk2SheetRow(
+              key: const ValueKey('via-email'),
+              leading: icon(Icons.mail_outline),
+              title: 'Email',
+              sub: last('email') ?? (hasEmail ? 'Mail app. Pick the sending account in "From".' : 'Mail app'),
+              onTap: () => pick('email'),
+            ),
+            tk2SheetRow(
+              key: const ValueKey('via-gmail'),
+              leading: icon(Icons.alternate_email),
+              title: 'Gmail',
+              sub: last('gmail') ?? (hasEmail ? 'Pick the sending account in "From".' : null),
+              onTap: () => pick('gmail'),
+            ),
+          ],
+        ],
+      };
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * 0.85),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                tk2SheetTitle(title, sub ?? (anyone ? 'Pick who gets it in the app you choose' : hasPhone && hasEmail ? '$shown · $email' : shown)),
+                if (preview != null) ...[preview, const SizedBox(height: 14)],
+                for (final s in order) ...?sections[s],
+              ],
+            ),
           ),
         ),
       );
     },
   );
 }
+
+/// The message, as the customer will read it (green bubble).
+Widget tk2MessagePreview(String text) => Container(
+  padding: const EdgeInsets.all(14),
+  decoration: BoxDecoration(color: const Color(0xFFE7F8EF), borderRadius: BorderRadius.circular(16)),
+  child: Text(
+    text,
+    maxLines: 9,
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(fontSize: 14.5, height: 21 / 14.5, color: AppColors.body),
+  ),
+);
 
 /// "Send link to owner": ask how, then open that app with the message written.
 /// Returns how it was sent, or null when the sheet was closed without picking

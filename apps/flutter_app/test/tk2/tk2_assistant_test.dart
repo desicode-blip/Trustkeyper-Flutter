@@ -39,4 +39,25 @@ void main() {
     final h = tk2ExtractTenant('hello, can you call me later', now: now);
     expect(h.labels, isEmpty);
   });
+
+  test("tenant's own form message fills every box exactly", () {
+    final h = tk2ExtractTenant('''My details for a home (TrustKeyper)
+Name: Ravi Kumar
+Phone: 98765 43210
+Home or room: Entire home
+BHK: 2 BHK, 3 BHK
+Furnished: Semi, Full
+Budget a month: 30000
+Areas: Gachibowli, Kondapur
+Move in: 2027-01-15
+Who will stay: Family''');
+    expect(h.name, 'Ravi Kumar');
+    expect(h.phone, '98765 43210');
+    expect(h.rooms, '2 BHK, 3 BHK');
+    expect(h.furnished, 'Semi, Full');
+    expect(h.budget, 30000);
+    expect(h.areas, ['Gachibowli', 'Kondapur']);
+    expect(h.moveIn, '2027-01-15');
+    expect(h.tenantType, 'Family');
+  });
 }

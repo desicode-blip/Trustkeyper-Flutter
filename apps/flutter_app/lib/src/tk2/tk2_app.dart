@@ -26,6 +26,7 @@ import 'tk2_language.dart';
 import 'tk2_listing.dart';
 import 'tk2_money.dart';
 import 'tk2_notes.dart';
+import 'tk2_places.dart';
 import 'tk2_store.dart';
 import 'tk2_tenants.dart';
 import 'tk2_today.dart';
@@ -71,6 +72,7 @@ class _TrustKeeper2AppState extends State<TrustKeeper2App> {
 /// Reminders to owners of houses being set up open WhatsApp, Messages or
 /// email for real, the same way the link went last time.
 void tk2WireOwnerMessages(Tk2Store store) {
+  BrokerPropertyScreen.placeSuggestions = (typed, kind) => tk2PropertyPlaceSuggestions(typed, kind, store);
   OnbOwnerMessages.link = (item, owner) {
     final c = tk2OwnerContact(item, owner);
     return store.ownerLink(item.label, item.ownerNameAt(owner), c.email.isNotEmpty ? c.email : c.phone);

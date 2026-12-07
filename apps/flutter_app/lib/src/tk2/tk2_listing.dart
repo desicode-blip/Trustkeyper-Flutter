@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import 'tk2_invite.dart';
+import 'tk2_link.dart';
+import 'tk2_send.dart';
 import 'tk2_store.dart';
 import 'tk2_token.dart';
 import 'tk2_widgets.dart';
@@ -86,9 +88,42 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
 
   int _num(TextEditingController c) => int.tryParse(c.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
 
+  /// "Add photos": take one with the camera or choose several from the phone
+  /// (the same choice sheet as everywhere else in the app).
   Future<void> _addPhotos() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              tk2SheetRow(
+                key: const ValueKey('photo-camera'),
+                leading: const Icon(Icons.photo_camera_outlined, size: 28, color: AppColors.primaryDark),
+                title: 'Take a photo',
+                onTap: () => Navigator.of(sheet).pop(ImageSource.camera),
+              ),
+              tk2SheetRow(
+                key: const ValueKey('photo-gallery'),
+                leading: const Icon(Icons.photo_library_outlined, size: 28, color: AppColors.primaryDark),
+                title: 'Choose from the phone',
+                onTap: () => Navigator.of(sheet).pop(ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
     try {
-      final picked = await ImagePicker().pickMultiImage(imageQuality: 80, maxWidth: 1600, limit: 10);
+      final picker = ImagePicker();
+      final picked = source == ImageSource.camera
+          ? [?await picker.pickImage(source: ImageSource.camera, imageQuality: 80, maxWidth: 1600)]
+          : await picker.pickMultiImage(imageQuality: 80, maxWidth: 1600, limit: 10 - photos.length);
       if (picked.isEmpty || !mounted) return;
       setState(() => photos = [...photos, ...picked.map((p) => p.path)].take(10).toList());
     } catch (_) {
@@ -473,7 +508,36 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
     ),
     const SizedBox(height: 14),
     Tk2PhotoGrid(listing: l, photos: photos, onAdd: photos.length < 10 ? _addPhotos : null, onChanged: (next) => setState(() => photos = next)),
+    const SizedBox(height: 14),
+    tk2SheetRow(
+      key: const ValueKey('photo-link'),
+      leading: const Icon(Icons.link_rounded, size: 28, color: AppColors.primaryDark),
+      title: 'Get a link to upload photos',
+      sub: 'For you on another phone, the owner, or anyone at the house',
+      trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+      onTap: () => _sharePhotoLink(l),
+    ),
   ];
+
+  /// "Upload photos for this property": a link anyone can open to add photos.
+  Future<void> _sharePhotoLink(Tk2Listing l) async {
+    final title = [l.property.rooms, if (society.text.trim().isNotEmpty) society.text.trim() else if (locality.text.trim().isNotEmpty) locality.text.trim()].join(' · ');
+    final text = [
+      'Please upload photos of ${title.isEmpty ? 'the house' : title} here:',
+      tk2PhotoLink(title, widget.store.brokerName, widget.store.brokerPhone),
+      if (widget.store.brokerName.isNotEmpty) '– ${widget.store.brokerName}',
+    ].join('\n');
+    final pick = await tk2ShareSheet(
+      context,
+      title: 'Link to upload photos',
+      sub: 'Copy it or send it. It opens a page to pick photos for this house.',
+      preview: tk2MessagePreview(text),
+      order: const ['copy', 'apps'],
+    );
+    if (pick == null || !mounted) return;
+    final opened = await tk2OpenVia(context, pick.via, text: text, subject: 'Photos for ${title.isEmpty ? 'the house' : title}');
+    if (!opened && mounted) await tk2OpenVia(context, 'copy', text: text);
+  }
 
   List<Widget> _privateStep() => [
     Container(
@@ -803,99 +867,6 @@ class Tk2VisitRow extends StatelessWidget {
     );
   }
 }
-
-/// Share sheet: the message preview, WhatsApp in one tap, or copy.
-Future<void> showTk2Share(BuildContext context, Tk2Store store, Tk2Listing l) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  backgroundColor: Colors.white,
-  builder: (sheet) {
-    final text = store.shareText(l);
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Share this property',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.heading),
-            ),
-            const SizedBox(height: 4),
-            const Text('Customers open the link, see the house and book a visit.', style: TextStyle(fontSize: 15, color: AppColors.muted)),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: const Color(0xFFE7F8EF), borderRadius: BorderRadius.circular(16)),
-              child: Text(
-                text,
-                style: const TextStyle(fontSize: 14.5, height: 21 / 14.5, color: AppColors.body),
-              ),
-            ),
-            if (l.sample) ...[
-              const SizedBox(height: 10),
-              const Text('This is the example. Add your own property to share real details.', style: TextStyle(fontSize: 14, color: AppColors.warning)),
-            ],
-            const SizedBox(height: 18),
-            SizedBox(
-              height: 56,
-              child: FilledButton.icon(
-                onPressed: () async {
-                  final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
-                  final opened = await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
-                  if (!sheet.mounted) return;
-                  Navigator.pop(sheet);
-                  if (!opened && context.mounted) {
-                    await Clipboard.setData(ClipboardData(text: text));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(behavior: SnackBarBehavior.floating, content: Text('WhatsApp did not open. Message copied, paste it anywhere.')),
-                      );
-                    }
-                  }
-                },
-                icon: tk2WhatsAppLogo(size: 22),
-                label: const Text('Share on WhatsApp'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: tk2Green,
-                  shape: const StadiumBorder(),
-                  textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 52,
-              child: TextButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: text));
-                  if (!sheet.mounted) return;
-                  Navigator.pop(sheet);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('Message copied')));
-                  }
-                },
-                icon: const Icon(Icons.copy_rounded),
-                label: const Text('Copy message'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primaryDark,
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Test build: the link page is not live yet. Use Customer view to see what customers will see.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppColors.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  },
-);
 
 /// Photos in 3 columns (up to 10). The first is the cover (blue border, "Cover").
 /// Tap ★ to make a photo the cover, or long-press and drag it to a new place;

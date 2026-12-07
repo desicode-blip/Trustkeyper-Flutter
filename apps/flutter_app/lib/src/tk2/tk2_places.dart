@@ -194,3 +194,25 @@ List<String> tk2PlaceSuggestions(String typed, Tk2Store store, {Iterable<String>
   }
   return out.take(max).toList();
 }
+
+/// Suggestions for one property's "Society" or "Area / locality" box.
+List<String> tk2PropertyPlaceSuggestions(String typed, String kind, Tk2Store store) {
+  final q = typed.trim().toLowerCase();
+  if (q.length < 3) return const [];
+  final source = kind == 'society'
+      ? [for (final l in store.listings) l.society, ...tk2Societies]
+      : [for (final l in store.listings) l.area.split(',').first, ...tk2Areas];
+  final seen = <String>{};
+  final starts = <String>[], has = <String>[];
+  for (final raw in source) {
+    final v = raw.trim();
+    final low = v.toLowerCase();
+    if (v.isEmpty || !seen.add(low)) continue;
+    if (low.startsWith(q) || low.split(' ').any((w) => w.startsWith(q))) {
+      starts.add(v);
+    } else if (low.contains(q)) {
+      has.add(v);
+    }
+  }
+  return [...starts, ...has];
+}

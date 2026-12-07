@@ -62,6 +62,10 @@ class BrokerPropertyScreen extends StatefulWidget {
   final BrokerProperty? initialProperty;
   final ValueChanged<BrokerProperty>? onSelected;
 
+  /// TrustKeeper 2 sets this: suggestions for "Society" and "Area / locality"
+  /// from the 3rd letter typed ([kind] is 'society' or 'area'). Null = none.
+  static List<String> Function(String typed, String kind)? placeSuggestions;
+
   @override
   State<BrokerPropertyScreen> createState() => _BrokerPropertyScreenState();
 }
@@ -652,25 +656,68 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
     }
   }
 
+  /// The box whose suggestions are open ('area' · 'society'), or null.
+  String? _suggesting;
+
   Widget _part(
     TextEditingController c,
     String label,
     String? key,
     String? need,
-  ) => TextField(
-    key: ValueKey('property-${key ?? 'society'}'),
-    controller: c,
-    textCapitalization: TextCapitalization.words,
-    style: const TextStyle(
-      fontSize: 18,
-      height: 24 / 18,
-      color: AppColors.heading,
-    ),
-    decoration: InputDecoration(
-      labelText: label,
-      errorText: key != null && bad.contains(key) ? need : null,
-    ),
-  );
+  ) {
+    final kind = key ?? 'society';
+    final suggest = BrokerPropertyScreen.placeSuggestions;
+    final typed = c.text.trim();
+    final options = suggest != null && (kind == 'area' || kind == 'society') && _suggesting == kind && typed.length >= 3
+        ? suggest(typed, kind).where((o) => o.toLowerCase() != typed.toLowerCase()).toList()
+        : const <String>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: ValueKey('property-$kind'),
+          controller: c,
+          textCapitalization: TextCapitalization.words,
+          onChanged: suggest == null ? null : (_) => setState(() => _suggesting = kind),
+          style: const TextStyle(
+            fontSize: 18,
+            height: 24 / 18,
+            color: AppColors.heading,
+          ),
+          decoration: InputDecoration(
+            labelText: label,
+            errorText: key != null && bad.contains(key) ? need : null,
+          ),
+        ),
+        if (options.isNotEmpty)
+          Container(
+            key: ValueKey('property-$kind-suggestions'),
+            margin: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                for (final o in options.take(6))
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.place_outlined, size: 20),
+                    title: Text(o, style: const TextStyle(fontSize: 15.5)),
+                    onTap: () => setState(() {
+                      c.text = o;
+                      c.selection = TextSelection.collapsed(offset: o.length);
+                      _suggesting = null;
+                      bad.remove(key);
+                    }),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _addressFields() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -790,7 +837,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _FieldLabel(icon: 'rooms', label: 'Rooms'),
+            const _FieldLabel(icon: 'rooms', label: 'BHK'),
             const SizedBox(height: 10),
             _choiceGrid(
               BrokerProperty.roomChoices,

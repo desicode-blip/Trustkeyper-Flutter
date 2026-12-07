@@ -64,7 +64,7 @@ void main() {
       expect(b.shareText(b.listings.single), contains('$tk2WebApp#p-'));
     });
 
-    test('share text hides door and owner; fee 0 means free', () async {
+    test('share text hides door and owner; no visit fee in the message', () async {
       final store = Tk2Store.forTest();
       await store.load();
       final text = store.shareText(Tk2Listing.example);
@@ -72,7 +72,9 @@ void main() {
       expect(text, isNot(contains('Flat 402')));
       expect(text, isNot(contains('90000')));
       expect(Tk2Listing.example.copyWith(visitFee: 0).feeText, 'Free');
-      expect(store.shareText(Tk2Listing.example.copyWith(visitFee: 0)), contains('(free)'));
+      // The visit fee is never in the message (the page shows it before booking).
+      expect(text, isNot(contains('₹150')));
+      expect(text, contains('Photos and visit booking:'));
     });
 
     test('brokerage: saved, shown to customers only when set', () async {
@@ -219,7 +221,11 @@ void main() {
       final b32 = link.split('#p-').last;
       expect(RegExp(r'^[a-z2-7]+$').hasMatch(b32), isTrue);
       final json = jsonEncode(tk2PublicPayload(l, 'Suresh'));
-      expect(tk2Base32(json), b32);
+      // Squeezed: shorter than plain base32, reads back the same; old links still open.
+      expect(b32, startsWith('2'));
+      expect(b32.length, lessThan(tk2Base32(json).length));
+      expect(tk2Unpack(b32), tk2PublicPayload(l, 'Suresh'));
+      expect(tk2Unpack(tk2Base32(json)), tk2PublicPayload(l, 'Suresh'));
       expect(json, isNot(contains('402')));
       expect(json, isNot(contains(l.ownerName.isEmpty ? '~none~' : l.ownerName)));
       expect(tk2Base32('hi'), 'nbuq');

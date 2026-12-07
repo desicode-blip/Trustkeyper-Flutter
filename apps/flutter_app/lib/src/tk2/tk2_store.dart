@@ -1362,22 +1362,39 @@ class Tk2Store extends ChangeNotifier {
   }
 
   /// The share message the broker sends on WhatsApp.
+  /// The WhatsApp message for a home: short, the facts a tenant asks first,
+  /// then the link. No visit fee here (the page shows it before booking).
   String shareText(Tk2Listing l) {
     final p = l.property;
-    final facts = [p.rooms, l.furnishingText, if (p.sizeSqFt != null) '${p.sizeSqFt!.toStringAsFixed(0)} sft'].join(' · ');
+    final money = [
+      if (l.hasRent) 'Rent ${l.rentLine}',
+      if (l.deposit > 0) 'Deposit ${Tk2Store.money(l.deposit)}',
+      if (l.brokerage > 0) 'Brokerage ${Tk2Store.money(l.brokerage)}',
+    ].join(' · ');
     return [
-      '🏠 ${l.publicTitle}',
-      if (l.area.isNotEmpty) '📍 ${l.area}',
-      facts,
-      if (l.hasRent) 'Rent ${l.rentLine}${l.deposit > 0 ? ' · Deposit ${money(l.deposit)}' : ''}',
-      if (l.brokerage > 0) 'Brokerage ${money(l.brokerage)}',
+      '🏠 ${l.publicTitle}${l.area.isNotEmpty && l.area != l.society.trim() ? ', ${l.area}' : ''}',
+      [l.furnishingText, if (p.sizeSqFt != null) '${p.sizeSqFt!.toStringAsFixed(0)} sft', 'Available ${l.availableFrom.isEmpty ? 'now' : 'from ${l.availableFrom}'}'].join(' · '),
+      if (money.isNotEmpty) money,
       l.rules,
-      'Available ${l.availableFrom.isEmpty ? 'now' : 'from ${l.availableFrom}'}',
       '',
-      l.visitFee == 0 ? 'See photos and book a visit (free):' : 'See the house and book a visit (${money(l.visitFee)}):',
+      'Photos and visit booking:',
       tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone),
-      if (brokerName.isNotEmpty) '',
       if (brokerName.isNotEmpty) '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}',
+    ].join('\n');
+  }
+
+  /// One message with several homes for one tenant (tenant page "Send properties").
+  String shareManyText(List<Tk2Listing> homes, {String tenantName = ''}) {
+    final first = tenantName.trim().split(' ').first;
+    return [
+      first.isEmpty ? 'Homes that suit you:' : 'Hi $first, homes that suit you:',
+      for (final (i, l) in homes.indexed) ...[
+        '',
+        '${i + 1}. ${l.publicTitle}${l.area.isNotEmpty && l.area != l.society.trim() ? ', ${l.area}' : ''}',
+        [if (l.hasRent) 'Rent ${l.rentLine}', l.furnishingText].join(' · '),
+        tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone),
+      ],
+      if (brokerName.isNotEmpty) ...['', '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}'],
     ].join('\n');
   }
 

@@ -38,7 +38,7 @@ class Tk2Heard {
     if (budgetFlex != null) 'Adjustable budget',
     if (areas.isNotEmpty) 'Areas',
     if (space != null) 'Home or room',
-    if (rooms != null) 'Rooms',
+    if (rooms != null) 'BHK',
     if (furnished != null) 'Furnished',
     if (tenantType != null) 'Tenant type',
     if (moveIn != null) 'Move-in',
@@ -65,6 +65,9 @@ const _months = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
 /// Hinglish and common Hindi / Telugu words) and picks out tenant details.
 /// The real model on the server replaces this; the app side stays the same.
 Tk2Heard tk2ExtractTenant(String said, {DateTime? now}) {
+  // The tenant's own form (link from "Send link to tenant") sends labelled
+  // lines; read those exactly instead of guessing.
+  if (said.contains(tk2TenantFormHeader)) return tk2ReadTenantForm(said);
   final h = Tk2Heard();
   final today = now ?? DateTime.now();
   var t = ' ${said.toLowerCase().replaceAll(RegExp(r'[,.!?;:]'), ' ').replaceAll(RegExp(r'\s+'), ' ')} ';
@@ -396,4 +399,45 @@ class Tk2AssistantPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// First line of the message a tenant sends from their own form.
+const tk2TenantFormHeader = 'My details for a home';
+
+/// Labels on the tenant's form message, one "Label: value" per line.
+const tk2TenantFormLabels = (
+  name: 'Name',
+  phone: 'Phone',
+  space: 'Home or room',
+  rooms: 'BHK',
+  furnished: 'Furnished',
+  budget: 'Budget a month',
+  areas: 'Areas',
+  moveIn: 'Move in',
+  type: 'Who will stay',
+  pets: 'Pets',
+);
+
+/// Reads the labelled message a tenant sends from their own form.
+Tk2Heard tk2ReadTenantForm(String text) {
+  final h = Tk2Heard();
+  const l = tk2TenantFormLabels;
+  for (final line in text.split('\n')) {
+    final at = line.indexOf(':');
+    if (at < 1) continue;
+    final key = line.substring(0, at).trim().toLowerCase();
+    final v = line.substring(at + 1).trim();
+    if (v.isEmpty) continue;
+    if (key == l.name.toLowerCase()) h.name = v;
+    if (key == l.phone.toLowerCase()) h.phone = v;
+    if (key == l.space.toLowerCase()) h.space = v;
+    if (key == l.rooms.toLowerCase()) h.rooms = v;
+    if (key == l.furnished.toLowerCase()) h.furnished = v;
+    if (key == l.budget.toLowerCase()) h.budget = int.tryParse(v.replaceAll(RegExp(r'\D'), ''));
+    if (key == l.areas.toLowerCase()) h.areas.addAll(v.split(',').map((a) => a.trim()).where((a) => a.isNotEmpty));
+    if (key == l.moveIn.toLowerCase() && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v)) h.moveIn = v;
+    if (key == l.type.toLowerCase()) h.tenantType = v;
+    if (key == l.pets.toLowerCase()) h.pets = v.toLowerCase().startsWith('y') ? 'yes' : 'no';
+  }
+  return h;
 }

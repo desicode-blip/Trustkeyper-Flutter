@@ -1761,3 +1761,40 @@ files:
   - ios/Runner/Info.plist: LSApplicationQueriesSchemes adds whatsapp-consumer, whatsapp-smb, googlegmail
 verification: flutter test test/tk2 (57 passed)
 ```
+
+## Change 102 – Stacked batch: share sheet, Send properties, tenant link, photos, BHK, area suggestions
+Date: 2026-12-07 · Commit: see `git log` on `staging` · Status: ready to build on iPhone
+
+What & why (Aman, 7 Dec): the ten changes kept stacked while the laptop was offline.
+
+Behaviour
+1. Add tenant "The home they want": Home or room, BHK and Furnished each take several picks ("Any" clears the other furnishing picks). Saved as "2 BHK, 3 BHK"; matching uses every pick.
+2. Add tenant starts with a choice like Add property: "Add details myself" (picked) or "Send link to tenant" (number + optional name → app picker → message with a `#tenant-…` link). The tenant is saved in Tenants at once. The web form (name, number, home or room, BHK, furnished, budget, areas with suggestions, who will stay, move-in) sends a labelled WhatsApp message to the broker; pasting it in the assistant's Paste box fills every box exactly.
+3. "Only for you" heading removed from Add tenant "Good to have".
+4. Tenant page: "Send properties" is the main button (sheet of active homes, ones that suit first and ticked, one message for all picks, then the app picker). Call and WhatsApp are secondary; WhatsApp asks WhatsApp or WhatsApp Business when both are on the phone.
+5. Add property "Area / locality" and "Society": suggestions as you type (own list + areas already used); a property keeps one area.
+6. "Rooms" → "BHK" on Add property and Add tenant.
+7. Add property Photos step: "Get a link to upload photos" (copy or send with any app). The `#photos-…` page lets anyone pick photos; in this demo build they are sent to the broker on WhatsApp, since nothing is stored online until Firebase Storage is on.
+8. "Add photos" asks: Take a photo (camera) or Choose from the phone.
+9. One common share sheet (`tk2ShareSheet`) for owner links, tenant links, property share and the photo link. Property share order: your tenants in the app (suits first, "Already sent" last) → Copy link → WhatsApp, WhatsApp Business, Text message, Email, Gmail. Without a number the apps open with no chat chosen.
+10. Property message: no visit-fee line, tighter (title + area, furnishing · size · available, rent · deposit · brokerage, who can rent, link, broker). Demo links are deflated before base32 (marked by a leading "2"), about half as long; old links still open. Photos still need the server to travel.
+
+Files: `lib/src/tk2/tk2_invite.dart`, `tk2_send.dart`, `tk2_listing.dart`, `tk2_link.dart`, `tk2_store.dart`, `tk2_tenants.dart`, `tk2_tenant.dart`, `tk2_assistant.dart`, `tk2_places.dart`, `tk2_app.dart`, `features/broker/presentation/broker_property_screen.dart`, `lib/main_tk2_web.dart`, `lib/src/tkweb/tkweb_app.dart`, new `lib/src/tkweb/tkweb_forms.dart`, `pubspec.yaml` (archive as a direct dependency, already in the lockfile via pdf), tests in `test/tk2`.
+
+Checks: `flutter analyze lib/src lib/main_tk2_web.dart` clean (one old info in broker_desk_gate.dart); `flutter test test/tk2` 58 passed.
+
+```
+AGENT RECORD – Change 102
+id: CHG-102
+date: 2026-12-07
+branch: staging   (never main)
+files:
+  - tk2_invite.dart: tk2ShareSheet(order: people|copy|apps|whatsapp), Tk2SharePerson, tk2MessagePreview; tk2PickVia wraps it (whatsappOnly); tk2OpenVia works with no number
+  - tk2_send.dart: showTk2Share (moved from tk2_listing), tk2PeopleFor, tk2SendHomes (one message, marks each listing shared); old checkbox sheet removed
+  - tk2_link.dart: tk2Pack/tk2Unpack (deflate + base32, '2' marker), tk2PhotoLink (#photos-), tk2TenantFormLink (#tenant-)
+  - tk2_store.dart: shareText without visit fee; shareManyText
+  - tk2_tenants.dart: Tk2TenantAddChoice; tenant page Send properties + WhatsApp app choice; multi-select chips; assistant splits multi values
+  - tk2_assistant.dart: tk2ReadTenantForm (labelled lines, header 'My details for a home')
+  - tkweb_forms.dart: TkwPhotoUpload, TkwTenantForm; tkweb_app.dart routes photos-/tenant- and unpacks packed links
+verification: flutter test test/tk2 (58 passed)
+```

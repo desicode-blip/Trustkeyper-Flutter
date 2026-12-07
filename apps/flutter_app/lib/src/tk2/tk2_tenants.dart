@@ -8,7 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import '../features/auth/presentation/approved_auth_widgets.dart';
 import 'tk2_assistant.dart';
+import 'tk2_invite.dart';
+import 'tk2_link.dart';
 import 'tk2_places.dart';
 import 'tk2_send.dart';
 import 'tk2_store.dart';
@@ -34,7 +37,179 @@ Future<void> tk2WhatsApp(String phone) async {
 void _open(BuildContext context, Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
 void openTk2Tenant(BuildContext context, Tk2Store store, String id) => _open(context, Tk2TenantPage(store: store, id: id));
-void openTk2TenantForm(BuildContext context, Tk2Store store, {String? id}) => _open(context, Tk2TenantForm(store: store, id: id));
+/// Edit opens the form; a new tenant first asks "Add details myself" or
+/// "Send link to tenant" (like Add property's owner link).
+void openTk2TenantForm(BuildContext context, Tk2Store store, {String? id}) =>
+    _open(context, id == null ? Tk2TenantAddChoice(store: store) : Tk2TenantForm(store: store, id: id));
+
+/// Add tenant, first screen: fill it yourself or let the tenant fill it.
+class Tk2TenantAddChoice extends StatefulWidget {
+  const Tk2TenantAddChoice({required this.store, super.key});
+  final Tk2Store store;
+
+  @override
+  State<Tk2TenantAddChoice> createState() => _Tk2TenantAddChoiceState();
+}
+
+class _Tk2TenantAddChoiceState extends State<Tk2TenantAddChoice> {
+  String way = 'manual';
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  String dial = '+91';
+  String? phoneError;
+  bool sending = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _next() async {
+    final store = widget.store;
+    if (way == 'manual') {
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => Tk2TenantForm(store: store)));
+      return;
+    }
+    final digits = phone.text.replaceAll(RegExp(r'\D'), '');
+    if (!PhoneCountry.valid(dial, digits)) {
+      setState(() => phoneError = dial == '+91' ? 'Enter a valid 10-digit mobile number' : 'Enter a valid phone number');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final number = PhoneCountry.format(dial, digits);
+    final who = name.text.trim();
+    final first = who.split(' ').first;
+    final text = [
+      'Hi${first.isEmpty ? '' : ' $first'}, tell me the home you are looking for here. Takes a minute:',
+      tk2TenantFormLink(who, store.brokerName, store.brokerPhone),
+      if (store.brokerName.isNotEmpty) '– ${store.brokerName}',
+    ].join('\n');
+    final via = await tk2PickVia(context, title: 'Send to ${first.isEmpty ? number : first}', phone: number);
+    if (via == null || !mounted) return;
+    setState(() => sending = true);
+    var opened = false;
+    try {
+      opened = await tk2OpenVia(context, via, phone: number, text: text, subject: 'Your home search');
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => sending = false);
+    if (!opened) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('${tk2ViaName(via)} did not open. Try another way.')));
+      return;
+    }
+    // Keep them in Tenants right away; their reply fills the rest (Edit → Paste).
+    final saved = await store.saveTenant(Tk2Tenant(id: '', name: who.isEmpty ? number : who, phone: number, notes: [(at: DateTime.now().millisecondsSinceEpoch, text: 'Sent the link to fill their home search')]));
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => Tk2TenantPage(store: store, id: saved.id)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        content: Text('Link sent. When ${first.isEmpty ? 'they reply' : '$first replies'}, copy the message, tap Edit, then the assistant and Paste.'),
+      ),
+    );
+  }
+
+  Widget _option(String key, IconData icon, String title, String sub, {bool recommended = false}) {
+    final on = way == key;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: on ? AppColors.primarySoft : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: on ? AppColors.primary : AppColors.border, width: on ? 1.6 : 1),
+        ),
+        child: InkWell(
+          key: ValueKey('add-tenant-$key'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => setState(() {
+            way = key;
+            phoneError = null;
+          }),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(icon, size: 28, color: AppColors.primaryDark),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading)),
+                      const SizedBox(height: 2),
+                      Text(sub, style: const TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted)),
+                      if (recommended) ...[const SizedBox(height: 6), const Tk2Pill('Quickest on a call', kind: 'ok')],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(on ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: on ? AppColors.primary : AppColors.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: () => FocusScope.of(context).unfocus(),
+    child: Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            OnbHeader(title: 'Add tenant', subtitle: 'How do you want to add them?', onBack: () => Navigator.of(context).maybePop()),
+            Expanded(
+              child: OnbShadowBody(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+                  children: [
+                    _option('manual', Icons.edit_note, 'Add details myself', 'Fill it in, or let the assistant listen to your call.', recommended: true),
+                    _option('link', Icons.send_outlined, 'Send link to tenant', 'They fill their own home search and send it back to you.'),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: way == 'link'
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SizedBox(height: 8),
+                                ApprovedPhoneField(controller: phone, error: phoneError, dialCode: dial, onDialCodeChanged: (c) => setState(() => dial = c)),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: name,
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: const InputDecoration(labelText: 'Name (optional)', prefixIcon: Icon(Icons.person_outline)),
+                                ),
+                              ],
+                            )
+                          : const SizedBox(width: double.infinity),
+                    ),
+                    const SizedBox(height: 24),
+                    PrimaryButton(
+                      key: const ValueKey('add-tenant-next'),
+                      label: way == 'manual' ? 'Next' : 'Send link',
+                      icon: way == 'manual' ? Icons.chevron_right : Icons.send_outlined,
+                      loading: sending,
+                      onPressed: sending ? null : _next,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 /// Bottom bar tab: search, Add tenant, newest first.
 class Tk2TenantsTab extends StatefulWidget {
@@ -247,9 +422,9 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
   late bool flexible = start.budgetFlex > 0;
   late int flex = start.budgetFlex;
   late bool flexTyped = start.budgetFlex > 0 && !_flexSteps.contains(start.budgetFlex);
-  late String space = start.space;
-  late String rooms = start.rooms;
-  late String furnished = start.furnished;
+  late final Set<String> spaces = {...start.spaceList};
+  late final Set<String> roomSet = {...start.roomList};
+  late final Set<String> furnishedSet = {...start.furnishedList};
   late String type = start.tenantType;
   late String moveIn = start.moveIn;
   late int people = start.people;
@@ -301,9 +476,9 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
     budget: _num(budget),
     budgetFlex: !flexible ? 0 : (flexTyped ? _num(flexOther) : flex),
     areas: [...areas, if (areaInput.text.trim().isNotEmpty) areaInput.text.trim()].join(', '),
-    space: space,
-    rooms: space == 'Entire home' ? rooms : '',
-    furnished: furnished,
+    space: _ordered(spaces, Tk2Tenant.spaces),
+    rooms: spaces.contains('Entire home') ? _ordered(roomSet, Tk2Tenant.roomChoices) : '',
+    furnished: _ordered(furnishedSet, Tk2Tenant.furnishedChoices),
     tenantType: type,
     moveIn: moveIn,
     people: people,
@@ -501,9 +676,10 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
         if (!filled.contains('Areas')) filled.add('Areas');
       }
     }
-    if (h.space != null) put('space', 'Home or room', space.isEmpty, () => space = h.space!);
-    if (h.rooms != null) put('rooms', 'Rooms', rooms.isEmpty, () => rooms = h.rooms!);
-    if (h.furnished != null) put('furnished', 'Furnished', furnished.isEmpty, () => furnished = h.furnished!);
+    // Several picks arrive as "2 BHK, 3 BHK" (the tenant's own form).
+    if (h.space != null) put('space', 'Home or room', spaces.isEmpty, () => spaces.addAll(Tk2Tenant.split(h.space!)));
+    if (h.rooms != null) put('rooms', 'BHK', roomSet.isEmpty, () => roomSet.addAll(Tk2Tenant.split(h.rooms!)));
+    if (h.furnished != null) put('furnished', 'Furnished', furnishedSet.isEmpty, () => furnishedSet.addAll(Tk2Tenant.split(h.furnished!)));
     if (h.tenantType != null) put('type', 'Tenant type', type.isEmpty, () => type = h.tenantType!);
     if (h.moveIn != null) put('moveIn', 'Move-in', moveIn.isEmpty, () => moveIn = h.moveIn!);
     if (h.people != null) put('people', 'People', people == 0, () => people = h.people!);
@@ -702,13 +878,13 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
   ];
 
   List<Widget> _stepTwo() => [
-    _chips('Home or room', Tk2Tenant.spaces, space, (v) => space = v, key: 'space'),
-    if (space == 'Entire home') ...[
+    _multiChips('Home or room', Tk2Tenant.spaces, spaces, key: 'space'),
+    if (spaces.contains('Entire home')) ...[
       const SizedBox(height: 20),
-      _chips('Rooms', Tk2Tenant.roomChoices, rooms, (v) => rooms = v, key: 'rooms'),
+      _multiChips('BHK', Tk2Tenant.roomChoices, roomSet, key: 'rooms'),
     ],
     const SizedBox(height: 20),
-    _chips('Furnished', Tk2Tenant.furnishedChoices, furnished, (v) => furnished = v, key: 'furnished'),
+    _multiChips('Furnished', Tk2Tenant.furnishedChoices, furnishedSet, key: 'furnished', any: 'Any'),
     const SizedBox(height: 20),
     _chips('Tenant type', Tk2Tenant.types, type, (v) => type = v, key: 'type'),
     const SizedBox(height: 20),
@@ -728,7 +904,6 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
     const SizedBox(height: 20),
     _chips('Pets', const ['Has pets', 'No pets'], pets == 'yes' ? 'Has pets' : (pets == 'no' ? 'No pets' : ''), (v) => pets = v == 'Has pets' ? 'yes' : 'no', optional: true, key: 'pets'),
     const SizedBox(height: 32),
-    _section('Only for you'),
     _chips('Brokerage from tenant', Tk2Tenant.brokerages.values.toList(), Tk2Tenant.brokerages[brokerage] ?? '', (v) {
       brokerage = Tk2Tenant.brokerages.entries.firstWhere((e) => e.value == v).key;
     }, optional: true),
@@ -832,6 +1007,53 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
             ],
           ),
           if (bad) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Pick one', style: TextStyle(color: AppColors.error, fontSize: 14))),
+        ],
+      ),
+    );
+  }
+
+  static String _ordered(Set<String> picked, List<String> order) => [for (final o in order) if (picked.contains(o)) o].join(', ');
+
+  /// A label and chips where several can be picked ("Pick one or more").
+  /// [any] (e.g. "Any") clears the others, and picking another clears it.
+  Widget _multiChips(String label, List<String> options, Set<String> picked, {required String key, String? any}) {
+    final bad = missing.contains(key);
+    return Container(
+      padding: bad ? const EdgeInsets.all(12) : EdgeInsets.zero,
+      decoration: bad ? BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.error, width: 1.6)) : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.heading)),
+          const SizedBox(height: 2),
+          const Text('Pick one or more', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final o in options)
+                FilterChip(
+                  label: Text(o),
+                  selected: picked.contains(o),
+                  onSelected: (on) => setState(() {
+                    _touched.add(key);
+                    if (!on) {
+                      picked.remove(o);
+                    } else if (o == any) {
+                      picked
+                        ..clear()
+                        ..add(o);
+                    } else {
+                      if (any != null) picked.remove(any);
+                      picked.add(o);
+                    }
+                    missing.remove(key);
+                  }),
+                ),
+            ],
+          ),
+          if (bad) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Pick at least one', style: TextStyle(color: AppColors.error, fontSize: 14))),
         ],
       ),
     );
@@ -976,6 +1198,91 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
     await _save(t.copyWith(notes: [...t.notes, (at: DateTime.now().millisecondsSinceEpoch, text: text)]));
   }
 
+  /// WhatsApp chat with the tenant. When WhatsApp Business is on the phone
+  /// too, ask which one.
+  Future<void> _whatsApp(Tk2Tenant t) async {
+    final via = await tk2HasWhatsAppBusiness() && mounted
+        ? await tk2PickVia(context, title: 'WhatsApp ${t.firstName}', phone: t.phone, whatsappOnly: true)
+        : 'whatsapp';
+    if (via == null || !mounted) return;
+    try {
+      await tk2OpenVia(context, via, phone: t.phone, text: '');
+    } catch (_) {
+      await tk2WhatsApp(t.phone);
+    }
+  }
+
+  /// "Send properties": tick several homes (ones that suit first), one message.
+  Future<void> _sendProperties(Tk2Tenant t, List<Tk2Match> homes) async {
+    final suits = {for (final m in homes) m.listing.id};
+    final all = [
+      for (final m in homes) m.listing,
+      for (final l in store.listings)
+        if (!l.sample && store.isActive(l.id) && !suits.contains(l.id)) l,
+    ];
+    if (all.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('Add a property first, then send it here.')));
+      return;
+    }
+    final picked = <String>{for (final m in homes.take(3)) if (!t.shared.contains(m.listing.id)) m.listing.id};
+    final chosen = await showModalBottomSheet<List<Tk2Listing>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * 0.85),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: tk2SheetTitle('Send properties', 'Pick homes for ${t.firstName}. They go in one message.'),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    children: [
+                      for (final l in all)
+                        tk2SheetRow(
+                          key: ValueKey('pick-home-${l.id}'),
+                          on: picked.contains(l.id),
+                          leading: Icon(Icons.home_outlined, size: 28, color: suits.contains(l.id) ? AppColors.primaryDark : AppColors.muted),
+                          title: l.publicTitle,
+                          sub: [
+                            if (suits.contains(l.id)) 'Suits ${t.firstName}',
+                            if (t.shared.contains(l.id)) 'Sent before',
+                            if (l.hasRent) Tk2Store.money(l.rent),
+                          ].join(' · '),
+                          trailing: IgnorePointer(child: Checkbox(value: picked.contains(l.id), onChanged: (_) {})),
+                          onTap: () => setSheet(() => picked.contains(l.id) ? picked.remove(l.id) : picked.add(l.id)),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                  child: PrimaryButton(
+                    key: const ValueKey('send-homes'),
+                    label: picked.isEmpty ? 'Pick at least one home' : 'Send ${picked.length} ${picked.length == 1 ? 'home' : 'homes'}',
+                    icon: Icons.send_rounded,
+                    onPressed: picked.isEmpty ? null : () => Navigator.pop(sheet, [for (final l in all) if (picked.contains(l.id)) l]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (chosen == null || chosen.isEmpty || !mounted) return;
+    await tk2SendHomes(context, store, chosen, (name: t.name, phone: t.phone, email: t.email));
+  }
+
   Future<void> _remove(Tk2Tenant t) async {
     final yes = await showDialog<bool>(
       context: context,
@@ -1019,21 +1326,30 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
                       children: [
+                        // Main job on this page: send homes. Call and WhatsApp come second.
+                        FilledButton.icon(
+                          key: const ValueKey('send-properties'),
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                          onPressed: () => _sendProperties(t, homes),
+                          icon: const Icon(Icons.send_rounded),
+                          label: const Text('Send properties'),
+                        ),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                                 onPressed: () => tk2Call(t.phone),
-                                icon: const Icon(Icons.call),
+                                icon: const Icon(Icons.call_outlined),
                                 label: const Text('Call'),
                               ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                                onPressed: () => tk2WhatsApp(t.phone),
+                                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                                onPressed: () => _whatsApp(t),
                                 icon: tk2WhatsAppLogo(size: 20),
                                 label: const Text('WhatsApp'),
                               ),
@@ -1214,7 +1530,7 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
       ('Budget', t.budget > 0 ? '${Tk2Store.money(t.budget)}${t.budgetFlex > 0 ? ' (can go + ${Tk2Store.money(t.budgetFlex)})' : ''}' : '—'),
       ('Areas', t.areas.isEmpty ? '—' : t.areas),
       ('Home or room', t.space.isEmpty ? '—' : t.space),
-      if (t.wholeHome) ('Rooms', t.rooms.isEmpty ? '—' : t.rooms),
+      if (t.wholeHome) ('BHK', t.rooms.isEmpty ? '—' : t.rooms),
       ('Furnished', t.furnished.isEmpty ? '—' : t.furnished),
       ('Tenant type', t.tenantType.isEmpty ? '—' : t.tenantType),
       ('Move-in', t.moveIn.isEmpty ? '—' : tk2Date(t.moveIn)),
