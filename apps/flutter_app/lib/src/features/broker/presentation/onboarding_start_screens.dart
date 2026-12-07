@@ -137,7 +137,7 @@ class _BigTile extends StatelessWidget {
 /// Same flow as the rent agreement ("How many owners?", then Owner 1, Owner 2...).
 /// Sends the owner invite to a phone number with this message. Returns how
 /// ('whatsapp' · 'sms' · 'copy'), or null when the broker closed it unsent.
-typedef OwnerInviteSender = Future<String?> Function(BuildContext context, {required String ownerName, required String phone, required Future<String> Function() message});
+typedef OwnerInviteSender = Future<String?> Function(BuildContext context, {required String ownerName, required String phone, String email, required Future<String> Function() message});
 
 class OnboardNewScreen extends StatefulWidget {
   const OnboardNewScreen({this.label = '', this.ownerLink, this.inviteOwner, super.key});
@@ -427,15 +427,23 @@ class _OnboardNewScreenState extends State<OnboardNewScreen> {
       ];
       final ownerName = _first.name.text.trim();
       final recipient = _channel == 'email' ? contact : _ownerPhone(contact);
+      var sentLink = '';
       Future<String> message() async {
         final link = await widget.ownerLink!(ownerName, recipient);
+        sentLink = link;
         return 'Hi ${ownerName.split(' ').first}, please add your house details for ${widget.label.isEmpty ? 'your house' : widget.label} here: $link';
       }
-      // TrustKeeper 2: ask how to send first. Closing the sheet sends nothing
-      // and saves nothing – the broker stays on this screen.
-      if (widget.ownerLink != null && _channel != 'email' && widget.inviteOwner != null) {
+      // TrustKeeper 2: ask how to send first, every time (phone or email).
+      // Closing the sheet sends nothing and saves nothing – the broker stays on this screen.
+      if (widget.ownerLink != null && widget.inviteOwner != null) {
         if (!mounted) return;
-        final how = await widget.inviteOwner!(context, ownerName: ownerName, phone: recipient, message: message);
+        final how = await widget.inviteOwner!(
+          context,
+          ownerName: ownerName,
+          phone: _channel == 'email' ? '' : recipient,
+          email: _channel == 'email' ? contact : '',
+          message: message,
+        );
         if (how == null) {
           if (mounted) setState(() => _sending = false);
           return;
@@ -460,6 +468,8 @@ class _OnboardNewScreenState extends State<OnboardNewScreen> {
         coOwners: others,
         carryFrom: _carryFrom,
         label: widget.label,
+        via: _sentBy ?? (widget.ownerLink != null ? (_channel == 'email' ? 'email' : 'whatsapp') : ''),
+        inviteLink: sentLink,
       );
       if (!mounted) return;
       setState(() {
@@ -716,8 +726,8 @@ class _OnboardNewScreenState extends State<OnboardNewScreen> {
               icon: Icons.check,
               kind: 'ok',
               title: 'We asked $_firstName',
-              message: switch (_channel == 'email' ? 'email' : _sentBy) {
-                'email' => 'We sent an email to $_contact. We will tell you when documents come.',
+              message: switch (_sentBy ?? (_channel == 'email' ? 'email' : null)) {
+                'email' || 'gmail' => 'We sent an email to $_contact. We will tell you when documents come.',
                 'sms' => 'We sent a text message to ${_ownerPhone(_contact)}. We will tell you when documents come.',
                 'copy' => 'Paste the invite to $_firstName in any app. We will tell you when documents come.',
                 _ => 'We sent a WhatsApp message to ${_ownerPhone(_contact)}. We will tell you when documents come.',

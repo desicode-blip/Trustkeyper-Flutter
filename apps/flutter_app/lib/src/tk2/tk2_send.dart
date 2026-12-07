@@ -327,7 +327,8 @@ Widget tk2SheetTitle(String title, String sub, {VoidCallback? onBack}) => Paddin
 );
 
 /// One tappable row in a bottom sheet.
-Widget tk2SheetRow({required Widget leading, required String title, String? sub, Widget? trailing, required VoidCallback onTap, bool on = false}) => Padding(
+Widget tk2SheetRow({Key? key, required Widget leading, required String title, String? sub, Widget? trailing, required VoidCallback onTap, bool on = false}) => Padding(
+  key: key,
   padding: const EdgeInsets.only(bottom: 10),
   child: Material(
     color: on ? AppColors.primarySoft : Colors.white,

@@ -140,42 +140,73 @@ void main() {
     await tester.tap(find.text('Add tenant').first);
     await tester.pumpAndSettle();
 
-    // Save with nothing: every missing part turns red at once.
-    await tester.scrollUntilVisible(find.text('Save tenant'), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Save tenant'));
-    await tester.pumpAndSettle();
-    expect(find.text('Fill the boxes in red', skipOffstage: false), findsOneWidget);
-    // Home or room, furnished, tenant type (rooms shows after "Entire home").
-    expect(find.text('Pick one', skipOffstage: false), findsNWidgets(3));
-    expect(store.tenants, isEmpty);
+    Finder scroll() => find.byType(Scrollable).first;
+    Future<void> tapText(String t) async {
+      await tester.scrollUntilVisible(find.text(t), 300, scrollable: scroll());
+      await tester.tap(find.text(t));
+      await tester.pumpAndSettle();
+    }
 
-    await tester.scrollUntilVisible(find.widgetWithText(TextField, 'Tenant name'), -300, scrollable: find.byType(Scrollable).first);
+    // Screen 1 (tenant and budget): Next with nothing → all its boxes red at once.
+    await tapText('Next');
+    expect(find.text('Fill the boxes in red', skipOffstage: false), findsOneWidget);
+    expect(find.text('Type the name', skipOffstage: false), findsOneWidget);
+    expect(find.text('Add at least one area', skipOffstage: false), findsOneWidget);
+    expect(find.text('Tenant and budget'), findsOneWidget);
+
     for (final (label, value) in const [
       ('Tenant name', 'Ravi Kumar'),
       ('Contact number', '9000000001'),
       ('Budget / month', '30000'),
-      ('Preferred societies or areas', 'Gachibowli'),
     ]) {
-      await tester.scrollUntilVisible(find.widgetWithText(TextField, label), 100, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.widgetWithText(TextField, label), 100, scrollable: scroll());
       await tester.enterText(find.widgetWithText(TextField, label), value);
       await tester.pumpAndSettle();
     }
-    for (final chip in ['Entire home', '2 BHK', 'Any', 'Family']) {
-      await tester.scrollUntilVisible(find.widgetWithText(ChoiceChip, chip), 200, scrollable: find.byType(Scrollable).first);
-      await tester.tap(find.widgetWithText(ChoiceChip, chip));
-      await tester.pumpAndSettle();
-    }
-    await tester.scrollUntilVisible(find.text('Move-in date'), 200, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Move-in date'));
+    // Areas: nothing for 2 letters, suggestions from the 3rd; pick two.
+    final areaField = find.byKey(const ValueKey('field-areas'));
+    await tester.scrollUntilVisible(areaField, 100, scrollable: scroll());
+    await tester.enterText(areaField, 'Ga');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    expect(find.byKey(const ValueKey('area-suggestions')), findsNothing);
+    await tester.enterText(areaField, 'Gac');
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Save tenant'), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Save tenant'));
+    await tester.tap(find.widgetWithText(ListTile, 'Gachibowli'));
     await tester.pumpAndSettle();
+    await tester.enterText(areaField, 'Kond');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Kondapur'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'Gachibowli'), findsOneWidget);
+    expect(find.widgetWithText(InputChip, 'Kondapur'), findsOneWidget);
+    await tapText('Next');
+
+    // Screen 2 (the home they want): the assistant fills from typed notes.
+    expect(find.text('The home they want'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('assistant-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('assistant-panel')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('assistant-paste')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('assistant-text')), 'We are a family, need do BHK, any furnishing is ok, shifting next month');
+    await tester.tap(find.text('Fill the boxes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Filled:'), findsOneWidget);
+    await tapText('Entire home'); // the agent's own pick
+    await tapText('Next');
+
+    // Screen 3 (good to have): all optional.
+    expect(find.text('Good to have'), findsOneWidget);
+    await tapText('Save tenant');
 
     // Tenant page: call, WhatsApp, the home that suits with Share.
-    expect(store.tenants.single.name, 'Ravi Kumar');
+    final saved = store.tenants.single;
+    expect(saved.name, 'Ravi Kumar');
+    expect(saved.areas, 'Gachibowli, Kondapur');
+    expect(saved.rooms, '2 BHK');
+    expect(saved.tenantType, 'Family');
+    expect(saved.furnished, 'Any');
+    expect(saved.moveIn, isNotEmpty);
     expect(find.text('Call'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
     expect(find.text('Homes for Ravi'), findsOneWidget);

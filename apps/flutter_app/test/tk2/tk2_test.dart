@@ -461,9 +461,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Namaste, Suresh'), findsOneWidget);
-    // Today's work is the main block; nothing to do yet → share nudge.
-    expect(find.text("Today's work"), findsOneWidget);
-    expect(find.text('Nothing to do right now.'), findsOneWidget);
+    // Today's work is one compact line; nothing to do → "0 tasks", no nudge.
+    expect(find.textContaining("Today's work · 0 tasks", findRichText: true), findsOneWidget);
+    expect(find.text('Nothing to do right now.'), findsNothing);
+    expect(find.text('Share a property'), findsNothing);
     expect(find.text('Add'), findsOneWidget); // small "+ Add" by the properties
     // Home shows Design B only; door number never on cards.
     expect(find.text('Sri Sai Residency'), findsNothing); // no repeated society line

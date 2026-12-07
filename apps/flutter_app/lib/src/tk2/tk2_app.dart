@@ -12,6 +12,7 @@ import '../features/auth/presentation/auth_screens.dart';
 import '../features/broker/data/broker_repository.dart';
 import '../features/broker/presentation/approved_broker_home.dart';
 import '../features/broker/presentation/broker_property_screen.dart';
+import '../features/broker/presentation/onboarding_widgets.dart' show OnbOwnerMessages, onbDefaultVia;
 import '../tkweb/tkweb_auth.dart';
 import 'tk2_cloud.dart';
 import 'tk2_customer.dart';
@@ -52,11 +53,45 @@ class _TrustKeeper2AppState extends State<TrustKeeper2App> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      MaterialApp.router(title: 'TrustKeyper', debugShowCheckedModeBanner: false, theme: AppTheme.light, routerConfig: router);
+  Widget build(BuildContext context) => MaterialApp.router(
+    title: 'TrustKeyper',
+    debugShowCheckedModeBanner: false,
+    theme: AppTheme.light,
+    routerConfig: router,
+    // Tapping any empty part of any screen closes the keyboard. Buttons and
+    // fields still get their taps first.
+    builder: (context, child) => GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: child,
+    ),
+  );
 }
 
-GoRouter buildTk2Router(Tk2Store store) => GoRouter(
+/// Reminders to owners of houses being set up open WhatsApp, Messages or
+/// email for real, the same way the link went last time.
+void tk2WireOwnerMessages(Tk2Store store) {
+  OnbOwnerMessages.link = (item, owner) {
+    final c = tk2OwnerContact(item, owner);
+    return store.ownerLink(item.label, item.ownerNameAt(owner), c.email.isNotEmpty ? c.email : c.phone);
+  };
+  OnbOwnerMessages.send = (context, item, owner, text, {ask = false}) async {
+    final c = tk2OwnerContact(item, owner);
+    final current = onbDefaultVia(item, owner);
+    final how = ask ? await tk2PickVia(context, title: 'Send to ${item.ownerFirstAt(owner)}', phone: c.phone, email: c.email, current: current) : current;
+    if (how == null || !context.mounted) return null;
+    final opened = await tk2OpenVia(context, how, phone: c.phone, email: c.email, text: text, subject: 'Reminder: your house on TrustKeyper');
+    if (!opened) throw StateError('Could not open ${tk2ViaName(how)}');
+    return how;
+  };
+}
+
+GoRouter buildTk2Router(Tk2Store store) {
+  tk2WireOwnerMessages(store);
+  return _tk2Router(store);
+}
+
+GoRouter _tk2Router(Tk2Store store) => GoRouter(
   routes: [
     GoRoute(
       path: '/',
@@ -446,7 +481,7 @@ class _Tk2HomeState extends State<Tk2Home> {
         ),
       ),
       // Unfinished houses and deal steps are rows inside Today's work.
-      actions: Tk2TodayWork(store: store, onShare: widget.onShare),
+      actions: Tk2TodayWork(store: store),
       below: [
         const SizedBox(height: 28),
         Tk2PropertiesHeading(store: store),

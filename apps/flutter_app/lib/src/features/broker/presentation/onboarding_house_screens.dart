@@ -68,16 +68,6 @@ String _ago(int millis) {
 /// First names of all owners, for lines about the whole house.
 String _firstName(PropertyOnboarding item) => item.ownersFirst;
 
-/// Minutes left before the broker may ask the owner again (2 hours apart).
-int _cooldownMinutes(PropertyOnboarding item, [int owner = 0]) {
-  final left = const Duration(hours: 2).inMinutes -
-      ((DateTime.now().millisecondsSinceEpoch - item.ownerAskedAt(owner)) ~/ 60000);
-  return left > 0 ? left : 0;
-}
-
-String _wait(int minutes) =>
-    minutes >= 60 ? '${minutes ~/ 60}h ${minutes % 60}m' : '$minutes min';
-
 Future<void> _callOwner(PropertyOnboarding item, [int owner = 0]) async {
   if (item.ownerChannelAt(owner) == 'whatsapp') {
     await launchUrl(Uri.parse('tel:+91${item.ownerContactAt(owner)}'));
@@ -299,17 +289,34 @@ class _OnboardingBody extends StatelessWidget {
               OnbRow(
                 icon: Icons.send_outlined,
                 title: 'Send a reminder',
-                subtitle: _cooldownMinutes(item, owner) > 0 ? 'You can ask again in ${_wait(_cooldownMinutes(item, owner))}' : null,
-                onTap: _cooldownMinutes(item, owner) > 0
-                    ? null
-                    : () async {
-                        Navigator.pop(sheet);
-                        await store.update(item.id, (i) => i.withOwnerAsked(owner, DateTime.now().millisecondsSinceEpoch));
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Reminder sent to ${item.ownerFirstAt(owner)}.')));
-                        }
-                      },
+                subtitle: OnbOwnerMessages.send == null
+                    ? 'Last asked ${_ago(item.ownerAskedAt(owner))}'
+                    : 'On ${onbViaName(onbDefaultVia(item, owner))} · last asked ${_ago(item.ownerAskedAt(owner))}',
+                onTap: () async {
+                  Navigator.pop(sheet);
+                  final first = item.ownerFirstAt(owner);
+                  final house = item.label.trim().isEmpty ? 'your house' : item.label.trim();
+                  final sent = await onbMessageOwner(context, item, owner, 'Hi $first, a reminder to add the details and papers for $house here:');
+                  if (sent && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Reminder sent to $first.')));
+                  }
+                },
               ),
+              if (OnbOwnerMessages.send != null)
+                OnbRow(
+                  icon: Icons.ios_share_outlined,
+                  title: 'Send reminder another way',
+                  subtitle: 'WhatsApp, text message, email or copy',
+                  onTap: () async {
+                    Navigator.pop(sheet);
+                    final first = item.ownerFirstAt(owner);
+                    final house = item.label.trim().isEmpty ? 'your house' : item.label.trim();
+                    final sent = await onbMessageOwner(context, item, owner, 'Hi $first, a reminder to add the details and papers for $house here:', ask: true);
+                    if (sent && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Reminder sent to $first.')));
+                    }
+                  },
+                ),
               OnbRow(
                 icon: Icons.call_outlined,
                 title: 'Call ${item.ownerFirstAt(owner)}',
@@ -1055,34 +1062,31 @@ class _AskAgainScreenState extends State<AskAgainScreen> {
           children: const [OnbBanner('This owner was removed from the house.', icon: Icons.info_outline)],
         );
       }
-      final minutes = _cooldownMinutes(item, widget.owner);
       final first = item.ownerFirstAt(widget.owner);
       final title = PaperKeys.title(widget.paperKey);
+      final tk2 = OnbOwnerMessages.send != null;
+      Future<void> send({bool ask = false}) async {
+        final reason = _reason;
+        final sent = await onbMessageOwner(context, item, widget.owner, 'Hi $first, the $title: ${_reasons[reason]}${tk2 ? ' Add it here:' : ''}', ask: ask);
+        if (!sent) return;
+        await PropertyOnboardingStore.instance.update(item.id, (i) => i.withOwnerPaper(widget.owner, widget.paperKey, PaperStatus.waiting));
+        if (!context.mounted) return;
+        context.pop();
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message sent to $first ($reason).')));
+      }
       return OnbPage(
         title: 'Ask $first again',
-        subtitle: 'We will message $first.',
+        subtitle: tk2 ? 'Goes on ${onbViaName(onbDefaultVia(item, widget.owner))}, like last time.' : 'We will message $first.',
         footer: [
-          if (minutes > 0) ...[
-            OnbBanner('We asked a little while ago. You can ask again in ${_wait(minutes)}.', kind: 'wait', icon: Icons.schedule),
-            const SizedBox(height: 10),
-          ],
           PrimaryButton(
-            label: minutes > 0 ? 'Ask again in ${_wait(minutes)}' : 'Send message',
-            onPressed: minutes > 0
-                ? null
-                : () async {
-                    final reason = _reason;
-                    await PropertyOnboardingStore.instance.update(
-                      item.id,
-                      (i) => i
-                          .withOwnerPaper(widget.owner, widget.paperKey, PaperStatus.waiting)
-                          .withOwnerAsked(widget.owner, DateTime.now().millisecondsSinceEpoch),
-                    );
-                    if (!context.mounted) return;
-                    context.pop();
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message sent to $first ($reason).')));
-                  },
+            key: const ValueKey('ask-again-send'),
+            label: tk2 ? 'Send on ${onbViaName(onbDefaultVia(item, widget.owner))}' : 'Send message',
+            onPressed: send,
           ),
+          if (tk2) ...[
+            const SizedBox(height: 10),
+            OnbSecondaryButton(label: 'Send another way', onPressed: () => send(ask: true)),
+          ],
         ],
         children: [
           const Text('Why are we asking again?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.heading)),

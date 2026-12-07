@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import 'tk2_assistant.dart';
+import 'tk2_places.dart';
 import 'tk2_send.dart';
 import 'tk2_store.dart';
 import 'tk2_tenant.dart';
@@ -234,7 +238,9 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
   late final phone = TextEditingController(text: start.phone);
   late final budget = TextEditingController(text: start.budget > 0 ? '${start.budget}' : '');
   late final flexOther = TextEditingController(text: start.budgetFlex > 0 && !_flexSteps.contains(start.budgetFlex) ? '${start.budgetFlex}' : '');
-  late final areas = TextEditingController(text: start.areas);
+  final areaInput = TextEditingController();
+  final areaFocus = FocusNode();
+  late final List<String> areas = [for (final a in start.areas.split(',')) if (a.trim().isNotEmpty) a.trim()];
   late final email = TextEditingController(text: start.email);
   late final linkedin = TextEditingController(text: start.linkedin);
   late final otherAmount = TextEditingController(text: start.brokerageAmount > 0 ? '${start.brokerageAmount}' : '');
@@ -254,13 +260,36 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
   final Set<String> missing = {};
   bool saving = false;
 
+  /// 0 tenant and budget · 1 the home they want · 2 good to have.
+  int step = 0;
+  static const _titles = ['Tenant and budget', 'The home they want', 'Good to have'];
+  static const _stepKeys = [
+    {'name', 'phone', 'dup', 'budget', 'areas'},
+    {'space', 'rooms', 'furnished', 'type', 'moveIn'},
+    {'brokerage'},
+  ];
+
+  // Call assistant.
+  bool assistant = false;
+  String listenStatus = 'starting';
+  String heardFinal = '';
+  String heardLive = '';
+  final List<String> filled = [];
+  StreamSubscription<Tk2ListenEvent>? _listen;
+
+  /// Boxes the agent typed or picked: the assistant never overwrites them.
+  final Set<String> _touched = {};
+
   static const _flexSteps = [2000, 5000, 10000, 15000, 20000];
 
   @override
   void dispose() {
-    for (final c in [name, phone, budget, flexOther, areas, email, linkedin, otherAmount]) {
+    for (final c in [name, phone, budget, flexOther, areaInput, email, linkedin, otherAmount]) {
       c.dispose();
     }
+    areaFocus.dispose();
+    _listen?.cancel();
+    if (assistant) Tk2Listener.stop();
     super.dispose();
   }
 
@@ -271,7 +300,7 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
     phone: phone.text.trim(),
     budget: _num(budget),
     budgetFlex: !flexible ? 0 : (flexTyped ? _num(flexOther) : flex),
-    areas: areas.text.trim(),
+    areas: [...areas, if (areaInput.text.trim().isNotEmpty) areaInput.text.trim()].join(', '),
     space: space,
     rooms: space == 'Entire home' ? rooms : '',
     furnished: furnished,
@@ -287,20 +316,52 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
     linkedin: linkedin.text.trim(),
   );
 
-  Future<void> _save() async {
-    FocusScope.of(context).unfocus();
-    final t = _build();
+  /// Everything missing, as keys ('name', 'dup', 'brokerage', …).
+  Set<String> _missingAll(Tk2Tenant t) {
     final dup = widget.store.tenants.where(
       (x) => x.id != t.id && x.phone.replaceAll(RegExp(r'\D'), '').endsWith(t.phone.replaceAll(RegExp(r'\D'), '')) && t.phone.replaceAll(RegExp(r'\D'), '').length >= 10,
     );
+    return {...t.missing, if (dup.isNotEmpty) 'dup', if (brokerage == 'other' && _num(otherAmount) <= 0) 'brokerage'};
+  }
+
+  /// Next: checks only this screen's boxes, all at once, in red.
+  void _next() {
+    FocusScope.of(context).unfocus();
+    final bad = _missingAll(_build()).intersection(_stepKeys[step]);
     setState(() {
       missing
         ..clear()
-        ..addAll(t.missing);
-      if (dup.isNotEmpty) missing.add('dup');
-      if (brokerage == 'other' && _num(otherAmount) <= 0) missing.add('brokerage');
+        ..addAll(bad);
+      if (bad.isEmpty) step++;
     });
-    if (missing.isNotEmpty) return;
+  }
+
+  void _back() {
+    if (step == 0) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    setState(() {
+      missing.clear();
+      step--;
+    });
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    final t = _build();
+    final all = _missingAll(t);
+    if (all.isNotEmpty) {
+      // Go back to the first screen with a box to fill.
+      final at = [0, 1, 2].firstWhere((i) => all.intersection(_stepKeys[i]).isNotEmpty);
+      setState(() {
+        step = at;
+        missing
+          ..clear()
+          ..addAll(all.intersection(_stepKeys[at]));
+      });
+      return;
+    }
     setState(() => saving = true);
     final saved = await widget.store.saveTenant(t);
     if (!mounted) return;
@@ -323,115 +384,268 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
     setState(() {
       moveIn = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
       missing.remove('moveIn');
+      _touched.add('moveIn');
     });
   }
 
+  // ---- call assistant
+
+  Future<void> _setAssistant(bool on) async {
+    if (!on) {
+      await _stopListening();
+      setState(() => assistant = false);
+      return;
+    }
+    setState(() {
+      assistant = true;
+      listenStatus = 'starting';
+    });
+    final stream = await Tk2Listener.start();
+    if (!mounted) return;
+    if (stream == null) {
+      setState(() => listenStatus = 'unavailable');
+      return;
+    }
+    _listen = stream.listen((e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.status.isNotEmpty) {
+          listenStatus = e.status.startsWith('error') ? 'unavailable' : e.status;
+        }
+        if (e.text.isNotEmpty) {
+          if (e.final_) {
+            heardFinal = '$heardFinal ${e.text}'.trim();
+            heardLive = '';
+          } else {
+            heardLive = e.text;
+          }
+          _apply(tk2ExtractTenant('$heardFinal $heardLive'));
+        }
+      });
+      if (e.file.isNotEmpty) {
+        Tk2CallQueue.add(file: e.file, transcript: heardFinal, tenantName: name.text.trim());
+      }
+    });
+  }
+
+  Future<void> _stopListening() async {
+    await Tk2Listener.stop();
+    await _listen?.cancel();
+    _listen = null;
+    if (mounted && assistant) setState(() => listenStatus = 'stopped');
+  }
+
+  Future<void> _paste() async {
+    final c = TextEditingController();
+    final text = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + MediaQuery.of(sheet).viewInsets.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('What was said', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.heading)),
+            const SizedBox(height: 6),
+            const Text('Type or paste the call notes, in any mix of English, Hindi or Telugu.', style: TextStyle(fontSize: 15, color: AppColors.muted)),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('assistant-text'),
+              controller: c,
+              autofocus: true,
+              minLines: 4,
+              maxLines: 8,
+              decoration: const InputDecoration(hintText: 'e.g. Ravi, 2 BHK in Kondapur, budget 30 thousand, family, from next month'),
+            ),
+            const SizedBox(height: 12),
+            PrimaryButton(label: 'Fill the boxes', icon: Icons.auto_fix_high, onPressed: () => Navigator.pop(sheet, c.text)),
+          ],
+        ),
+      ),
+    );
+    // Not disposed here: the sheet still animates out with it (it is freed with the sheet).
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    setState(() {
+      heardFinal = '$heardFinal ${text.trim()}'.trim();
+      _apply(tk2ExtractTenant(heardFinal));
+    });
+  }
+
+  /// Fills empty boxes from what was heard. Boxes the agent touched stay.
+  void _apply(Tk2Heard h) {
+    void put(String key, String label, bool empty, void Function() set) {
+      if (_touched.contains(key) || !empty) return;
+      set();
+      missing.remove(key);
+      if (!filled.contains(label)) filled.add(label);
+    }
+
+    if (h.name != null) put('name', 'Name', name.text.trim().isEmpty, () => name.text = h.name!);
+    if (h.phone != null) put('phone', 'Number', phone.text.trim().isEmpty, () => phone.text = h.phone!);
+    if (h.budget != null) put('budget', 'Budget', budget.text.trim().isEmpty, () => budget.text = '${h.budget}');
+    if (h.budgetFlex != null) {
+      put('flex', 'Adjustable budget', !flexible, () {
+        flexible = true;
+        flexTyped = !_flexSteps.contains(h.budgetFlex);
+        flex = h.budgetFlex!;
+        if (flexTyped) flexOther.text = '${h.budgetFlex}';
+      });
+    }
+    for (final a in h.areas) {
+      if (!_touched.contains('areas') && !areas.any((x) => x.toLowerCase() == a.toLowerCase())) {
+        areas.add(a);
+        missing.remove('areas');
+        if (!filled.contains('Areas')) filled.add('Areas');
+      }
+    }
+    if (h.space != null) put('space', 'Home or room', space.isEmpty, () => space = h.space!);
+    if (h.rooms != null) put('rooms', 'Rooms', rooms.isEmpty, () => rooms = h.rooms!);
+    if (h.furnished != null) put('furnished', 'Furnished', furnished.isEmpty, () => furnished = h.furnished!);
+    if (h.tenantType != null) put('type', 'Tenant type', type.isEmpty, () => type = h.tenantType!);
+    if (h.moveIn != null) put('moveIn', 'Move-in', moveIn.isEmpty, () => moveIn = h.moveIn!);
+    if (h.people != null) put('people', 'People', people == 0, () => people = h.people!);
+    if (h.work != null) put('work', 'Work', work.isEmpty, () => work = h.work!);
+    if (h.food != null) put('food', 'Food', food.isEmpty, () => food = h.food!);
+    if (h.pets != null) put('pets', 'Pets', pets.isEmpty, () => pets = h.pets!);
+  }
+
+  // ---- areas: suggestions from the 3rd letter, many can be picked
+
+  void _addArea(String v) {
+    final a = v.trim();
+    if (a.isEmpty) return;
+    setState(() {
+      if (!areas.any((x) => x.toLowerCase() == a.toLowerCase())) areas.add(a);
+      areaInput.clear();
+      missing.remove('areas');
+      _touched.add('areas');
+    });
+  }
+
+  Widget _areaPicker() {
+    final bad = missing.contains('areas');
+    final typed = areaInput.text.trim();
+    final suggestions = tk2PlaceSuggestions(typed, widget.store, picked: areas);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('field-areas'),
+          controller: areaInput,
+          focusNode: areaFocus,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (v) {
+            _addArea(v);
+            areaFocus.requestFocus();
+          },
+          decoration: InputDecoration(
+            labelText: 'Preferred societies or areas',
+            prefixIcon: const Icon(Icons.location_on_outlined),
+            enabledBorder: bad ? _redBorder : null,
+            focusedBorder: bad ? _redBorder : null,
+          ),
+        ),
+        if (suggestions.isNotEmpty || typed.length >= 3)
+          Container(
+            key: const ValueKey('area-suggestions'),
+            margin: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                for (final sug in suggestions)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.place_outlined, size: 20),
+                    title: Text(sug, style: const TextStyle(fontSize: 15.5)),
+                    onTap: () => _addArea(sug),
+                  ),
+                if (typed.length >= 3 && !suggestions.any((x) => x.toLowerCase() == typed.toLowerCase()))
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.add, size: 20),
+                    title: Text('Add "$typed"', style: const TextStyle(fontSize: 15.5)),
+                    onTap: () => _addArea(typed),
+                  ),
+              ],
+            ),
+          ),
+        if (areas.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final a in areas)
+                InputChip(
+                  label: Text(a),
+                  onDeleted: () => setState(() {
+                    areas.remove(a);
+                    _touched.add('areas');
+                  }),
+                ),
+            ],
+          ),
+        ],
+        if (bad) _needed('Add at least one area') else if (areas.isEmpty) _hint('Type 3 letters to see suggestions. Add as many as you like.'),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: () => FocusScope.of(context).unfocus(),
+  Widget build(BuildContext context) => PopScope(
+    canPop: step == 0,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _back();
+    },
     child: Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            OnbHeader(title: widget.id == null ? 'Add tenant' : 'Edit tenant', onBack: () => Navigator.of(context).maybePop()),
+            OnbHeader(
+              title: step == 0 ? (widget.id == null ? 'Add tenant' : 'Edit tenant') : _titles[step],
+              subtitle: step == 0 ? _titles[0] : null,
+              onBack: _back,
+              trailing: Tk2AssistantToggle(on: assistant, onChanged: _setAssistant),
+            ),
             Expanded(
               child: OnbShadowBody(
                 child: ListView(
+                  key: ValueKey('tenant-step-$step'),
                   padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
                   children: [
-                    _section('Must fill'),
-                    _text(name, 'Tenant name', Icons.person_outline, key: 'name', words: true),
-                    if (missing.contains('name')) _needed('Type the name'),
-                    const SizedBox(height: 12),
-                    _text(phone, 'Contact number', Icons.call_outlined, key: 'phone', phone: true),
-                    if (missing.contains('phone')) _needed('Type a 10-digit number'),
-                    if (missing.contains('dup')) _needed('This number is already in your tenants'),
-                    const SizedBox(height: 12),
-                    _money(budget, 'Budget / month', key: 'budget'),
-                    if (missing.contains('budget')) _needed('Type the budget'),
-                    CheckboxListTile(
-                      value: flexible,
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: const Text('Budget is adjustable', style: TextStyle(fontSize: 16, color: AppColors.heading)),
-                      onChanged: (v) => setState(() {
-                        flexible = v ?? false;
-                        if (flexible && flex == 0 && !flexTyped) flex = 5000;
-                      }),
-                    ),
-                    if (flexible) ...[
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final s in _flexSteps)
-                            ChoiceChip(
-                              label: Text('+ ${Tk2Store.money(s)}'),
-                              selected: !flexTyped && flex == s,
-                              onSelected: (_) => setState(() {
-                                flex = s;
-                                flexTyped = false;
-                              }),
-                            ),
-                          ChoiceChip(label: const Text('Other'), selected: flexTyped, onSelected: (_) => setState(() => flexTyped = true)),
-                        ],
+                    if (assistant)
+                      Tk2AssistantPanel(
+                        status: listenStatus,
+                        words: '$heardFinal $heardLive'.trim(),
+                        filled: filled,
+                        onPaste: _paste,
+                        onStop: _stopListening,
                       ),
-                      if (flexTyped) ...[const SizedBox(height: 12), _money(flexOther, 'Can go up by', key: 'flex')],
-                    ],
-                    const SizedBox(height: 12),
-                    _text(areas, 'Preferred societies or areas', Icons.location_on_outlined, key: 'areas', words: true),
-                    if (missing.contains('areas')) _needed('Type at least one area')
-                    else _hint('Separate with commas, e.g. Gachibowli, My Home Avatar'),
-                    const SizedBox(height: 20),
-                    _chips('Home or room', Tk2Tenant.spaces, space, (v) => space = v, key: 'space'),
-                    if (space == 'Entire home') ...[
-                      const SizedBox(height: 20),
-                      _chips('Rooms', Tk2Tenant.roomChoices, rooms, (v) => rooms = v, key: 'rooms'),
-                    ],
-                    const SizedBox(height: 20),
-                    _chips('Furnished', Tk2Tenant.furnishedChoices, furnished, (v) => furnished = v, key: 'furnished'),
-                    const SizedBox(height: 20),
-                    _chips('Tenant type', Tk2Tenant.types, type, (v) => type = v, key: 'type'),
-                    const SizedBox(height: 20),
-                    _dateRow(),
-                    if (missing.contains('moveIn')) _needed('Pick the move-in date'),
-                    const SizedBox(height: 32),
-                    _section('Who will live'),
-                    _chips('People', [for (final p in Tk2Tenant.peopleChoices) p == 5 ? '5 or more' : '$p'], people == 0 ? '' : (people == 5 ? '5 or more' : '$people'), (v) => people = v == '5 or more' ? 5 : int.parse(v), optional: true),
-                    const SizedBox(height: 20),
-                    _chips('Work', Tk2Tenant.works, work, (v) => work = v, optional: true),
-                    const SizedBox(height: 20),
-                    _chips('Food', Tk2Tenant.foods, food, (v) => food = v, optional: true),
-                    const SizedBox(height: 20),
-                    _chips('Pets', const ['Has pets', 'No pets'], pets == 'yes' ? 'Has pets' : (pets == 'no' ? 'No pets' : ''), (v) => pets = v == 'Has pets' ? 'yes' : 'no', optional: true),
-                    const SizedBox(height: 32),
-                    _section('Only for you'),
-                    _chips('Brokerage from tenant', Tk2Tenant.brokerages.values.toList(), Tk2Tenant.brokerages[brokerage] ?? '', (v) {
-                      brokerage = Tk2Tenant.brokerages.entries.firstWhere((e) => e.value == v).key;
-                    }, optional: true),
-                    if (brokerage == 'other') ...[const SizedBox(height: 12), _money(otherAmount, 'Brokerage amount', key: 'brokerage')],
-                    if (missing.contains('brokerage')) _needed('Type the amount'),
-                    const SizedBox(height: 20),
-                    TextField(
-                      controller: email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Email (optional)', prefixIcon: Icon(Icons.mail_outline)),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: linkedin,
-                      keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(labelText: 'LinkedIn profile (optional)', prefixIcon: Icon(Icons.link)),
-                    ),
+                    ...switch (step) {
+                      0 => _stepOne(),
+                      1 => _stepTwo(),
+                      _ => _stepThree(),
+                    },
                     if (missing.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       const Text('Fill the boxes in red', style: TextStyle(color: AppColors.error, fontSize: 14.5)),
                     ],
                     const SizedBox(height: 24),
-                    PrimaryButton(label: widget.id == null ? 'Save tenant' : 'Save', icon: Icons.check, loading: saving, onPressed: saving ? null : _save),
+                    if (step < 2)
+                      PrimaryButton(key: const ValueKey('tenant-next'), label: 'Next', icon: Icons.chevron_right, onPressed: _next)
+                    else
+                      PrimaryButton(label: widget.id == null ? 'Save tenant' : 'Save', icon: Icons.check, loading: saving, onPressed: saving ? null : _save),
                   ],
                 ),
               ),
@@ -441,6 +655,98 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
       ),
     ),
   );
+
+  List<Widget> _stepOne() => [
+    _text(name, 'Tenant name', Icons.person_outline, key: 'name', words: true),
+    if (missing.contains('name')) _needed('Type the name'),
+    const SizedBox(height: 12),
+    _text(phone, 'Contact number', Icons.call_outlined, key: 'phone', phone: true),
+    if (missing.contains('phone')) _needed('Type a 10-digit number'),
+    if (missing.contains('dup')) _needed('This number is already in your tenants'),
+    const SizedBox(height: 12),
+    _money(budget, 'Budget / month', key: 'budget'),
+    if (missing.contains('budget')) _needed('Type the budget'),
+    CheckboxListTile(
+      value: flexible,
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: const Text('Budget is adjustable', style: TextStyle(fontSize: 16, color: AppColors.heading)),
+      onChanged: (v) => setState(() {
+        _touched.add('flex');
+        flexible = v ?? false;
+        if (flexible && flex == 0 && !flexTyped) flex = 5000;
+      }),
+    ),
+    if (flexible) ...[
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final s in _flexSteps)
+            ChoiceChip(
+              label: Text('+ ${Tk2Store.money(s)}'),
+              selected: !flexTyped && flex == s,
+              onSelected: (_) => setState(() {
+                flex = s;
+                flexTyped = false;
+              }),
+            ),
+          ChoiceChip(label: const Text('Other'), selected: flexTyped, onSelected: (_) => setState(() => flexTyped = true)),
+        ],
+      ),
+      if (flexTyped) ...[const SizedBox(height: 12), _money(flexOther, 'Can go up by', key: 'flex')],
+    ],
+    const SizedBox(height: 12),
+    _areaPicker(),
+  ];
+
+  List<Widget> _stepTwo() => [
+    _chips('Home or room', Tk2Tenant.spaces, space, (v) => space = v, key: 'space'),
+    if (space == 'Entire home') ...[
+      const SizedBox(height: 20),
+      _chips('Rooms', Tk2Tenant.roomChoices, rooms, (v) => rooms = v, key: 'rooms'),
+    ],
+    const SizedBox(height: 20),
+    _chips('Furnished', Tk2Tenant.furnishedChoices, furnished, (v) => furnished = v, key: 'furnished'),
+    const SizedBox(height: 20),
+    _chips('Tenant type', Tk2Tenant.types, type, (v) => type = v, key: 'type'),
+    const SizedBox(height: 20),
+    _dateRow(),
+    if (missing.contains('moveIn')) _needed('Pick the move-in date'),
+  ];
+
+  List<Widget> _stepThree() => [
+    _hint('All optional. Save now or add what you know.'),
+    const SizedBox(height: 16),
+    _section('Who will live'),
+    _chips('People', [for (final p in Tk2Tenant.peopleChoices) p == 5 ? '5 or more' : '$p'], people == 0 ? '' : (people == 5 ? '5 or more' : '$people'), (v) => people = v == '5 or more' ? 5 : int.parse(v), optional: true, key: 'people'),
+    const SizedBox(height: 20),
+    _chips('Work', Tk2Tenant.works, work, (v) => work = v, optional: true, key: 'work'),
+    const SizedBox(height: 20),
+    _chips('Food', Tk2Tenant.foods, food, (v) => food = v, optional: true, key: 'food'),
+    const SizedBox(height: 20),
+    _chips('Pets', const ['Has pets', 'No pets'], pets == 'yes' ? 'Has pets' : (pets == 'no' ? 'No pets' : ''), (v) => pets = v == 'Has pets' ? 'yes' : 'no', optional: true, key: 'pets'),
+    const SizedBox(height: 32),
+    _section('Only for you'),
+    _chips('Brokerage from tenant', Tk2Tenant.brokerages.values.toList(), Tk2Tenant.brokerages[brokerage] ?? '', (v) {
+      brokerage = Tk2Tenant.brokerages.entries.firstWhere((e) => e.value == v).key;
+    }, optional: true),
+    if (brokerage == 'other') ...[const SizedBox(height: 12), _money(otherAmount, 'Brokerage amount', key: 'brokerage')],
+    if (missing.contains('brokerage')) _needed('Type the amount'),
+    const SizedBox(height: 20),
+    TextField(
+      controller: email,
+      keyboardType: TextInputType.emailAddress,
+      decoration: const InputDecoration(labelText: 'Email (optional)', prefixIcon: Icon(Icons.mail_outline)),
+    ),
+    const SizedBox(height: 12),
+    TextField(
+      controller: linkedin,
+      keyboardType: TextInputType.url,
+      decoration: const InputDecoration(labelText: 'LinkedIn profile (optional)', prefixIcon: Icon(Icons.link)),
+    ),
+  ];
 
   Widget _section(String label) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
@@ -473,6 +779,7 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
       textCapitalization: words ? TextCapitalization.words : TextCapitalization.none,
       inputFormatters: phone ? [FilteringTextInputFormatter.allow(RegExp(r'[\d+ ]')), LengthLimitingTextInputFormatter(16)] : null,
       onChanged: (_) {
+        _touched.add(key);
         if (bad) setState(() => missing.removeAll({key, if (key == 'phone') 'dup'}));
       },
       decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon), enabledBorder: bad ? _redBorder : null, focusedBorder: bad ? _redBorder : null),
@@ -486,6 +793,7 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
       onChanged: (_) {
+        _touched.add(key);
         if (bad) setState(() => missing.remove(key));
       },
       decoration: InputDecoration(labelText: label, prefixText: '₹ ', enabledBorder: bad ? _redBorder : null, focusedBorder: bad ? _redBorder : null),
@@ -512,6 +820,7 @@ class _Tk2TenantFormState extends State<Tk2TenantForm> {
                   label: Text(o),
                   selected: value == o,
                   onSelected: (_) => setState(() {
+                    if (key != null) _touched.add(key);
                     if (optional && value == o) {
                       _clear(label);
                     } else {

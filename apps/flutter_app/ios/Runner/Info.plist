@@ -28,6 +28,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos of identity documents and property condition for your TrustKeyper agreement.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The assistant listens to your talk with a tenant and fills the tenant details for you.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>The assistant turns what is said into text to fill the tenant details.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose document and property photos to upload to your TrustKeyper agreement.</string>
 	<key>UIBackgroundModes</key>

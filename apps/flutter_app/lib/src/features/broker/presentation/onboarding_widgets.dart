@@ -905,8 +905,11 @@ IconData paperIcon(String key) => switch (key) {
 /// that build their own body. Pair with [OnbShadowBody] so content slides
 /// under a soft shadow.
 class OnbHeader extends StatelessWidget {
-  const OnbHeader({required this.title, required this.onBack, this.subtitle, this.top, super.key});
+  const OnbHeader({required this.title, required this.onBack, this.subtitle, this.top, this.trailing, super.key});
   final String title;
+
+  /// Optional widget at the right end of the title row (e.g. a switch).
+  final Widget? trailing;
   final String? subtitle;
   final VoidCallback onBack;
 
@@ -930,6 +933,7 @@ class OnbHeader extends StatelessWidget {
               Expanded(
                 child: Text(title, style: const TextStyle(fontSize: 26, height: 32 / 26, fontWeight: FontWeight.w700, color: AppColors.heading)),
               ),
+              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             ],
           ),
         ),
@@ -973,4 +977,62 @@ class OnbShadowBody extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// Sends a message to one owner of a house being set up and returns how it
+/// went out ('whatsapp' · 'sms' · 'email' · 'gmail' · 'copy'), or null when
+/// nothing was sent. [ask] shows "Where should we send it?" first; otherwise
+/// it goes the way the link went last time.
+typedef OwnerMessageSender = Future<String?> Function(BuildContext context, PropertyOnboarding item, int owner, String text, {bool ask});
+
+/// TrustKeeper 2 fills these in, so reminders really open WhatsApp, Messages
+/// or email. Without them (main app) reminders stay as before.
+class OnbOwnerMessages {
+  static OwnerMessageSender? send;
+
+  /// The owner link for a house, made again when it was not saved.
+  static Future<String> Function(PropertyOnboarding item, int owner)? link;
+}
+
+String onbViaName(String via) => switch (via) {
+  'whatsapp' => 'WhatsApp',
+  'sms' => 'Text message',
+  'email' => 'Email',
+  'gmail' => 'Gmail',
+  'copy' => 'Copy link',
+  _ => 'WhatsApp',
+};
+
+/// How a message to this owner goes by default: the way the link went last
+/// time, else the owner's contact type.
+String onbDefaultVia(PropertyOnboarding item, int owner) {
+  if (owner == 0 && item.via.isNotEmpty) return item.via;
+  return item.ownerChannelAt(owner) == 'email' ? 'email' : 'whatsapp';
+}
+
+/// Sends [text] to one owner (TrustKeeper 2 opens the app; the main app only
+/// records it). Adds the owner link. Returns false when nothing went out.
+Future<bool> onbMessageOwner(BuildContext context, PropertyOnboarding item, int owner, String text, {bool ask = false}) async {
+  final send = OnbOwnerMessages.send;
+  String? how;
+  if (send != null) {
+    final saved = owner == 0 ? item.inviteLink : '';
+    final link = saved.isNotEmpty ? saved : await OnbOwnerMessages.link?.call(item, owner) ?? '';
+    if (!context.mounted) return false;
+    try {
+      how = await send(context, item, owner, link.isEmpty ? text : '$text\n$link', ask: ask);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open that app. Try "Send another way".')));
+      }
+      return false;
+    }
+    if (how == null) return false;
+  }
+  final now = DateTime.now().millisecondsSinceEpoch;
+  await PropertyOnboardingStore.instance.update(item.id, (i) {
+    final asked = i.withOwnerAsked(owner, now);
+    return how != null && owner == 0 ? asked.copyWith(via: how) : asked;
+  });
+  return true;
 }

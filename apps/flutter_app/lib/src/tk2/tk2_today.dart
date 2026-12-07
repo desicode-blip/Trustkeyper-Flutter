@@ -119,11 +119,8 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
 /// Home's main block: numbered rows with a tag, a name, one line of why,
 /// and Call / Open. Empty: "Nothing to do" with a nudge to share a property.
 class Tk2TodayWork extends StatefulWidget {
-  const Tk2TodayWork({required this.store, required this.onShare, super.key});
+  const Tk2TodayWork({required this.store, super.key});
   final Tk2Store store;
-
-  /// Empty state: go share a property.
-  final VoidCallback onShare;
 
   @override
   State<Tk2TodayWork> createState() => _Tk2TodayWorkState();
@@ -158,75 +155,71 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
     }
   }
 
+  /// Collapsed by default: one line "Today's work · N". Tap opens the list.
+  bool open = false;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: PropertyOnboardingStore.instance,
     builder: (context, _) {
       final tasks = tk2TodayTasks(widget.store, PropertyOnboardingStore.instance.open, DateTime.now());
       final shown = all ? tasks : tasks.take(_first).toList();
+      final expanded = open && tasks.isNotEmpty;
       return Container(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-        decoration: BoxDecoration(
-          color: AppColors.primarySoft,
-          borderRadius: BorderRadius.circular(24),
-        ),
+        decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.checklist_rounded, color: AppColors.primaryDark),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text("Today's work", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.heading)),
+            InkWell(
+              key: const ValueKey('today-toggle'),
+              borderRadius: BorderRadius.circular(18),
+              onTap: tasks.isEmpty ? null : () => setState(() => open = !open),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    const Icon(Icons.checklist_rounded, size: 22, color: AppColors.primaryDark),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: "Today's work", style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.heading)),
+                            TextSpan(
+                              text: tasks.isEmpty ? ' · 0 tasks' : ' · ${tasks.length}',
+                              style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.primaryDark),
+                            ),
+                          ],
+                        ),
+                        style: const TextStyle(fontSize: 17),
+                      ),
+                    ),
+                    if (tasks.isNotEmpty) Icon(expanded ? Icons.expand_less : Icons.expand_more, color: AppColors.primaryDark),
+                  ],
                 ),
-                if (tasks.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(color: AppColors.primaryDark, borderRadius: BorderRadius.circular(20)),
-                    child: Text('${tasks.length}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
-                  ),
-              ],
+              ),
             ),
-            const SizedBox(height: 14),
-            if (tasks.isEmpty)
-              _empty()
-            else ...[
-              for (var i = 0; i < shown.length; i++) _row(context, i + 1, shown[i]),
-              if (tasks.length > _first)
-                TextButton(
-                  onPressed: () => setState(() => all = !all),
-                  child: Text(all ? 'Show less' : 'Show all ${tasks.length}'),
-                )
-              else
-                const SizedBox(height: 8),
-            ],
+            if (expanded)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < shown.length; i++) _row(context, i + 1, shown[i]),
+                    if (tasks.length > _first)
+                      TextButton(
+                        onPressed: () => setState(() => all = !all),
+                        child: Text(all ? 'Show less' : 'Show all ${tasks.length}'),
+                      )
+                    else
+                      const SizedBox(height: 4),
+                  ],
+                ),
+              ),
           ],
         ),
       );
     },
-  );
-
-  Widget _empty() => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('Nothing to do right now.', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: AppColors.heading)),
-        const SizedBox(height: 4),
-        const Text(
-          'Share a property with a tenant. Visits and calls show up here.',
-          style: TextStyle(fontSize: 15, height: 21 / 15, color: AppColors.muted),
-        ),
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: widget.onShare,
-          icon: const Icon(Icons.send_rounded),
-          label: const Text('Share a property'),
-        ),
-      ],
-    ),
   );
 
   Widget _row(BuildContext context, int n, Tk2Task t) => Padding(

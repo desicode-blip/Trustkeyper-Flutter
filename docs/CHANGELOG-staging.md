@@ -1693,3 +1693,46 @@ backend: none; real fix is the phone on the backend build (invite links #i-) whe
 not_changed: backend links, Firebase rules, main app
 verification: flutter test test/tk2 (54 passed)
 ```
+
+## Change 100 – Reminders that really go out, compact Today's work, Add tenant in 3 steps with area suggestions and a call assistant, keyboard closes on empty taps
+Date: 2026-12-07 · Commit: see `git log` on `staging` · Status: ready to build on iPhone and simulator (Aman builds in Xcode)
+
+What & why (Aman, 6–7 Dec): reminders ("Ask again", "Send a reminder") only showed "Message sent" and were locked for 2 hours; nothing went out. Home's "Today's work" took the whole screen. Add tenant was one long form, areas were free text, and agents asked for an assistant that fills the form while they talk to the tenant on speaker. The keyboard stayed open when tapping empty space.
+
+Behaviour
+- Sending the owner link: asks every time where to send it — WhatsApp, Text message (phone owners), Email or Gmail (email owners), Copy link (WhatsApp Business, a second WhatsApp or any app). The choice and the link are saved on the house.
+- Reminders: "Ask <owner> again" and "Send a reminder" open that same app right away with the message and the link (button "Send on WhatsApp", etc.). "Send another way" asks again and remembers the new choice. The 2-hour lock is gone; the sheet shows when we last asked.
+- Limits (iPhone): apps cannot see which WhatsApp or email accounts are on the phone. For email the account is picked in the Mail/Gmail "From" line; for a second WhatsApp (Business) use Copy link. Said on the picker.
+- Today's work: one compact line "Today's work · N" with an arrow; tap opens the list (first 5, Show all). Nothing to do: "Today's work · 0 tasks", no message, no Share button.
+- Keyboard: tapping any empty part of any TK2 screen closes it (once, at the app root).
+- Welcome slides: the "Get started" button no longer animates its width (half-way widths wrapped the label and overflowed by 16 px).
+- Add tenant in 3 screens like Add property: (1) Tenant and budget: name, number, budget (+ adjustable), areas; (2) The home they want: home or room, rooms, furnished, tenant type, move-in; (3) Good to have (all optional): people, work, food, pets, brokerage, email, LinkedIn. Next checks only that screen's boxes, all red at once. Back goes one screen back.
+- Areas: suggestions from the 3rd letter (agent's own homes and tenants first, then Hyderabad areas from the Rental Desk list and known societies), "Add <typed>" for anything new, many areas as chips (x to remove). Saved as before ("A, B").
+- Call assistant: "Assistant" switch in the Add tenant header. iPhone: listens with noise and echo removal (voice processing), writes the words live with Apple's speech service (on the phone when the iPhone supports it, so it works without internet), records the call audio and queues it for the TrustKeyper server (`tk2_call_queue`; nothing is uploaded yet — no server). Details fill in as they are heard; boxes the agent typed or picked are never overwritten; "Filled: …" lists what it filled. "Type or paste what was said" works everywhere (Android, simulator, after a call).
+- Understanding (stand-in until the server AI): `tk2ExtractTenant` reads English, Hinglish and common Hindi/Telugu words: name, number, budget (25k / 25 thousand / pachees hazaar / 1.2 lakh, ranges become adjustable budget), BHK (do/teen BHK), home or room, furnished, family/bachelor/company, people, work, veg/non-veg, pets, move-in (immediately, next month / agle mahine, in 15 days, 1st January), known areas and societies.
+- iPhone limit: during a normal phone call on the same iPhone, iOS gives the microphone only to the call; the assistant stops and says so ("Stopped by the phone call"). It works for a call on another phone on speaker, a laptop/WhatsApp-desktop call, or in person; or paste the notes. Android phones can listen during a speaker call (native part for Android comes with the server work).
+
+Files: `lib/src/tk2/tk2_invite.dart` (tk2PickVia, tk2OpenVia, tk2OwnerContact), `tk2_app.dart` (root keyboard dismiss, tk2WireOwnerMessages, Today's work call), `tk2_today.dart` (compact), `tk2_tenants.dart` (3-step form, area picker, assistant), `tk2_assistant.dart` (new: extractor, listener channel, call queue, panel, toggle), `tk2_places.dart` (new: areas, societies, suggestions), `tk2_send.dart` (tk2SheetRow key), `features/broker/data/property_onboarding.dart` (via, inviteLink), `features/broker/presentation/onboarding_widgets.dart` (OnbOwnerMessages hooks, onbMessageOwner, OnbHeader.trailing), `onboarding_house_screens.dart` (Ask again / reminder send for real, no cooldown), `onboarding_start_screens.dart` (ask channel for email too, save via + link), `features/auth/presentation/auth_screens.dart` (welcome button width), `ios/Runner/AppDelegate.swift` (TK2ListenPlugin), `ios/Runner/Info.plist` (microphone + speech permission texts); tests `test/tk2/tk2_assistant_test.dart` (new), `tk2_tenant_test.dart`, `tk2_test.dart`.
+
+Checks: `flutter analyze --no-pub lib/src` (no new issues); `flutter test test/tk2` 57 passed; full `flutter test`: the same 39 older failures before and after (goldens/layout tests), no new ones. Swift not compiled in the cloud (no Xcode) — first Xcode build checks it.
+
+```
+AGENT RECORD – Change 100
+id: CHG-100
+date: 2026-12-07
+repo: desicode-blip/Trustkeyper-Flutter
+branch: staging   (never main)
+app_dir: apps/flutter_app
+entry: lib/main_tk2.dart
+files:
+  - lib/src/tk2/tk2_invite.dart: tk2PickVia(context,{title,phone,email,current}) -> 'whatsapp'|'sms'|'email'|'gmail'|'copy'; tk2OpenVia(...) -> bool; showTk2OwnerInvite(..., email, current)
+  - lib/src/features/broker/presentation/onboarding_widgets.dart: OnbOwnerMessages.send/link (set by tk2WireOwnerMessages); onbMessageOwner(context,item,owner,text,{ask}); onbDefaultVia; onbViaName
+  - lib/src/features/broker/data/property_onboarding.dart: PropertyOnboarding.via, inviteLink (json 'via','inviteLink'); store.create(via:, inviteLink:)
+  - lib/src/tk2/tk2_assistant.dart: tk2ExtractTenant(text,{now}) -> Tk2Heard; Tk2Listener.start/stop (MethodChannel 'tk2/listen', EventChannel 'tk2/listen/events'); Tk2CallQueue (prefs 'tk2_call_queue')
+  - lib/src/tk2/tk2_places.dart: tk2Areas, tk2Societies, tk2PlaceSuggestions(typed, store, picked)
+  - lib/src/tk2/tk2_tenants.dart: Tk2TenantForm steps 0..2 (_stepKeys), _areaPicker, _apply (never overwrites _touched)
+  - ios/Runner/AppDelegate.swift: TK2ListenPlugin (AVAudioEngine + voice processing, SFSpeechRecognizer on-device when supported, .caf file in Documents/tk2-calls, interruption -> 'interrupted')
+backend: Ajay to add upload of tk2_call_queue recordings + server transcription/extraction (same Tk2Heard fields); Android native listener
+not_changed: main app flows (OnbOwnerMessages hooks are null there: reminders behave as before minus the 2-hour lock)
+verification: flutter test test/tk2 (57 passed)
+```

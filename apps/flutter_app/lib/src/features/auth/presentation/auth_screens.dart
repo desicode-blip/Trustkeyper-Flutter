@@ -290,9 +290,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             ),
           ),
           const Spacer(),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            // Wide enough for 'Get started' to stay on one line.
+          // Wide enough for 'Get started' to stay on one line. No width
+          // animation: half-way widths wrapped the label onto two lines and
+          // overflowed the 56 px button (seen on iPhone 17 Pro).
+          SizedBox(
             width: isLast ? 200 : 148,
             child: PrimaryButton(
               label: isLast ? 'Get started' : 'Next',

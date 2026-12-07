@@ -493,6 +493,8 @@ class PropertyOnboarding {
     this.ownerSigned = false,
     this.lastAskedAt = 0,
     this.updatedAt = 0,
+    this.via = '',
+    this.inviteLink = '',
   }) : coOwners = List.unmodifiable(coOwners),
        papers = List.unmodifiable(
          ([...(papers ?? [for (final key in PaperKeys.all) OnboardingPaper(key: key)])])
@@ -550,6 +552,13 @@ class PropertyOnboarding {
   final bool brokerSigned;
   final bool ownerSigned;
   final int lastAskedAt;
+
+  /// How the owner link last went out: 'whatsapp' · 'sms' · 'email' · 'gmail' · 'copy'
+  /// ('' = not known). Reminders go the same way by default.
+  final String via;
+
+  /// The owner link that was sent, so reminders can carry it again.
+  final String inviteLink;
 
   String get houseName => address.trim().isNotEmpty ? address : label.trim().isNotEmpty ? label : 'New house';
   String get contactText => channel == 'email' ? contact : '+91 $contact';
@@ -739,6 +748,8 @@ class PropertyOnboarding {
     bool? brokerSigned,
     bool? ownerSigned,
     int? lastAskedAt,
+    String? via,
+    String? inviteLink,
     int? updatedAt,
   }) => PropertyOnboarding(
     id: id,
@@ -770,6 +781,8 @@ class PropertyOnboarding {
     brokerSigned: brokerSigned ?? this.brokerSigned,
     ownerSigned: ownerSigned ?? this.ownerSigned,
     lastAskedAt: lastAskedAt ?? this.lastAskedAt,
+    via: via ?? this.via,
+    inviteLink: inviteLink ?? this.inviteLink,
   );
 
   PropertyOnboarding withPaper(String key, PaperStatus status, {String reason = '', String? value}) =>
@@ -810,6 +823,8 @@ class PropertyOnboarding {
     'brokerSigned': brokerSigned,
     'ownerSigned': ownerSigned,
     'lastAskedAt': lastAskedAt,
+    'via': via,
+    'inviteLink': inviteLink,
   };
 
   factory PropertyOnboarding.fromJson(Map<String, dynamic> json) => PropertyOnboarding(
@@ -866,6 +881,8 @@ class PropertyOnboarding {
     brokerSigned: json['brokerSigned'] as bool? ?? false,
     ownerSigned: json['ownerSigned'] as bool? ?? false,
     lastAskedAt: (json['lastAskedAt'] as num?)?.toInt() ?? 0,
+    via: json['via'] as String? ?? '',
+    inviteLink: json['inviteLink'] as String? ?? '',
   );
 }
 
@@ -949,6 +966,8 @@ class PropertyOnboardingStore extends ChangeNotifier {
     List<CoOwner> coOwners = const [],
     PropertyOnboarding? carryFrom,
     String label = '',
+    String via = '',
+    String inviteLink = '',
   }) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final item = PropertyOnboarding(
@@ -960,6 +979,8 @@ class PropertyOnboardingStore extends ChangeNotifier {
       coOwners: [for (final c in coOwners) _withKnownProofs(c, now)],
       lastAskedAt: now,
       label: label.trim(),
+      via: via,
+      inviteLink: inviteLink,
     );
     // We already have the contact we used to ask, so that paper is ticked.
     var first = item;
