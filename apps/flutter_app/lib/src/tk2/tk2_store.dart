@@ -1185,6 +1185,12 @@ class Tk2Store extends ChangeNotifier {
     return saved;
   }
 
+  /// The house open in the listing form (photo links leave it to the form).
+  String? editingListing;
+
+  /// Id of the photo-upload drop for [listingId], or null without the server.
+  Future<String?> photoDropFor(String listingId, String title) async => sync?.photoDrop(listingId, title);
+
   Future<void> saveListing(Tk2Listing listing) async {
     final at = _listings.indexWhere((l) => l.id == listing.id);
     if (at < 0) return;

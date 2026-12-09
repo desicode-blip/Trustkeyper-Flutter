@@ -39,7 +39,7 @@ class Tk2Cloud {
   static const _appIdIos = String.fromEnvironment('TK2_FIREBASE_APP_ID_IOS');
   static const _appIdAndroid = String.fromEnvironment('TK2_FIREBASE_APP_ID_ANDROID');
   static const _appIdWeb = String.fromEnvironment('TK2_FIREBASE_APP_ID_WEB');
-  static const _iosBundle = String.fromEnvironment('TK2_IOS_BUNDLE_ID', defaultValue: 'com.trustkeyper.mobile');
+  static const _iosBundle = String.fromEnvironment('TK2_IOS_BUNDLE_ID', defaultValue: 'com.trustkeyper.tk2');
 
   /// Where the owner/tenant web app is hosted (links in WhatsApp messages).
   static const _stagingProject = 'trustkeyper-app-staging';
@@ -232,6 +232,17 @@ class Tk2Cloud {
       out.add(await _upload('tk2/listings/${l.id}/${_name()}', p));
     }
     return l.copyWith(photos: out);
+  }
+
+  /// "Link to upload photos": anyone with the link adds a photo to the
+  /// broker's drop (no sign-in; the drop id is the key). Public, like house photos.
+  static Future<String> uploadDropPhoto(String dropId, Uint8List bytes, String? hint) => _put('tk2/drops/$dropId/${_name()}', bytes, hint);
+
+  /// Broker: web addresses of every photo in a drop, oldest first.
+  static Future<List<String>> dropPhotos(String dropId) async {
+    final all = await FirebaseStorage.instance.ref('tk2/drops/$dropId').listAll();
+    final items = [...all.items]..sort((a, b) => a.name.compareTo(b.name));
+    return [for (final i in items) await i.getDownloadURL()];
   }
 
   /// A photo or video of a deal (stamp paper, handover, repairs, documents);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -73,8 +75,39 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
   late int visitTo = start?.visitTo ?? 23;
   bool saving = false;
 
+  /// Photo link with the server on: photos people upload drop in here while
+  /// the form is open (checked every few seconds).
+  String? dropId;
+  Timer? _dropPoll;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.ownerMode) widget.store.editingListing = widget.id;
+    final open = widget.store.sync?.drops.entries.where((e) => e.value.listingId == widget.id).firstOrNull;
+    if (open != null) _watchDrop(open.key);
+  }
+
+  void _watchDrop(String id) {
+    dropId = id;
+    _dropPoll?.cancel();
+    _dropPoll = Timer.periodic(const Duration(seconds: 5), (_) => _takeDrop());
+  }
+
+  Future<void> _takeDrop() async {
+    final id = dropId;
+    final sync = widget.store.sync;
+    if (id == null || sync == null || photos.length >= 10) return;
+    try {
+      final fresh = await sync.takeDrop(id);
+      if (fresh.isNotEmpty && mounted) setState(() => photos = [...photos, ...fresh].take(10).toList());
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
+    _dropPoll?.cancel();
+    if (widget.store.editingListing == widget.id) widget.store.editingListing = null;
     rent.dispose();
     deposit.dispose();
     brokerage.dispose();
@@ -522,9 +555,20 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
   /// "Upload photos for this property": a link anyone can open to add photos.
   Future<void> _sharePhotoLink(Tk2Listing l) async {
     final title = [l.property.rooms, if (society.text.trim().isNotEmpty) society.text.trim() else if (locality.text.trim().isNotEmpty) locality.text.trim()].join(' · ');
+    // Server on: the link uploads straight to this house; else the demo link.
+    String link;
+    try {
+      final drop = await widget.store.photoDropFor(l.id, title);
+      if (drop != null) _watchDrop(drop);
+      link = drop != null ? tk2PhotoDropLink(drop, title, widget.store.brokerName, widget.store.brokerPhone) : tk2PhotoLink(title, widget.store.brokerName, widget.store.brokerPhone);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('Could not make the link. Check your internet and try again.')));
+      return;
+    }
+    if (!mounted) return;
     final text = [
       'Please upload photos of ${title.isEmpty ? 'the house' : title} here:',
-      tk2PhotoLink(title, widget.store.brokerName, widget.store.brokerPhone),
+      link,
       if (widget.store.brokerName.isNotEmpty) '– ${widget.store.brokerName}',
     ].join('\n');
     final pick = await tk2ShareSheet(

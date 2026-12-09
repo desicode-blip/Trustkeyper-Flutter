@@ -85,6 +85,11 @@ String tk2OwnerLink(String brokerName, String houseName, {String? inviteId, Stri
 String tk2PhotoLink(String title, String brokerName, String brokerPhone) =>
     '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#photos-${tk2Pack({'t': title, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone})}';
 
+/// Server build: the photo link points at the broker's drop (#u-ID-…), so
+/// photos upload straight to the house.
+String tk2PhotoDropLink(String dropId, String title, String brokerName, String brokerPhone) =>
+    '${Tk2Cloud.webUrl}#u-$dropId-${tk2Pack({'t': title, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone})}';
+
 /// "Send link to tenant": the tenant fills their own home search.
 String tk2TenantFormLink(String tenantName, String brokerName, String brokerPhone, [String tenantPhone = '']) =>
     '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#tenant-${tk2Pack({if (tenantName.isNotEmpty) 'n': tenantName, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone, ...tk2ForWhom('', tenantPhone)})}';

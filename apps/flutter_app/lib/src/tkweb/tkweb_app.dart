@@ -48,6 +48,14 @@ sealed class TkwStart {
         final d = !TkwSession.instance.signedIn ? null : await sync.openDeal(id).catchError((Object _) => null);
         return TkwOpenDeal(id, d == null ? null : sync.roleIn(d), signedIn: d != null);
       }
+      // Photo link of a broker on the server: #u-<drop id>-<packed title, broker>.
+      final drop = RegExp(r'^u-([A-Za-z0-9]{20})-([a-z2-7]+)$').firstMatch(fragment);
+      if (sync != null && drop != null) {
+        final j = tk2Unpack(drop.group(2)!);
+        Tk2Store.instance.brokerName = j['bn'] as String? ?? '';
+        Tk2Store.instance.brokerPhone = j['bp'] as String? ?? '';
+        return TkwOpenPhotos(j['t'] as String? ?? '', j['bn'] as String? ?? '', dropId: drop.group(1));
+      }
       // Payload links belong to the local demo. Cloud builds only accept ids.
       if (sync != null) return TkwOpenHome(gone: fragment.isNotEmpty);
       if (fragment.startsWith('deal-')) {
@@ -134,9 +142,10 @@ class TkwOpenDeal extends TkwStart {
 }
 
 class TkwOpenPhotos extends TkwStart {
-  const TkwOpenPhotos(this.title, this.brokerName);
+  const TkwOpenPhotos(this.title, this.brokerName, {this.dropId});
   final String title;
   final String brokerName;
+  final String? dropId;
 }
 
 class TkwOpenTenantForm extends TkwStart {
@@ -172,7 +181,7 @@ class _TkWebAppState extends State<TkWebApp> {
     TkwOpenOwner(:final brokerName, :final houseName, :final inviteId) => TkwOwnerInvite(brokerName: brokerName, houseName: houseName, inviteId: inviteId),
     TkwOpenDeal(:final dealId, :final role, :final signedIn) =>
       signedIn && role != null ? TkwDeal(dealId: dealId, role: role) : TkwDealStart(dealId: dealId, role: role),
-    TkwOpenPhotos(:final title, :final brokerName) => TkwPhotoUpload(title: title, brokerName: brokerName),
+    TkwOpenPhotos(:final title, :final brokerName, :final dropId) => TkwPhotoUpload(title: title, brokerName: brokerName, dropId: dropId),
     TkwOpenTenantForm(:final brokerName, :final tenantName) => TkwTenantForm(brokerName: brokerName, tenantName: tenantName),
     TkwOpenHome(:final gone) => TkwHome(gone: gone),
   };

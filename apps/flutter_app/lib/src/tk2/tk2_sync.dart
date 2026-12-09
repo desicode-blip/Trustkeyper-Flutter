@@ -55,6 +55,9 @@ class Tk2Sync {
     }
     _subs.clear();
     _dealsBy.clear();
+    _dropTimer?.cancel();
+    _dropTimer = null;
+    drops.clear();
   }
 
   void clearWebSession() {
@@ -95,6 +98,7 @@ class Tk2Sync {
     );
     _subs.add(_visits(_db.collection('tk2Visits').where('brokerUid', isEqualTo: _uid)));
     _subs.add(_deals('brokerUid', block: true));
+    _followDrops();
     return saved != null && (saved['name'] as String? ?? '').isNotEmpty;
   }
 
@@ -202,6 +206,84 @@ class Tk2Sync {
     await _db.doc('tk2Private/$id').delete();
     await _db.doc('tk2Listings/$id').delete();
   }, 'remove $id');
+
+  // ------------------------------------------------------- photo upload links
+
+  /// The broker's open photo links: drop id → listing and photos already taken in.
+  final drops = <String, ({String listingId, DateTime expires, Set<String> seen})>{};
+  Timer? _dropTimer;
+
+  void _followDrops() {
+    _subs.add(
+      _db.collection('tk2PhotoDrops').where('brokerUid', isEqualTo: _uid).snapshots().listen((q) {
+        drops.clear();
+        for (final d in q.docs) {
+          final j = d.data();
+          final expires = j['expiresAt'];
+          drops[d.id] = (
+            listingId: j['listingId'] as String? ?? '',
+            expires: expires is Timestamp ? expires.toDate() : DateTime.now(),
+            seen: {for (final u in (j['seen'] as List? ?? const [])) if (u is String) u},
+          );
+        }
+        unawaited(collectDrops());
+      }, onError: (Object e) => error.value = 'photo links: $e'),
+    );
+    _dropTimer?.cancel();
+    _dropTimer = Timer.periodic(const Duration(minutes: 1), (_) => collectDrops());
+  }
+
+  /// "Get a link to upload photos": one open drop per house (7 days).
+  Future<String> photoDrop(String listingId, String title) async {
+    final now = DateTime.now();
+    for (final e in drops.entries) {
+      if (e.value.listingId == listingId && e.value.expires.isAfter(now.add(const Duration(days: 1)))) return e.key;
+    }
+    final ref = _db.collection('tk2PhotoDrops').doc();
+    final expires = now.add(const Duration(days: 7));
+    await ref.set({
+      'brokerUid': _uid,
+      'listingId': listingId,
+      'title': title,
+      'seen': <String>[],
+      'createdAt': FieldValue.serverTimestamp(),
+      'expiresAt': Timestamp.fromDate(expires),
+    });
+    drops[ref.id] = (listingId: listingId, expires: expires, seen: <String>{});
+    return ref.id;
+  }
+
+  /// Photos uploaded to [dropId] that the app has not taken in yet. They are
+  /// marked taken, so each one arrives once.
+  Future<List<String>> takeDrop(String dropId) async {
+    final drop = drops[dropId];
+    if (drop == null) return const [];
+    final fresh = [for (final u in await Tk2Cloud.dropPhotos(dropId)) if (!drop.seen.contains(u)) u];
+    if (fresh.isEmpty) return const [];
+    drop.seen.addAll(fresh);
+    await _db.doc('tk2PhotoDrops/$dropId').update({'seen': FieldValue.arrayUnion(fresh)});
+    return fresh;
+  }
+
+  /// Puts new uploads on their houses (up to 10 photos). A house open in the
+  /// listing form is left to the form, which takes them in itself.
+  Future<void> collectDrops() async {
+    final now = DateTime.now();
+    for (final e in [...drops.entries]) {
+      final id = e.value.listingId;
+      if (store.editingListing == id || e.value.expires.isBefore(now.subtract(const Duration(days: 1)))) continue;
+      final l = store.listing(id);
+      if (l == null || l.photos.length >= 10) continue;
+      try {
+        final fresh = await takeDrop(e.key);
+        if (fresh.isEmpty) continue;
+        final now = store.listing(id);
+        if (now != null) await store.saveListing(now.copyWith(photos: [...now.photos, ...fresh].take(10).toList()));
+      } catch (err) {
+        error.value = 'photo link: $err';
+      }
+    }
+  }
 
   /// "Send link to owner": saves the invite and returns its id for the link.
   Future<String> invite({required String houseName, required String ownerName, required String recipient}) async {

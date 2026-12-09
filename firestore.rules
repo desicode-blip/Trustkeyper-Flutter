@@ -423,6 +423,24 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
     }
 
+    // "Link to upload photos" (9 Dec 2026): the broker opens a drop for one
+    // house; anyone with the link uploads photos to it in Storage (see
+    // storage.rules tk2/drops). Only the broker reads it and marks photos taken.
+    match /tk2PhotoDrops/{id} {
+      allow get, list: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow create: if signedIn() && request.resource.data.brokerUid == tk2Uid()
+        && request.resource.data.keys().hasOnly(['brokerUid', 'listingId', 'title', 'seen', 'createdAt', 'expiresAt'])
+        && request.resource.data.listingId is string && request.resource.data.listingId.size() <= 64
+        && request.resource.data.title is string && request.resource.data.title.size() <= 120
+        && request.resource.data.seen == []
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt < request.time + duration.value(8, 'd');
+      allow update: if signedIn() && resource.data.brokerUid == tk2Uid()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])
+        && request.resource.data.seen is list && request.resource.data.seen.size() <= 50;
+      allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
+    }
+
     // Public listing: only what tenants may see (tk2PublicPayload) + brokerUid,
     // ownerUid, active, updatedAt. Door no., owner, keys and notes never go here.
     match /tk2Listings/{id} {

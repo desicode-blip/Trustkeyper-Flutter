@@ -1826,3 +1826,29 @@ branch: staging   (never main)
 needs: web republish (hosting:tk2, trustkeyper-app-staging, as info@trustkeyper.com) + next TestFlight build for the app side
 verification: flutter test test/tk2 (59 passed)
 ```
+
+## Change 104 – iPhone app on the staging server; photo link uploads to the house; owner "All done" without WhatsApp
+Date: 2026-12-09 · Commit: see `git log` on `staging` · Status: on staging; needs Firebase setup, rules + web deploy and a TestFlight build
+
+What & why (Aman, 9 Dec): (a) the photo-upload link page gets "Upload" as the main button, an "Add more" tile right next to the photos, and a 10 MB limit for the whole upload; uploaded photos must show up in the broker's Add property journey and on the property by themselves. (b) The owner's "All done" screen has no main button and no "Send details on WhatsApp": "Upload documents now" (secondary), then "Done" (text). (c) Decision (Aman, 9 Dec): the TestFlight app moves from the offline demo to the staging server (`trustkeyper-app-staging`), so owner details and photos arrive without WhatsApp.
+
+Behaviour
+- iOS `tk2` flavor now uses bundle `com.trustkeyper.tk2` (the TestFlight app in Sumit's team). `Tk2Cloud` expects that bundle by default. A staging Firebase iOS app for `com.trustkeyper.tk2` must exist; its `GoogleService-Info.plist` goes to `ios/Runner/GoogleService-Info-TK2.plist` (git-ignored) and its encoded app ID to `TRUSTKEYPER_FIREBASE_AUTH_SCHEME` in `ios/Flutter/TK2.xcconfig` (phone sign-in reCAPTCHA callback).
+- Photo link with the server: "Get a link to upload photos" creates `tk2PhotoDrops/{id}` (broker, house, 7 days) and shares `#u-<id>-<packed title/broker>`. The page uploads each photo (no sign-in) to Storage `tk2/drops/<id>/`. The open listing form checks every 5 s and adds new photos to the grid; otherwise the app adds them to the house within a minute (max 10 photos). Each photo is taken in once (`seen`).
+- Photo page: tiles with remove (x), "Add photos"/"Add more" tile in the grid, "x MB of 10 MB used", files over the 10 MB total are left out with a note, primary "Upload N" with loading, then "Uploaded". Demo links (`#photos-`) still hand over through WhatsApp. Photos only for now (videos need a player on the property page).
+- Owner "All done": WhatsApp send removed in both builds; "Upload documents now" shows in both. The documents screen is still a placeholder (files are not stored yet).
+
+Rules (additive, `trustkeyper-app-staging`): Firestore `tk2PhotoDrops` (broker creates/reads/marks seen; expiry ≤ 8 days); Storage `tk2/drops/{dropId}/{file}` (public get; anyone creates an image ≤ 10 MB while the drop is open; only the broker lists/deletes). Deploy by merging these blocks into the LIVE staging rules (live differs from the repo outside TK2), not by deploying the repo files as-is.
+
+Files: `tk2_cloud.dart`, `tk2_sync.dart`, `tk2_store.dart`, `tk2_link.dart`, `tk2_listing.dart`, `tkweb_app.dart`, `tkweb_forms.dart`, `tkweb_owner.dart`, `ios/Runner.xcodeproj/project.pbxproj`, `tk2_cloud.example.json`, `firestore.rules`, `storage.rules`, `functions/rules-test/tk2.test.mjs`.
+
+Checks: `flutter analyze lib/src/tk2 lib/src/tkweb lib/main_tk2_web.dart test/tk2` clean; `flutter test test/tk2 test/recipient_web_persistence_test.dart` 65 passed; `functions/rules-test/tk2.test.mjs` on the emulators 10/10 (new: photo upload link).
+
+```
+AGENT RECORD – Change 104
+id: CHG-104
+date: 2026-12-09
+branch: staging   (never main)
+needs: Firebase iOS app com.trustkeyper.tk2 (staging) + plist + auth scheme; merge rules into live staging rules and deploy (as info@trustkeyper.com); republish hosting:tk2; TestFlight build with flavor tk2
+verification: flutter test (65), rules emulator tests (10)
+```

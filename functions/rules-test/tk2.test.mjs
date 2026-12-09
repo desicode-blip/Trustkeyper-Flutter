@@ -235,3 +235,24 @@ test('society playbook: first broker creates it; later edits only propose', asyn
   await assertFails(updateDoc(doc(db('other'), 'tk2Playbooks/prestige-highfield'), { checked: true }));
   await assertSucceeds(updateDoc(doc(db('other'), 'tk2Playbooks/prestige-highfield'), { proposed: { brokerUid: 'other', steps: [{ k: 'visit' }] } }));
 });
+
+test('photo upload link: broker opens a drop, anyone with the link adds photos, only the broker lists them', async () => {
+  const later = Timestamp.fromMillis(Date.now() + 7 * 24 * 3600 * 1000);
+  const drop = { brokerUid: 'broker', listingId: 'l1', title: '2 BHK', seen: [], createdAt: serverTimestamp(), expiresAt: later };
+  await assertFails(setDoc(doc(db('stranger'), 'tk2PhotoDrops/d1'), drop));
+  await assertFails(setDoc(doc(db('broker'), 'tk2PhotoDrops/d1'), { ...drop, expiresAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 3600 * 1000) }));
+  await assertSucceeds(setDoc(doc(db('broker'), 'tk2PhotoDrops/d1'), drop));
+  await assertFails(getDoc(doc(db('stranger'), 'tk2PhotoDrops/d1')));
+  await assertFails(getDoc(doc(db(), 'tk2PhotoDrops/d1')));
+  const image = new Uint8Array([137, 80, 78, 71]);
+  const file = 'tk2/drops/d1/abc.png';
+  await assertSucceeds(uploadBytes(ref(context().storage(), file), image, { contentType: 'image/png' }));
+  await assertFails(uploadBytes(ref(context().storage(), 'tk2/drops/d1/doc.pdf'), image, { contentType: 'application/pdf' }));
+  await assertFails(uploadBytes(ref(context().storage(), 'tk2/drops/nodrop/abc.png'), image, { contentType: 'image/png' }));
+  await assertSucceeds(getDownloadURL(ref(context().storage(), file)));
+  await assertSucceeds(updateDoc(doc(db('broker'), 'tk2PhotoDrops/d1'), { seen: ['x'] }));
+  await assertFails(updateDoc(doc(db('broker'), 'tk2PhotoDrops/d1'), { listingId: 'l2' }));
+  await assertFails(updateDoc(doc(db('stranger'), 'tk2PhotoDrops/d1'), { seen: [] }));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'tk2PhotoDrops/old'), { ...drop, expiresAt: Timestamp.fromMillis(Date.now() - 1000) }));
+  await assertFails(uploadBytes(ref(context().storage(), 'tk2/drops/old/abc.png'), image, { contentType: 'image/png' }));
+});

@@ -281,6 +281,20 @@ service firebase.storage {
       allow write: if false;
     }
 
+    // "Link to upload photos" (9 Dec 2026): anyone with the link (no sign-in)
+    // adds house photos to an open drop; they are public like house photos.
+    // Only the broker lists the drop. 10 MB per photo; the page keeps the
+    // whole upload under 10 MB.
+    match /tk2/drops/{dropId}/{file} {
+      function drop() {
+        return firestore.get(/databases/(default)/documents/tk2PhotoDrops/$(dropId)).data;
+      }
+      allow get: if true;
+      allow list: if request.auth != null && request.auth.uid == drop().brokerUid;
+      allow create: if tk2Image() && file.matches('^[A-Za-z0-9_.-]{1,80}$') && request.time < drop().expiresAt;
+      allow delete: if request.auth != null && request.auth.uid == drop().brokerUid;
+    }
+
     // Owner and tenant documents (ID proof, ownership papers): private to the person.
     match /tk2/people/{uid}/{allPaths=**} {
       allow read: if signedIn() && request.auth.uid == uid;
