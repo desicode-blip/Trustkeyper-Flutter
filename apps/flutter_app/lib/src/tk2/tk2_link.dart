@@ -50,9 +50,18 @@ Map<String, Object?> tk2PublicPayload(Tk2Listing l, String brokerName, [String b
 
 /// Property link for WhatsApp. With the backend on: a short link to the
 /// listing (#l-ID). Demo build: the public details ride in the link (#p-…).
-String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '']) => Tk2Cloud.on
+/// [toName]/[toPhone]: the tenant it is sent to, so the web app fills their
+/// login with it (they can still change it).
+String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '', String toName = '', String toPhone = '']) => Tk2Cloud.on
     ? '${Tk2Cloud.webUrl}#l-${l.id}'
-    : '$tk2WebApp#p-${tk2Pack(tk2PublicPayload(l, brokerName, brokerPhone))}';
+    : '$tk2WebApp#p-${tk2Pack({...tk2PublicPayload(l, brokerName, brokerPhone), ...tk2ForWhom(toName, toPhone)})}';
+
+/// Who a demo link was sent to (name 'yn', phone or email 'yc'): the web app
+/// fills its login and forms with it.
+Map<String, Object?> tk2ForWhom(String name, String contact) => {
+  if (name.trim().isNotEmpty) 'yn': name.trim(),
+  if (contact.trim().isNotEmpty) 'yc': contact.trim(),
+};
 
 /// Link to a deal for the tenant or the owner (broker reminders). Backend:
 /// a short link (#d-ID). Demo build: the deal itself rides in the link
@@ -64,10 +73,12 @@ String tk2DealLink(Tk2Deal d, DealRole to, Tk2Listing? l) => Tk2Cloud.on
 /// Owner invite link: the owner signs up and adds the house. With the backend
 /// on it points to an invite saved in Firestore (#i-ID), else the details
 /// ride in the link (#owner-…).
-String tk2OwnerLink(String brokerName, String houseName, {String? inviteId}) =>
+/// [ownerName]/[ownerContact] (phone or email the broker used) fill the
+/// owner's login.
+String tk2OwnerLink(String brokerName, String houseName, {String? inviteId, String ownerName = '', String ownerContact = ''}) =>
     inviteId != null
         ? '${Tk2Cloud.webUrl}#i-$inviteId'
-        : '$tk2WebApp#owner-${tk2Base32(jsonEncode({'bn': brokerName, 'h': houseName, if (Tk2Store.instance.brokerPhone.isNotEmpty) 'bp': Tk2Store.instance.brokerPhone}))}';
+        : '$tk2WebApp#owner-${tk2Base32(jsonEncode({'bn': brokerName, 'h': houseName, if (Tk2Store.instance.brokerPhone.isNotEmpty) 'bp': Tk2Store.instance.brokerPhone, ...tk2ForWhom(ownerName, ownerContact)}))}';
 
 /// "Upload photos for this property" link: anyone who opens it can pick
 /// photos for the house (the broker on another phone, the owner, a helper).
@@ -75,8 +86,8 @@ String tk2PhotoLink(String title, String brokerName, String brokerPhone) =>
     '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#photos-${tk2Pack({'t': title, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone})}';
 
 /// "Send link to tenant": the tenant fills their own home search.
-String tk2TenantFormLink(String tenantName, String brokerName, String brokerPhone) =>
-    '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#tenant-${tk2Pack({if (tenantName.isNotEmpty) 'n': tenantName, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone})}';
+String tk2TenantFormLink(String tenantName, String brokerName, String brokerPhone, [String tenantPhone = '']) =>
+    '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#tenant-${tk2Pack({if (tenantName.isNotEmpty) 'n': tenantName, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone, ...tk2ForWhom('', tenantPhone)})}';
 
 /// Data for a demo link, squeezed: JSON → deflate → base32, marked with a
 /// leading "2" (plain base32 JSON always starts with "p", so old links

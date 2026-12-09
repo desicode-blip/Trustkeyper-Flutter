@@ -1133,6 +1133,8 @@ class Tk2Store extends ChangeNotifier {
     brokerName,
     houseName,
     inviteId: await sync?.invite(houseName: houseName, ownerName: ownerName, recipient: recipient),
+    ownerName: ownerName,
+    ownerContact: recipient,
   );
 
   static String _id(String prefix) => '$prefix${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${Random().nextInt(999)}';
@@ -1364,7 +1366,7 @@ class Tk2Store extends ChangeNotifier {
   /// The share message the broker sends on WhatsApp.
   /// The WhatsApp message for a home: short, the facts a tenant asks first,
   /// then the link. No visit fee here (the page shows it before booking).
-  String shareText(Tk2Listing l) {
+  String shareText(Tk2Listing l, {String toName = '', String toPhone = ''}) {
     final p = l.property;
     final money = [
       if (l.hasRent) 'Rent ${l.rentLine}',
@@ -1378,13 +1380,13 @@ class Tk2Store extends ChangeNotifier {
       l.rules,
       '',
       'Photos and visit booking:',
-      tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone),
+      tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone, toName, toPhone),
       if (brokerName.isNotEmpty) '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}',
     ].join('\n');
   }
 
   /// One message with several homes for one tenant (tenant page "Send properties").
-  String shareManyText(List<Tk2Listing> homes, {String tenantName = ''}) {
+  String shareManyText(List<Tk2Listing> homes, {String tenantName = '', String tenantPhone = ''}) {
     final first = tenantName.trim().split(' ').first;
     return [
       first.isEmpty ? 'Homes that suit you:' : 'Hi $first, homes that suit you:',
@@ -1392,7 +1394,7 @@ class Tk2Store extends ChangeNotifier {
         '',
         '${i + 1}. ${l.publicTitle}${l.area.isNotEmpty && l.area != l.society.trim() ? ', ${l.area}' : ''}',
         [if (l.hasRent) 'Rent ${l.rentLine}', l.furnishingText].join(' · '),
-        tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone),
+        tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone, tenantName, tenantPhone),
       ],
       if (brokerName.isNotEmpty) ...['', '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}'],
     ].join('\n');

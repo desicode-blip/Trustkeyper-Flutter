@@ -68,12 +68,17 @@ sealed class TkwStart {
         await TkwSession.instance.save();
         store.brokerName = d.brokerName;
         store.brokerPhone = d.brokerPhone;
+        // The deal knows who this side is: fill their login with it.
+        TkwSession.instance
+          ..hintName = role == DealRole.owner ? d.ownerName : d.tenantName
+          ..hintContact = role == DealRole.owner ? d.ownerPhone : d.tenantPhone;
         return TkwOpenDeal(d.id, role, signedIn: TkwSession.instance.signedIn);
       }
       if (fragment.startsWith('p-')) {
         final j = tk2Unpack(fragment.substring(2));
         final listing = tk2ListingFromPublic(j);
         await Tk2Store.instance.putListing(listing);
+        TkwSession.instance.hintFrom(j);
         final broker = j['bn'] as String? ?? '';
         if (broker.isNotEmpty) Tk2Store.instance.brokerName = broker;
         Tk2Store.instance.brokerPhone = j['bp'] as String? ?? '';
@@ -83,12 +88,16 @@ sealed class TkwStart {
       if (fragment.startsWith('photos-') || fragment.startsWith('tenant-')) {
         final photos = fragment.startsWith('photos-');
         final j = tk2Unpack(fragment.substring(7));
+        TkwSession.instance
+          ..hintName = j['n'] as String? ?? ''
+          ..hintFrom(j);
         Tk2Store.instance.brokerName = j['bn'] as String? ?? '';
         Tk2Store.instance.brokerPhone = j['bp'] as String? ?? '';
         return photos ? TkwOpenPhotos(j['t'] as String? ?? '', j['bn'] as String? ?? '') : TkwOpenTenantForm(j['bn'] as String? ?? '', j['n'] as String? ?? '');
       }
       if (fragment.startsWith('owner')) {
         final j = fragment.length > 6 ? jsonDecode(tk2Base32Decode(fragment.substring(6))) as Map<String, dynamic> : const <String, dynamic>{};
+        TkwSession.instance.hintFrom(j);
         // Newer links also carry the broker's number, so the owner can send the details back.
         Tk2Store.instance.brokerName = j['bn'] as String? ?? '';
         Tk2Store.instance.brokerPhone = j['bp'] as String? ?? '';

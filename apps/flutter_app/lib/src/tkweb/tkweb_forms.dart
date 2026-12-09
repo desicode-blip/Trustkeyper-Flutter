@@ -10,6 +10,7 @@ import '../tk2/tk2_assistant.dart';
 import '../tk2/tk2_places.dart';
 import '../tk2/tk2_store.dart';
 import '../tk2/tk2_tenant.dart';
+import 'tkweb_session.dart';
 
 /// WhatsApp chat with the broker (their number from the link), or WhatsApp's
 /// own "pick a chat" when the link has none.
@@ -117,7 +118,8 @@ class TkwTenantForm extends StatefulWidget {
 
 class _TkwTenantFormState extends State<TkwTenantForm> {
   late final name = TextEditingController(text: widget.tenantName);
-  final phone = TextEditingController();
+  // The number the broker sent this link to; the tenant can change it.
+  final phone = TextEditingController(text: TkwSession.instance.hintPhone?.number ?? '');
   final budget = TextEditingController();
   final area = TextEditingController();
   final List<String> areas = [];

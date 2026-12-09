@@ -73,7 +73,9 @@ Future<bool> tk2SendHomes(BuildContext context, Tk2Store store, List<Tk2Listing>
   final first = to.name.trim().split(' ').first;
   final via = await tk2PickVia(context, title: 'Send to ${first.isEmpty ? to.phone : first}', phone: to.phone, email: to.email);
   if (via == null || !context.mounted) return false;
-  final text = homes.length == 1 ? store.shareText(homes.single) : store.shareManyText(homes, tenantName: to.name);
+  final text = homes.length == 1
+      ? store.shareText(homes.single, toName: to.name, toPhone: to.phone.isNotEmpty ? to.phone : to.email)
+      : store.shareManyText(homes, tenantName: to.name, tenantPhone: to.phone.isNotEmpty ? to.phone : to.email);
   var opened = false;
   try {
     opened = await tk2OpenVia(context, via, phone: to.phone, email: to.email, text: text, subject: homes.length == 1 ? homes.single.publicTitle : 'Homes for you');

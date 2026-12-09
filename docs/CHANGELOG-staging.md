@@ -1798,3 +1798,31 @@ files:
   - tkweb_forms.dart: TkwPhotoUpload, TkwTenantForm; tkweb_app.dart routes photos-/tenant- and unpacks packed links
 verification: flutter test test/tk2 (58 passed)
 ```
+
+## Change 103 – Owner and tenant links fill in the person's name and number
+Date: 2026-12-09 · Commit: see `git log` on `staging` · Status: on staging, web site not yet republished (batched with Aman's next instructions)
+
+What & why (Aman, 9 Dec): when the broker sends a link to a house owner, the owner's login screen should already show the name and phone number the broker used. The owner can still change them, and the account is made with whatever number the owner confirms. Same for tenant links.
+
+Also (8 Dec): the links site https://trustkeyper-tk2-staging.web.app was still the 13 Nov build, so every new link type showed "This link is no longer active". Republished from `f0493a2` with `scripts/tk2-build.sh web staging` + `deploy-web` (Firebase account info@trustkeyper.com has access to `trustkeyper-app-staging`). Republish the site whenever link or web code changes.
+
+Behaviour
+- Owner link (`#owner-…`): carries `yn` (owner name) and `yc` (the phone or email the broker sent it to). Login fills Full name and Phone (country code picked from the number), or switches to Email when the broker used email.
+- Tenant home-search link (`#tenant-…`): also carries the tenant's phone; the form fills name and phone.
+- Property links sent to a tenant from "Send to your tenants" / "Send properties" carry the tenant's name and number; the booking login fills them. Copy-link and plain app shares carry nobody.
+- Deal links (`#deal-…`): the login fills from the deal's tenant or owner name and phone.
+- Hints are not saved and never override someone already signed in on that browser.
+- Backend invite links (`#i-…`) are unchanged (not used by the demo build).
+
+Files: `tk2_link.dart` (tk2ForWhom, new optional args), `tk2_store.dart` (ownerLink, shareText, shareManyText), `tk2_send.dart`, `tk2_tenants.dart`, `tkweb_session.dart` (hintName, hintContact, hintFrom, hintPhone), `tkweb_auth.dart` (TkwSignUp prefill), `tkweb_app.dart`, `tkweb_forms.dart`, test in `test/tk2/tk2_test.dart`.
+
+Checks: `flutter analyze lib/src/tk2 lib/src/tkweb test/tk2` clean; `flutter test test/tk2` 59 passed.
+
+```
+AGENT RECORD – Change 103
+id: CHG-103
+date: 2026-12-09
+branch: staging   (never main)
+needs: web republish (hosting:tk2, trustkeyper-app-staging, as info@trustkeyper.com) + next TestFlight build for the app side
+verification: flutter test test/tk2 (59 passed)
+```

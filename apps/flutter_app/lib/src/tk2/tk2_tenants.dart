@@ -83,7 +83,7 @@ class _Tk2TenantAddChoiceState extends State<Tk2TenantAddChoice> {
     final first = who.split(' ').first;
     final text = [
       'Hi${first.isEmpty ? '' : ' $first'}, tell me the home you are looking for here. Takes a minute:',
-      tk2TenantFormLink(who, store.brokerName, store.brokerPhone),
+      tk2TenantFormLink(who, store.brokerName, store.brokerPhone, number),
       if (store.brokerName.isNotEmpty) '– ${store.brokerName}',
     ].join('\n');
     final via = await tk2PickVia(context, title: 'Send to ${first.isEmpty ? number : first}', phone: number);

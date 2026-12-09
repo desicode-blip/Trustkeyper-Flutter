@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/auth/presentation/approved_auth_widgets.dart';
 import '../tk2/tk2_cloud.dart';
 import '../tk2/tk2_deal.dart';
 import '../tk2/tk2_store.dart';
@@ -20,6 +21,37 @@ class TkwSession extends ChangeNotifier {
   /// Signed-in person: name and phone/email (after OTP).
   String name = '';
   String contact = '';
+
+  /// Who the broker sent this link to (name and phone or email, from the
+  /// link). Fills the login and forms; the person can change it. Not saved.
+  String hintName = '';
+  String hintContact = '';
+
+  /// Takes the 'yn'/'yc' fields of a link payload (see tk2ForWhom).
+  void hintFrom(Map<String, dynamic> j) {
+    final n = j['yn'], c = j['yc'];
+    if (n is String && n.trim().isNotEmpty) hintName = n.trim();
+    if (c is String && c.trim().isNotEmpty) hintContact = c.trim();
+  }
+
+  /// [hintContact] split for a phone field: dial code and the national number.
+  /// Null when it is not a phone number.
+  ({String dial, String number})? get hintPhone {
+    final c = hintContact;
+    if (c.isEmpty || c.contains('@')) return null;
+    final digits = c.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 6) return null;
+    if (c.trim().startsWith('+')) {
+      // Longest matching country code first (+971 before +9…).
+      final codes = {for (final p in PhoneCountry.all) p.code}.toList()..sort((a, b) => b.length.compareTo(a.length));
+      for (final code in codes) {
+        final d = code.substring(1);
+        if (digits.startsWith(d)) return (dial: code, number: digits.substring(d.length));
+      }
+    }
+    if (digits.length == 12 && digits.startsWith('91')) return (dial: '+91', number: digits.substring(2));
+    return (dial: '+91', number: digits.length > 10 ? digits.substring(digits.length - 10) : digits);
+  }
   bool get signedIn => contact.isNotEmpty && (!Tk2Cloud.on || _uid != null && Tk2Cloud.uid == _uid);
 
   /// Tenant journey per listing: step index into [TkwTrip.steps] + answers.

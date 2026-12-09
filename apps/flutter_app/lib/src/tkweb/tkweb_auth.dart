@@ -33,6 +33,22 @@ class _TkwSignUpState extends State<TkwSignUp> {
   String? contactError;
 
   @override
+  void initState() {
+    super.initState();
+    // Filled with who the broker sent the link to; they can change it.
+    final s = TkwSession.instance;
+    name.text = s.name.isNotEmpty ? s.name : s.hintName;
+    final phone = s.hintPhone;
+    if (phone != null) {
+      dial = phone.dial;
+      contact.text = phone.number;
+    } else if (widget.allowEmail && s.hintContact.contains('@')) {
+      method = LoginMethod.email;
+      contact.text = s.hintContact;
+    }
+  }
+
+  @override
   void dispose() {
     name.dispose();
     contact.dispose();

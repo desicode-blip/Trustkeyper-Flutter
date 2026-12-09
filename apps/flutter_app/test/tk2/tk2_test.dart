@@ -14,6 +14,7 @@ import 'package:trustkeyper/src/tk2/tk2_cloud.dart';
 import 'package:trustkeyper/src/tk2/tk2_store.dart';
 import 'package:trustkeyper/src/tk2/tk2_sync.dart';
 import 'package:trustkeyper/src/tk2/tk2_token.dart';
+import 'package:trustkeyper/src/tkweb/tkweb_session.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -229,6 +230,32 @@ void main() {
       expect(json, isNot(contains('402')));
       expect(json, isNot(contains(l.ownerName.isEmpty ? '~none~' : l.ownerName)));
       expect(tk2Base32('hi'), 'nbuq');
+    });
+
+    test('links carry who they were sent to; the web login fills from it', () {
+      final owner = tk2OwnerLink('Suresh', 'Green Villa', ownerName: 'Ravi Kumar', ownerContact: '+919876543210');
+      final o = jsonDecode(tk2Base32Decode(owner.split('#owner-').last)) as Map<String, dynamic>;
+      expect(o['yn'], 'Ravi Kumar');
+      expect(o['yc'], '+919876543210');
+      final p = tk2Unpack(tk2PropertyLink(Tk2Listing.example, 'Suresh', '', 'Asha', '+971501234567').split('#p-').last);
+      expect(p['yn'], 'Asha');
+      final t = tk2Unpack(tk2TenantFormLink('Asha', 'Suresh', '', '+91 98765 43210').split('#tenant-').last);
+      expect(t['yc'], '+91 98765 43210');
+      // Plain shares (copy link) carry nobody.
+      expect(tk2Unpack(tk2PropertyLink(Tk2Listing.example, 'Suresh').split('#p-').last).containsKey('yn'), isFalse);
+
+      final s = TkwSession.instance..hintFrom(o);
+      expect(s.hintName, 'Ravi Kumar');
+      expect(s.hintPhone, (dial: '+91', number: '9876543210'));
+      s.hintContact = '+971501234567';
+      expect(s.hintPhone, (dial: '+971', number: '501234567'));
+      s.hintContact = '98765 43210';
+      expect(s.hintPhone, (dial: '+91', number: '9876543210'));
+      s.hintContact = 'ravi@example.com';
+      expect(s.hintPhone, isNull);
+      s
+        ..hintName = ''
+        ..hintContact = '';
     });
 
     test('backend public listing: only fields the Firestore rules allow; no door, owner, keys or note', () {
