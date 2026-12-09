@@ -28,6 +28,7 @@ import 'tk2_manage_screens.dart';
 import 'tk2_money.dart';
 import 'tk2_notes.dart';
 import 'tk2_places.dart';
+import 'tk2_owner_setup.dart';
 import 'tk2_store.dart';
 import 'tk2_tenants.dart';
 import 'tk2_today.dart';
@@ -147,6 +148,9 @@ GoRouter _tk2Router(Tk2Store store) => GoRouter(
         doneLabel: 'Next: rent',
         onSelected: (property) => context.pushReplacement('/listing/${property.id}?new=1'),
       ),
+      // Owner link sent: onboarding only (owner, property, rent, keys), no
+      // documents, agreement or signing (those come with the rent agreement).
+      setup: (context, state) => Tk2OwnerSetupScreen(store: store, id: state.pathParameters['id']!),
     ),
     GoRoute(
       path: '/edit/:id',

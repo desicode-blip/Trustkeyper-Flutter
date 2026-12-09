@@ -362,7 +362,7 @@ final appRouter = GoRouter(
 /// "Onboard property" journey (choose → send link to owner / add manually →
 /// papers, questions, agreement, signing). Shared by the main app and
 /// TrustKeeper 2; [manual] swaps the "Add manually" screen.
-List<RouteBase> brokerPropertyRoutes({GoRouterWidgetBuilder? manual}) => [
+List<RouteBase> brokerPropertyRoutes({GoRouterWidgetBuilder? manual, GoRouterWidgetBuilder? setup}) => [
   GoRoute(
     path: '/broker/property',
     builder: (context, state) => const OnboardChooseScreen(),
@@ -377,8 +377,7 @@ List<RouteBase> brokerPropertyRoutes({GoRouterWidgetBuilder? manual}) => [
   ),
   GoRoute(
     path: '/broker/onboarding/:id',
-    builder: (context, state) =>
-        PropertySetupScreen(id: state.pathParameters['id']!),
+    builder: setup ?? (context, state) => PropertySetupScreen(id: state.pathParameters['id']!),
     routes: [
       GoRoute(
         path: 'paper/:key',

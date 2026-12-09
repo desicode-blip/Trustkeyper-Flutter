@@ -207,6 +207,14 @@ class Tk2Sync {
     await _db.doc('tk2Listings/$id').delete();
   }, 'remove $id');
 
+  /// The listing an owner added from invite [inviteId], or null until they send it.
+  String? listingForInvite(String inviteId) {
+    for (final e in _addedBy.entries) {
+      if (e.value.inviteId == inviteId) return e.key;
+    }
+    return null;
+  }
+
   // ------------------------------------------------------- photo upload links
 
   /// The broker's open photo links: drop id → listing and photos already taken in.

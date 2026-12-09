@@ -7,6 +7,7 @@ import 'tk2_deal.dart';
 import 'tk2_deal_page.dart';
 import 'tk2_manage.dart';
 import 'tk2_manage_screens.dart';
+import 'tk2_owner_setup.dart';
 import 'tk2_store.dart';
 import 'tk2_tenant.dart';
 import 'tk2_tenants.dart';
@@ -82,9 +83,11 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
   }
 
   // 4. Houses being set up that need the agent.
+  // Onboarding only: the owner sent the house, so check and share it.
   for (final h in onboarding) {
-    if (h.needYouCount == 0 && h.phase == OnboardingPhase.papers) continue;
-    out.add(Tk2Task(kind: 'onboarding', id: h.id, tag: 'Property', name: h.homeTitle, reason: h.homeSubtitle, phone: h.channel == 'email' ? '' : h.contact));
+    final house = tk2HouseFromOwner(store, h);
+    if (house == null) continue;
+    out.add(Tk2Task(kind: 'onboarding', id: h.id, tag: 'Property', name: house.publicTitle, reason: '${h.ownerName.split(' ').first} added the house. Check and share it', phone: h.channel == 'email' ? '' : h.contact));
   }
 
   // 5. Tenants with homes that suit them, not sent yet.

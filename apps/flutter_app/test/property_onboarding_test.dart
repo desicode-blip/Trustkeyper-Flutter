@@ -53,7 +53,7 @@ void main() {
     expect(store.byId(item.id)!.ownerSigned, isTrue);
   });
 
-  test('same owner new house reuses ID proofs; new owner copies nothing', () async {
+  test('same owner new house reuses phone and email; new owner copies nothing', () async {
     final store = PropertyOnboardingStore();
     await store.load();
     final first = await store.create(ownerName: 'Ravi Kumar', channel: 'whatsapp', contact: '9876543210');
@@ -62,14 +62,13 @@ void main() {
     final old = store.byId(first.id)!;
 
     final same = await store.create(ownerName: 'Ravi Kumar', channel: 'email', contact: 'ravi@example.com', carryFrom: old);
-    expect(same.paper(PaperKeys.aadhaar).status, PaperStatus.approved);
+    expect(same.papers.any((p) => PaperKeys.agreement.contains(p.key)), isFalse); // onboarding never asks Aadhaar or bank
     expect(same.paper(PaperKeys.phone).status, PaperStatus.approved);
     expect(same.paper(PaperKeys.email).status, PaperStatus.approved);
     expect(same.paper(PaperKeys.address).status, PaperStatus.waiting);
-    expect(same.paper(PaperKeys.bank).status, PaperStatus.waiting);
+    expect(same.paper(PaperKeys.rentDeposit).status, PaperStatus.waiting);
 
     final fresh = await store.create(ownerName: 'Ravi Kumar', channel: 'email', contact: 'other@example.com');
-    expect(fresh.paper(PaperKeys.aadhaar).status, PaperStatus.waiting);
     expect(fresh.paper(PaperKeys.phone).status, PaperStatus.waiting);
     expect(fresh.paper(PaperKeys.email).status, PaperStatus.approved);
   });
@@ -164,7 +163,7 @@ void main() {
     expect(store.byId(item.id)!.phase, OnboardingPhase.ready);
   });
 
-  test('an extra owner we already know keeps approved ID proofs; old saves still load', () async {
+  test('an extra owner we already know keeps approved contact details; old saves still load', () async {
     final store = PropertyOnboardingStore();
     await store.load();
     final first = await store.create(
@@ -180,7 +179,7 @@ void main() {
       contact: 'ravi@example.com',
       coOwners: [CoOwner(name: 'Sita Devi', channel: 'email', contact: 'sita@example.com')],
     );
-    expect(second.paperAt(1, PaperKeys.aadhaar).status, PaperStatus.approved);
+    expect(second.paperAt(1, PaperKeys.phone).status, PaperStatus.approved);
     final old = PropertyOnboarding.fromJson({
       ...second.toJson(),
       'coOwners': null,
@@ -211,7 +210,8 @@ void main() {
     await tester.tap(find.textContaining('Owner 2'));
     await tester.pumpAndSettle();
     expect(find.text('House address'), findsNothing);
-    expect(find.text('Aadhaar card'), findsOneWidget);
+    expect(find.text('Phone number'), findsOneWidget);
+    expect(find.text('Aadhaar card'), findsNothing);
     expect(find.textContaining('House documents come from Ravi'), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });

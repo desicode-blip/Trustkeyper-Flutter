@@ -1882,3 +1882,31 @@ branch: staging   (never main)
 needs: next TestFlight build (flavor tk2); nothing on Firebase
 verification: flutter test test/tk2 (81 passed)
 ```
+
+## Change 106 – Property onboarding kept apart from rent agreement preparation; new "Setting up" screen
+Date: 2026-12-09 · Commit: see `git log` on `staging` · Status: on staging; goes into the next TestFlight build
+
+What & why (Aman, 9 Dec): the owner onboarding link and the broker's "Setting up" screen mixed property onboarding with the rent agreement (Aadhaar, old tenant agreement, bank, agreement, signing). Onboarding a property asks only what is needed to list the house. Agreement papers are asked later, when a tenant blocks the house and the rent agreement is made.
+
+Rule (two stages)
+- Stage 1, onboarding (owner link): owner info (name, phone, email), property info (full address and house details), rent info (expected rent and deposit), keys and visits.
+- Stage 2, rent agreement preparation (only after a tenant blocks the house): Aadhaar, bank details, any old tenant agreement, agreement draft and signing.
+
+Behaviour
+- `PaperKeys.all` = address, phone, email, rent and deposit, keys; `PaperKeys.personal` = phone, email; new `PaperKeys.agreement` = aadhaar, bank, tenantAgreement (never in onboarding). Old saved requests drop stage-2 papers on load. Same-owner carry-over copies phone and email only.
+- Owner start screen "We will ask for these": address, phone, email, rent and deposit, keys, plus a note that Aadhaar, bank and old agreement come only at rent agreement time.
+- TK2 broker "Setting up" screen (after sending the owner link) is the new `Tk2OwnerSetupScreen`: title "Waiting for <owner>" / "Owner added the house"; four sections with Received/Waiting: Owner details, Property details, Rent details, Keys and visits; footer "Check and share" (once the owner added the house) or Remind + Call; "Stop this request". No Aadhaar, agreement or signing steps. The main app keeps `PropertySetupScreen`.
+- Today's work shows an owner onboarding task only when the owner has added the house ("<name> added the house. Check and share it").
+
+Files: new `lib/src/tk2/tk2_owner_setup.dart`; `tk2_app.dart`, `tk2_today.dart`, `tk2_sync.dart` (`listingForInvite`), `core/routing/app_router.dart` (`setup:` builder), `features/broker/data/property_onboarding.dart`, `features/broker/presentation/onboarding_start_screens.dart`; test `test/property_onboarding_test.dart` updated to the stage-1 papers.
+
+Checks: `flutter analyze` (only the existing broker_desk_gate.dart info); `test/tk2` + `test/property_onboarding_test.dart` all pass; full suite: the same 39 old golden/visual failures as before, none new.
+
+```
+AGENT RECORD – Change 106
+id: CHG-106
+date: 2026-12-09
+branch: staging   (never main)
+needs: next TestFlight build (flavor tk2); no rules change
+verification: flutter test test/tk2 test/property_onboarding_test.dart (all passed)
+```

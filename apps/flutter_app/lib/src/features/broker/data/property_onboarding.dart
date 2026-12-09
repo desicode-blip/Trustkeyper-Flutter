@@ -21,19 +21,25 @@ abstract final class PaperKeys {
   static const bank = 'bank';
   static const address = 'address';
   static const keys = 'keys';
-  /// Papers each owner gives about themselves. The rest are about the house.
-  static const personal = [aadhaar, phone, email];
-  /// Order we ask: address first (it creates the house), keys last.
+  // Two stages (Aman, 9 Dec 2026). Keep them apart:
+  // 1. Property onboarding: only what is needed to add and show the house.
+  // 2. Rent agreement preparation: asked only when a tenant blocks the house
+  //    and the agreement is being made (see [agreement]).
+
+  /// Stage 1, papers each owner gives about themselves. The rest are about the house.
+  static const personal = [phone, email];
+
+  /// Stage 1, the order we ask: address first (it creates the house), keys last.
   static const all = [
     address,
-    aadhaar,
     phone,
     email,
-    tenantAgreement,
     rentDeposit,
-    bank,
     keys,
   ];
+
+  /// Stage 2, rent agreement preparation only. Never asked while onboarding.
+  static const agreement = [aadhaar, bank, tenantAgreement];
 
   static String title(String key) => switch (key) {
     aadhaar => 'Aadhaar card',
@@ -497,7 +503,8 @@ class PropertyOnboarding {
     this.inviteLink = '',
   }) : coOwners = List.unmodifiable(coOwners),
        papers = List.unmodifiable(
-         ([...(papers ?? [for (final key in PaperKeys.all) OnboardingPaper(key: key)])])
+         // Older saves may still hold rent-agreement papers: onboarding shows stage 1 only.
+         ([...(papers ?? [for (final key in PaperKeys.all) OnboardingPaper(key: key)])]..retainWhere((p) => PaperKeys.all.contains(p.key)))
            ..sort((a, b) => PaperKeys.all.indexOf(a.key).compareTo(PaperKeys.all.indexOf(b.key))),
        ),
        changes = List.unmodifiable(changes),
@@ -987,7 +994,7 @@ class PropertyOnboardingStore extends ChangeNotifier {
     // Same owner, new house: personal ID proofs come from the earlier request.
     // House papers (address, tenant, rent, bank, keys) are asked again.
     if (carryFrom != null) {
-      for (final key in const [PaperKeys.aadhaar, PaperKeys.phone, PaperKeys.email]) {
+      for (final key in PaperKeys.personal) {
         final old = carryFrom.paper(key);
         if (old.status == PaperStatus.approved) {
           first = first.withPaper(key, PaperStatus.approved, value: old.value);
@@ -1061,10 +1068,8 @@ class PropertyOnboardingStore extends ChangeNotifier {
 
   Future<void> testOwnerSendsPapers(String id, {int owner = 0}) => update(id, (item) {
     if (owner > 0 && owner <= item.coOwners.length) {
-      // An extra owner only gives Aadhaar, phone and email.
-      final first = item.ownerFirstAt(owner);
+      // An extra owner only gives phone and email.
       return item
-          .withOwnerPaper(owner, PaperKeys.aadhaar, PaperStatus.approved, value: '$first S · XXXX 7305')
           .withOwnerPaper(
             owner,
             PaperKeys.phone,
@@ -1081,16 +1086,15 @@ class PropertyOnboardingStore extends ChangeNotifier {
     }
     var next = item
         .withPaper(
-          PaperKeys.aadhaar,
+          PaperKeys.address,
           PaperStatus.needsYou,
-          reason: 'Name on Aadhaar: ${item.ownerName.split(' ').first} K. You typed: ${item.ownerName}.',
-          value: '${item.ownerName.split(' ').first} K · XXXX 4821',
+          reason: 'The owner wrote flat 402, but the society gate list says 204.',
+          value: 'Flat 402, Green Meadows, Kondapur',
         )
         .withPaper(PaperKeys.phone, PaperStatus.approved, value: item.channel == 'whatsapp' ? '+91 ${item.contact}' : '+91 98765 43210')
         .withPaper(PaperKeys.email, PaperStatus.approved, value: item.channel == 'email' ? item.contact : 'owner@gmail.com')
-        .withPaper(PaperKeys.tenantAgreement, PaperStatus.checking)
         .withPaper(PaperKeys.rentDeposit, PaperStatus.approved, value: '₹ 32,000 · ₹ 1,92,000')
-        .withPaper(PaperKeys.bank, PaperStatus.notClear, reason: 'The photo is blurry. We cannot read the account number.');
+        .withPaper(PaperKeys.keys, PaperStatus.notClear, reason: 'Who keeps the keys is not clear.');
     next = next.copyWith(
       rent: 32000,
       deposit: 192000,

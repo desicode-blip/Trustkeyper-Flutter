@@ -690,14 +690,13 @@ class _OnboardNewScreenState extends State<OnboardNewScreen> {
             ..._bar(_sendError != null ? 'Try again' : 'Send to $_firstName', loading: _sending),
           ],
           children: [
+            // Property onboarding only. Aadhaar, bank details and old
+            // agreements are asked later, when the rent agreement is made.
             for (final text in const [
               'Full house address',
-              'Aadhaar card of every owner',
               'Phone number of every owner (we have yours)',
               'Email of every owner (we have yours)',
-              'Rent agreement of tenant now or before (if any)',
               'Rent and deposit you want',
-              'Bank details for rent (cancelled cheque is best)',
               'Who has the keys: name and number',
             ])
               Padding(
@@ -710,6 +709,12 @@ class _OnboardNewScreenState extends State<OnboardNewScreen> {
                   ],
                 ),
               ),
+            const SizedBox(height: 16),
+            const OnbBanner(
+              'Aadhaar, bank details and any old rent agreement are asked only later, when a tenant blocks the house and we make the rent agreement.',
+              kind: 'info',
+              icon: Icons.description_outlined,
+            ),
           ],
         ),
         _ => OnbPage(
