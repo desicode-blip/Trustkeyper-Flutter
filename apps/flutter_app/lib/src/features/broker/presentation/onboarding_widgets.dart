@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -56,7 +57,8 @@ class OnbPage extends StatelessWidget {
       child: Column(
         children: [
           ?topBanner,
-          Container(
+          OnbHideOnScroll(
+            header: Container(
             color: Colors.white,
             padding: const EdgeInsets.only(bottom: 12),
             child: Column(
@@ -136,8 +138,7 @@ class OnbPage extends StatelessWidget {
               ],
             ),
           ),
-          Expanded(
-            child: Stack(
+            body: Stack(
               children: [
                 ListView(
                   padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
@@ -173,6 +174,53 @@ class OnbPage extends StatelessWidget {
             ),
         ],
       ),
+    ),
+  );
+}
+
+/// Fixed page heading over a scrolling [body]. On phones (under 600 px wide)
+/// the heading slides away while the person swipes up through the page and
+/// comes back on a swipe down or at the top, so the content gets the screen.
+class OnbHideOnScroll extends StatefulWidget {
+  const OnbHideOnScroll({required this.header, required this.body, super.key});
+  final Widget header;
+  final Widget body;
+
+  @override
+  State<OnbHideOnScroll> createState() => _OnbHideOnScrollState();
+}
+
+class _OnbHideOnScrollState extends State<OnbHideOnScroll> {
+  bool shown = true;
+
+  bool _onScroll(UserScrollNotification n) {
+    if (MediaQuery.sizeOf(context).width >= 600 || n.metrics.axis != Axis.vertical || n.depth != 0) return false;
+    final show = switch (n.direction) {
+      ScrollDirection.reverse => n.metrics.pixels <= 0,
+      ScrollDirection.forward => true,
+      ScrollDirection.idle => n.metrics.pixels <= 0 || shown,
+    };
+    if (show != shown) setState(() => shown = show);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      children: [
+        ClipRect(
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.bottomCenter,
+            heightFactor: shown ? 1 : 0,
+            child: widget.header,
+          ),
+        ),
+        Expanded(
+          child: NotificationListener<UserScrollNotification>(onNotification: _onScroll, child: widget.body),
+        ),
+      ],
     ),
   );
 }

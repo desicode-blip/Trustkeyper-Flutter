@@ -1945,3 +1945,27 @@ date: 2026-12-09
 branch: staging   (never main)
 verification: flutter test test/broker_property_test.dart test/tk2 (all passed)
 ```
+
+## Change 109 – Owner web: "Save and submit", clear submit errors, iPhone photos, header hides on every step
+Date: 2026-12-09 · Commit: see `git log` on `staging` · Status: on staging; web redeploy needed (owner pages); header part also in the next TestFlight build
+
+What & why (Aman, 9 Dec): as the owner, the last step (Keys) failed with "We could not send the house details" and the button read "Send to Aman"; the Keys header still had a subtitle.
+
+Behaviour
+- Keys step button: "Save and submit" (check icon).
+- A failed submit now says why: link lost after a page reload (open the link again; answers are kept), no internet, a photo that could not be uploaded, or the error text itself. The error is also printed to the browser console (`owner submit failed: …`).
+- Photo type: iPhone HEIC photos (ftyp brand heic/heix/mif1…) were typed as `video/mp4`, which the Storage rule refuses (images only). They are now `image/heic`.
+- No subtitle on the owner web "Owner details" and "Keys" steps.
+- `OnbPage` (all onboarding pages, both apps and the owner web): the header hides on an upward swipe on phones (< 600 px) and returns on a downward swipe or at the top, via the new `OnbHideOnScroll`.
+
+Files: `lib/src/tkweb/tkweb_owner.dart`, `lib/src/tk2/tk2_cloud.dart`, `lib/src/features/broker/presentation/onboarding_widgets.dart`.
+
+Checks: `flutter analyze` (only the old broker_desk_gate.dart info); full suite 631 tests, the same 39 old golden/visual failures, none new.
+
+```
+AGENT RECORD – Change 109
+id: CHG-109
+date: 2026-12-09
+branch: staging   (never main)
+needs: web redeploy; next TestFlight build for the OnbPage header
+```

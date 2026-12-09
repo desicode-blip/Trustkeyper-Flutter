@@ -185,7 +185,6 @@ class _TkwOwnerCountState extends State<TkwOwnerCount> {
   @override
   Widget build(BuildContext context) => OnbPage(
     title: 'Owner details',
-    subtitle: 'Who is giving the house on rent?',
     onBack: () => Navigator.of(context).maybePop(),
     footer: [PrimaryButton(label: 'Next', icon: Icons.chevron_right, onPressed: _next)],
     children: [
@@ -385,11 +384,12 @@ class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
     try {
       await session.save();
       await Tk2Store.instance.sync?.submitOwnerListing(widget.houseId, a, name: session.name, contact: session.contact);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('owner submit failed: $e');
       if (!mounted) return;
       setState(() {
         sending = false;
-        sendError = 'We could not send the house details. Try again.';
+        sendError = tkwSubmitError(e);
       });
       return;
     }
@@ -501,11 +501,10 @@ class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
   @override
   Widget build(BuildContext context) => OnbPage(
     title: 'Keys',
-    subtitle: 'Who has the keys? We need them when someone visits.',
     onBack: () => Navigator.of(context).maybePop(),
     footer: [
       if (sendError != null) OnbBanner(sendError!, kind: 'need', icon: Icons.error_outline),
-      PrimaryButton(label: 'Send to ${widget.brokerName.isEmpty ? 'broker' : widget.brokerName.split(' ').first}', icon: Icons.chevron_right, loading: sending, onPressed: sending ? null : _send),
+      PrimaryButton(label: 'Save and submit', icon: Icons.check, loading: sending, onPressed: sending ? null : _send),
     ],
     children: [
       AnimatedContainer(
@@ -699,4 +698,13 @@ String tkwOwnerDetailsText(Tk2Listing? l, Map<String, dynamic> a, String name, S
     ],
     if (keys.isNotEmpty) 'Keys: $keys${keyPerson.isEmpty ? '' : ' ($keyPerson)'}${keyNote.isEmpty ? '' : ' · $keyNote'}',
   ].join('\n');
+}
+
+/// Plain words for a failed owner submit, with what to do next.
+String tkwSubmitError(Object e) {
+  final t = e.toString();
+  if (t.contains('owner invite is required')) return 'This page was reloaded, so we lost the link. Open the link from your broker again; your answers are kept.';
+  if (t.contains('network') || t.contains('unavailable') || t.contains('offline')) return 'No internet right now. Check your connection and tap Save and submit again.';
+  if (t.contains('storage/') || t.contains('unauthorized')) return 'One of the photos could not be uploaded. Remove it, or use a JPG or PNG photo, and try again.';
+  return 'We could not save the house details. Tap Save and submit again. (${t.length > 80 ? t.substring(0, 80) : t})';
 }
