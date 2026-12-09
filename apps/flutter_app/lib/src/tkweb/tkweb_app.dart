@@ -32,14 +32,20 @@ sealed class TkwStart {
     try {
       // Backend links: #l-<listing id> (tenant), #i-<invite id> (owner).
       final sync = Tk2Store.instance.sync;
+      // Either may end with "-<packed name and number>" of the person it was sent to.
+      final server = RegExp(r'^([li])-([A-Za-z0-9]+)(?:-([a-z2-7]+))?$').firstMatch(fragment);
+      if (sync != null && server != null && server.group(3) != null) {
+        TkwSession.instance.hintFrom(tk2Unpack(server.group(3)!));
+      }
       if (sync != null && fragment.startsWith('l-')) {
-        final listing = await sync.openListing(fragment.substring(2));
+        if (server == null) return const TkwOpenHome(gone: true);
+        final listing = await sync.openListing(server.group(2)!);
         if (listing == null) return const TkwOpenHome(gone: true);
         await Tk2Store.instance.putListing(listing);
         return TkwOpenProperty(listing.id);
       }
       if (sync != null && fragment.startsWith('i-')) {
-        final id = fragment.substring(2);
+        final id = server?.group(2) ?? '';
         return RegExp(r'^[A-Za-z0-9]{20}$').hasMatch(id) ? TkwOpenOwner('', '', inviteId: id) : const TkwOpenHome(gone: true);
       }
       // Deal links from the broker's reminders: #d-ID (backend), #deal-… (demo).

@@ -1910,3 +1910,21 @@ branch: staging   (never main)
 needs: next TestFlight build (flavor tk2); no rules change
 verification: flutter test test/tk2 test/property_onboarding_test.dart (all passed)
 ```
+
+## Change 107 – Server owner and tenant links fill in the name and number again
+Date: 2026-12-09 · Commit: see `git log` on `staging` · Status: on staging; needs the web site redeployed and a new TestFlight build
+
+What & why (Aman, 9 Dec): an owner link from the TestFlight app opened with an empty name and phone. Change 103 put the name and number only into demo links (#owner-…, #p-…). The TestFlight app runs on the server and sends #i-ID / #l-ID links, which carried nothing, and the saved invite can only be read after sign-in.
+
+Behaviour: server links now end with "-<pack>" holding the recipient's name ('yn') and phone or email ('yc'), the same data demo links carry: `#i-<invite id>-<pack>`, `#l-<listing id>-<pack>`. The web site reads the tail and fills the login (name and number stay editable). Links without a tail, including all links sent before this build, still open but without pre-fill.
+
+Files: `lib/src/tk2/tk2_link.dart` (`tk2ForWhomTail`), `lib/src/tkweb/tkweb_app.dart`; test in `test/tk2/tk2_test.dart`.
+
+```
+AGENT RECORD – Change 107
+id: CHG-107
+date: 2026-12-09
+branch: staging   (never main)
+needs: web redeploy (scripts/tk2-build.sh web staging + deploy-web) AND new TestFlight build (the broker app writes the link)
+verification: flutter test test/tk2 (all passed)
+```

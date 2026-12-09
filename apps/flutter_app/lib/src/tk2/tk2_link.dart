@@ -53,7 +53,7 @@ Map<String, Object?> tk2PublicPayload(Tk2Listing l, String brokerName, [String b
 /// [toName]/[toPhone]: the tenant it is sent to, so the web app fills their
 /// login with it (they can still change it).
 String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '', String toName = '', String toPhone = '']) => Tk2Cloud.on
-    ? '${Tk2Cloud.webUrl}#l-${l.id}'
+    ? '${Tk2Cloud.webUrl}#l-${l.id}${tk2ForWhomTail(toName, toPhone)}'
     : '$tk2WebApp#p-${tk2Pack({...tk2PublicPayload(l, brokerName, brokerPhone), ...tk2ForWhom(toName, toPhone)})}';
 
 /// Who a demo link was sent to (name 'yn', phone or email 'yc'): the web app
@@ -62,6 +62,14 @@ Map<String, Object?> tk2ForWhom(String name, String contact) => {
   if (name.trim().isNotEmpty) 'yn': name.trim(),
   if (contact.trim().isNotEmpty) 'yc': contact.trim(),
 };
+
+/// Server links (#l-ID, #i-ID) end with "-" and the packed name and number, so the
+/// web login is filled before anyone signs in (the saved invite can only be
+/// read after sign-in). Empty when the broker gave neither.
+String tk2ForWhomTail(String name, String contact) {
+  final who = tk2ForWhom(name, contact);
+  return who.isEmpty ? '' : '-${tk2Pack(who)}';
+}
 
 /// Link to a deal for the tenant or the owner (broker reminders). Backend:
 /// a short link (#d-ID). Demo build: the deal itself rides in the link
@@ -77,7 +85,7 @@ String tk2DealLink(Tk2Deal d, DealRole to, Tk2Listing? l) => Tk2Cloud.on
 /// owner's login.
 String tk2OwnerLink(String brokerName, String houseName, {String? inviteId, String ownerName = '', String ownerContact = ''}) =>
     inviteId != null
-        ? '${Tk2Cloud.webUrl}#i-$inviteId'
+        ? '${Tk2Cloud.webUrl}#i-$inviteId${tk2ForWhomTail(ownerName, ownerContact)}'
         : '$tk2WebApp#owner-${tk2Base32(jsonEncode({'bn': brokerName, 'h': houseName, if (Tk2Store.instance.brokerPhone.isNotEmpty) 'bp': Tk2Store.instance.brokerPhone, ...tk2ForWhom(ownerName, ownerContact)}))}';
 
 /// "Upload photos for this property" link: anyone who opens it can pick

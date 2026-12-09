@@ -241,6 +241,12 @@ void main() {
       expect(p['yn'], 'Asha');
       final t = tk2Unpack(tk2TenantFormLink('Asha', 'Suresh', '', '+91 98765 43210').split('#tenant-').last);
       expect(t['yc'], '+91 98765 43210');
+      // Server links (#i-ID, #l-ID) carry the same as a "-<pack>" tail.
+      final server = '#i-abcdefghij0123456789${tk2ForWhomTail('Ravi Kumar', '+919876543210')}';
+      final m = RegExp(r'^#([li])-([A-Za-z0-9]+)(?:-([a-z2-7]+))?$').firstMatch(server)!;
+      expect(m.group(2), 'abcdefghij0123456789');
+      expect(tk2Unpack(m.group(3)!)['yc'], '+919876543210');
+      expect(tk2ForWhomTail('', ''), '');
       // Plain shares (copy link) carry nobody.
       expect(tk2Unpack(tk2PropertyLink(Tk2Listing.example, 'Suresh').split('#p-').last).containsKey('yn'), isFalse);
 
