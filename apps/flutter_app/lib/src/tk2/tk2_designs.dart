@@ -8,6 +8,7 @@ import '../core/widgets/primary_button.dart';
 import 'tk2_listing.dart';
 import 'tk2_send.dart';
 import 'tk2_sort.dart';
+import 'tk2_manage_screens.dart';
 import 'tk2_status.dart';
 import 'tk2_store.dart';
 import 'tk2_widgets.dart';
@@ -585,7 +586,10 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
   int tab = 0;
 
   Future<void> _menu(Tk2Listing l, String v) async {
-    if (v == 'facts') {
+    if (v == 'manage') {
+      final m = widget.store.managedFor(l.id);
+      m == null ? openTk2ManagedForm(context, widget.store, listingId: l.id) : openTk2Managed(context, widget.store, m.id);
+    } else if (v == 'facts') {
       context.push('/edit/${l.id}');
     } else if (v == 'rent') {
       context.push('/listing/${l.id}');
@@ -634,10 +638,14 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
               PopupMenuButton<String>(
                 icon: const Icon(Icons.more_horiz, color: AppColors.heading),
                 onSelected: (v) => _menu(l, v),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'rent', child: Text('Edit rent and details')),
-                  PopupMenuItem(value: 'facts', child: Text('Edit house details')),
+                itemBuilder: (_) => [
                   PopupMenuItem(
+                    value: 'manage',
+                    child: Text(widget.store.managedFor(l.id) == null ? 'Owner signed us to manage it' : 'Open in My Properties'),
+                  ),
+                  const PopupMenuItem(value: 'rent', child: Text('Edit rent and details')),
+                  const PopupMenuItem(value: 'facts', child: Text('Edit house details')),
+                  const PopupMenuItem(
                     value: 'remove',
                     child: Text('Remove property', style: TextStyle(color: AppColors.error)),
                   ),

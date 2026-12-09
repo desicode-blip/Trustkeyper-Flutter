@@ -10,6 +10,7 @@ import '../features/broker/data/broker_property_repository.dart';
 import 'tk2_cloud.dart';
 import 'tk2_deal.dart';
 import 'tk2_link.dart';
+import 'tk2_manage.dart';
 import 'tk2_sync.dart';
 import 'tk2_tenant.dart';
 
@@ -754,6 +755,7 @@ class Tk2Store extends ChangeNotifier {
             for (final t in (json['tenants'] as List? ?? const []))
               if (t is Map) Tk2Tenant.fromJson(Map<String, dynamic>.from(t)),
           ]);
+        _applyManagement(json);
         notesReadBefore = (json['notesReadBefore'] as num?)?.toInt() ?? 0;
         notesRead
           ..clear()
@@ -788,12 +790,79 @@ class Tk2Store extends ChangeNotifier {
         'deals': [for (final d in _deals) d.toJson()],
         'tenants': [for (final t in _tenants) t.toJson()],
         'playbooks': playbooks,
+        ..._managementJson(),
         'notesReadBefore': notesReadBefore,
         'notesRead': notesRead.toList(),
         'notesMuted': notesMuted.toList(),
       }),
     );
     notifyListeners();
+  }
+
+  // ------------------------------------------------------------- management
+
+  /// What the app reminds the broker about (Profile → Reminders).
+  Tk2Reminders reminders = const Tk2Reminders();
+
+  /// My Properties: houses the owner signed us to manage.
+  final List<Tk2Managed> _managed = [];
+
+  /// Managed houses, newest first.
+  List<Tk2Managed> get managed => [..._managed]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  Tk2Managed? managedHouse(String id) => _managed.where((m) => m.id == id).firstOrNull;
+
+  /// The managed house made from this property, if any.
+  Tk2Managed? managedFor(String listingId) => listingId.isEmpty ? null : _managed.where((m) => m.listingId == listingId).firstOrNull;
+
+  Map<String, Object?> _managementJson() => {
+    'reminders': reminders.toJson(),
+    'managed': [for (final m in _managed) m.toJson()],
+  };
+
+  void _applyManagement(Map<String, dynamic> j) {
+    reminders = j['reminders'] is Map ? Tk2Reminders.fromJson(Map<String, dynamic>.from(j['reminders'] as Map)) : const Tk2Reminders();
+    _managed
+      ..clear()
+      ..addAll([
+        for (final m in (j['managed'] as List? ?? const []))
+          if (m is Map) Tk2Managed.fromJson(Map<String, dynamic>.from(m)),
+      ]);
+  }
+
+  Future<void> saveReminders(Tk2Reminders r) {
+    reminders = r;
+    sync?.profile();
+    return _save();
+  }
+
+  /// Adds a managed house (empty id) or saves changes to one.
+  Future<Tk2Managed> saveManaged(Tk2Managed m, {DateTime? now}) async {
+    final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final Tk2Managed out;
+    if (m.id.isEmpty) {
+      final j = m.toJson()
+        ..['id'] = _id('m')
+        ..['createdAt'] = at;
+      out = Tk2Managed.fromJson(j).addWork(Tk2Work(at: at, kind: 'start', text: 'Owner signed us as property manager.'));
+      _managed.add(out);
+    } else {
+      out = m;
+      final i = _managed.indexWhere((x) => x.id == m.id);
+      if (i < 0) {
+        _managed.add(m);
+      } else {
+        _managed[i] = m;
+      }
+    }
+    sync?.profile();
+    await _save();
+    return out;
+  }
+
+  Future<void> removeManaged(String id) {
+    _managed.removeWhere((m) => m.id == id);
+    sync?.profile();
+    return _save();
   }
 
   // ---------------------------------------------------------------- tenants
@@ -1013,6 +1082,7 @@ class Tk2Store extends ChangeNotifier {
     'contacts': [
       for (final c in _contacts) {'name': c.name, 'phone': c.phone, 'email': c.email},
     ],
+    ..._managementJson(),
   };
 
   /// Backend → this device: the broker's saved profile.
@@ -1030,6 +1100,8 @@ class Tk2Store extends ChangeNotifier {
         for (final c in (j['contacts'] as List? ?? const []))
           if (c is Map) (name: c['name'] as String? ?? '', phone: c['phone'] as String? ?? '', email: c['email'] as String? ?? ''),
       ]);
+    // Older profiles have no management part yet: keep what this phone has.
+    if (j.containsKey('managed') || j.containsKey('reminders')) _applyManagement(j);
     _save();
   }
 
@@ -1105,6 +1177,8 @@ class Tk2Store extends ChangeNotifier {
     _visits.clear();
     _deals.clear();
     _tenants.clear();
+    _managed.clear();
+    reminders = const Tk2Reminders();
     playbooks.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);

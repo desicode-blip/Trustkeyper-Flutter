@@ -1856,3 +1856,29 @@ verification: flutter test (65), rules emulator tests (10)
 Change 104 follow-up (2026-12-09): staging already has the iOS app "TrustKeeper 2 Staging" for `com.trustkeyper.tk2` (`1:882743913919:ios:0e6387885a884e92d4c50a`); `TK2.xcconfig` auth scheme now points at it.
 
 Change 104 follow-up 2 (2026-12-09, from the first `tk2` archive on the Mac): the three `*-tk2.xcconfig` file references now point at `Flutter/` (the archive failed looking in `ios/`); `AppFrameworkInfo.plist` gets `MinimumOSVersion` 15.0 and `Info.plist` `ITSAppUsesNonExemptEncryption` false (both needed for App Store Connect upload, as in builds 2026120802/03); the `tk2` flavor's home-screen name is "TrustKeeper 2".
+
+## Change 105 – Profile → Reminders, and "My Properties" for managed houses
+Date: 2026-12-09 · Commit: see `git log` on `staging` · Status: on staging; goes into the next TestFlight build (no rules or web change)
+
+What & why (Aman, 9 Dec): (a) a Reminders section in Profile listing everything the app reminds the broker about, all pre-selected: rent collection from tenants (can be marked paid any time; not paid or not updated after the 5th → a task in Today's work), payment collection from owners, rent agreement renewal. (b) In Properties, a "My Properties" area for houses whose owner signed us as property manager, holding their repair and maintenance requests and all the management work, built completely.
+
+Behaviour
+- Profile → **Reminders** (bell row, between Bank and Language): six switches, all on: Rent collection from tenants · Payment collection from owners (our management fee) · Rent to send to owners (when we collect rent) · Rent agreement renewal · Repair and maintenance requests · House check-up every 6 months. "Rent is late after" chips (1st–15th, default 5th) and "Remind me about renewal" 30/60/90 days (default 60).
+- **Properties tab**: segmented "All properties | My Properties · N". My Properties lists managed houses: tenant, pills (rent paid / due / late, open repairs, renew in N days) and a one-tap "Mark <month> rent paid · ₹".
+- **Add a managed house**: pick one of your properties (title, address, owner, rent and the tenant of an open deal come along) or type one in; tenant, rent, due day, agreement start/end (end = 11 months by default), date the owner signed us; Confidential · only for you panel: owner name/phone, management fee (% of rent, fixed, none), "I collect the rent and send it to the owner". Also from a property's ⋯ menu: "Owner signed us to manage it" / "Open in My Properties".
+- **Managed house page**: tenant and owner (Call, WhatsApp); this month's Rent / Your fee / Rent to owner with Mark paid · received · sent (amount, date, note; tap Done to undo); earlier months as chips (3, or 12); rent agreement with days left and **Renew** (new 11-month agreement, same rent / +5% / +10%, logged); **Repairs and maintenance**: add request (what, kind, who reported, details), steps Request → Owner OK → Work booked → Fixed (bill, who pays) → Closed, with "Small job, no approval", "Owner said no", "Still not working", log; **Management work** log (check-up, owner update, document, keys, note); Confidential panel; ⋯ Edit details / Stop managing.
+- **Today's work** (after deal steps): rent not marked paid after the late day (earlier unpaid months add up), fee not received, rent to send to owner, renewal within the window (or ended), every open repair with its next step (opens the repair), check-up due. Each follows the Reminders switches.
+- Storage: on the phone and, with the server on, in the broker's profile doc `tk2Brokers/{uid}` (`reminders`, `managed`); no new collections or rules. Repair photos are not stored yet.
+
+Files: new `lib/src/tk2/tk2_manage.dart` (rules/data), `lib/src/tk2/tk2_manage_screens.dart` (screens); `tk2_store.dart`, `tk2_today.dart`, `tk2_app.dart`, `tk2_designs.dart`, `features/account/presentation/account_screens.dart` (bell glyph); test `test/tk2/tk2_manage_test.dart`.
+
+Checks: `flutter analyze` (only the existing broker_desk_gate.dart info); `flutter test test/tk2` 81 passed (11 new).
+
+```
+AGENT RECORD – Change 105
+id: CHG-105
+date: 2026-12-09
+branch: staging   (never main)
+needs: next TestFlight build (flavor tk2); nothing on Firebase
+verification: flutter test test/tk2 (81 passed)
+```

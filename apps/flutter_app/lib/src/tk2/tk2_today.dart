@@ -5,6 +5,8 @@ import '../core/theme/app_colors.dart';
 import '../features/broker/data/property_onboarding.dart';
 import 'tk2_deal.dart';
 import 'tk2_deal_page.dart';
+import 'tk2_manage.dart';
+import 'tk2_manage_screens.dart';
 import 'tk2_store.dart';
 import 'tk2_tenant.dart';
 import 'tk2_tenants.dart';
@@ -16,7 +18,7 @@ import 'tk2_widgets.dart';
 class Tk2Task {
   const Tk2Task({required this.kind, required this.id, required this.tag, required this.name, required this.reason, this.phone = ''});
 
-  /// visit · deal · followup · onboarding · share · rent · free · details
+  /// visit · deal · managed · followup · onboarding · share · rent · free · details
   final String kind;
   final String id;
 
@@ -62,6 +64,12 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
     final tasks = d.tasks(DealRole.broker, now);
     if (tasks.isEmpty) continue;
     out.add(Tk2Task(kind: 'deal', id: d.id, tag: 'Deal step', name: d.nameOf(DealRole.tenant), reason: tasks.first.label, phone: d.tenantPhone));
+  }
+
+  // 2b. Managed houses (My Properties): late rent, owner payments, renewals,
+  // repairs and check-ups, as the broker set in Profile → Reminders.
+  for (final m in tk2ManageTasks(store.managed, store.reminders, now)) {
+    out.add(Tk2Task(kind: 'managed', id: m.repairId.isEmpty ? m.managedId : '${m.managedId}/${m.repairId}', tag: m.tag, name: m.name, reason: m.reason, phone: m.phone));
   }
 
   // 3. Tenants to call back today (or overdue).
@@ -152,6 +160,9 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
         context.push('/listing/${t.id}');
       case 'free':
         context.push('/p/${t.id}?d=b');
+      case 'managed':
+        final parts = t.id.split('/');
+        openTk2Managed(context, store, parts.first, repairId: parts.length > 1 ? parts[1] : '');
     }
   }
 
@@ -299,6 +310,8 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
     'Visit' => 'wait',
     'Deal step' => 'ok',
     'Tenant' => 'info',
+    'Rent' || 'Repair' => 'need',
+    'Owner payment' || 'Renewal' => 'wait',
     _ => 'mute',
   };
 }

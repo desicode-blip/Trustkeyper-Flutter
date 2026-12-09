@@ -24,6 +24,7 @@ import 'tk2_invite.dart';
 import 'tk2_token.dart';
 import 'tk2_language.dart';
 import 'tk2_listing.dart';
+import 'tk2_manage_screens.dart';
 import 'tk2_money.dart';
 import 'tk2_notes.dart';
 import 'tk2_places.dart';
@@ -372,6 +373,12 @@ class _Tk2ShellState extends State<Tk2Shell> {
               gateway: account,
               extraRows: [
                 (
+                  icon: 'bell',
+                  title: 'Reminders',
+                  subtitle: Tk2RemindersScreen.summary(store.reminders),
+                  onTap: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2RemindersScreen(store: store))),
+                ),
+                (
                   icon: 'money',
                   title: 'Token amount',
                   subtitle: '${Tk2Store.money(store.defaultToken)} · filled in for new properties',
@@ -522,48 +529,75 @@ class Tk2PropertiesHeading extends StatelessWidget {
   );
 }
 
-/// Bottom bar tab: houses moving in, then all properties.
-class Tk2PropertiesTab extends StatelessWidget {
+/// Bottom bar tab: "All properties" (houses moving in, then every property)
+/// or "My Properties" (houses the owner signed us to manage).
+class Tk2PropertiesTab extends StatefulWidget {
   const Tk2PropertiesTab({required this.store, super.key});
   final Tk2Store store;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-    children: [
-      Row(
-        children: [
-          const Expanded(child: Tk2Title('Properties')),
-          FilledButton.icon(onPressed: () => context.push('/add'), icon: const Icon(Icons.add), label: const Text('Add property')),
-        ],
-      ),
-      // Finalised houses: token paid (or asked for) → documents → agreement → keys.
-      if (store.deals.isNotEmpty) ...[
-        const SizedBox(height: 24),
-        const Text(
-          'Moving in',
-          style: TextStyle(fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600, color: AppColors.heading),
-        ),
-        const SizedBox(height: 10),
-        for (final d in store.deals.where((d) => d.ended == null || d == store.deals.first).take(5))
-          Tk2DealCard(
-            deal: d,
-            role: DealRole.broker,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => Tk2DealPage(store: store, dealId: d.id, role: DealRole.broker),
-              ),
-            ),
-          ),
-      ],
-      const SizedBox(height: 24),
-      if (store.listings.isEmpty)
-        const Text(
-          'Add your first property and this example goes away.',
-          style: TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted),
-        ),
-      Tk2PropertyList(store: store),
-    ],
-  );
+  State<Tk2PropertiesTab> createState() => _Tk2PropertiesTabState();
 }
 
+class _Tk2PropertiesTabState extends State<Tk2PropertiesTab> {
+  bool mine = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Tk2Title('Properties')),
+            FilledButton.icon(
+              onPressed: () => mine ? openTk2ManagedForm(context, store) : context.push('/add'),
+              icon: const Icon(Icons.add),
+              label: Text(mine ? 'Add house' : 'Add property'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        SegmentedButton<bool>(
+          key: const ValueKey('properties-segments'),
+          showSelectedIcon: false,
+          segments: [
+            const ButtonSegment(value: false, label: Text('All properties')),
+            ButtonSegment(value: true, label: Text(store.managed.isEmpty ? 'My Properties' : 'My Properties · ${store.managed.length}')),
+          ],
+          selected: {mine},
+          onSelectionChanged: (v) => setState(() => mine = v.first),
+        ),
+        if (mine) ...[const SizedBox(height: 20), Tk2MyProperties(store: store)] else ...[
+          // Finalised houses: token paid (or asked for) → documents → agreement → keys.
+          if (store.deals.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            const Text(
+              'Moving in',
+              style: TextStyle(fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600, color: AppColors.heading),
+            ),
+            const SizedBox(height: 10),
+            for (final d in store.deals.where((d) => d.ended == null || d == store.deals.first).take(5))
+              Tk2DealCard(
+                deal: d,
+                role: DealRole.broker,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Tk2DealPage(store: store, dealId: d.id, role: DealRole.broker),
+                  ),
+                ),
+              ),
+          ],
+          const SizedBox(height: 24),
+          if (store.listings.isEmpty)
+            const Text(
+              'Add your first property and this example goes away.',
+              style: TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted),
+            ),
+          Tk2PropertyList(store: store),
+        ],
+      ],
+    );
+  }
+}
