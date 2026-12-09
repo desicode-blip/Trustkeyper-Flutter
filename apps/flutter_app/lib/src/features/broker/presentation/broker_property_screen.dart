@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -103,6 +104,22 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
   /// name · address · size · rooms · floors · furnishing.
   final Set<String> bad = {};
   bool saving = false;
+
+  /// Phone: the header slides away while the person swipes up through the
+  /// form and comes back on a swipe down, so the fields get the whole screen.
+  bool _headerShown = true;
+  int _headerStage = -1;
+
+  bool _onScroll(UserScrollNotification n) {
+    if (MediaQuery.sizeOf(context).width >= 600 || n.metrics.axis != Axis.vertical) return false;
+    final show = switch (n.direction) {
+      ScrollDirection.reverse => n.metrics.pixels <= 0,
+      ScrollDirection.forward => true,
+      ScrollDirection.idle => n.metrics.pixels <= 0 || _headerShown,
+    };
+    if (show != _headerShown) setState(() => _headerShown = show);
+    return false;
+  }
   bool justSaved = false;
   BrokerProperty? selected;
   final inventory = {for (final name in BrokerProperty.inventoryItems) name: 0};
@@ -187,23 +204,38 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
       ? 'Edit property'
       : 'Add new property';
 
-  String get _subtitle => switch (stage) {
+  /// No line under the heading on the form steps: the fields get the space.
+  String? get _subtitle => switch (stage) {
+    3 || 4 => null,
     0 => 'Pick your property, or add a new one.',
     1 => 'Give it a name you will remember.',
     2 => 'How do you want to add the details?',
-    3 => 'Tell us about the property.',
-    4 => 'A few more details.',
     5 => 'Things in the house. Tap + or −.',
     _ => 'Check the details below.',
   };
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    // A new step starts with the header showing.
+    if (_headerStage != stage) {
+      _headerStage = stage;
+      _headerShown = true;
+    }
+    return _page(context);
+  }
+
+  Widget _page(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
     body: SafeArea(
       child: Column(
         children: [
-          OnbHeader(
+          ClipRect(
+            child: AnimatedAlign(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.bottomCenter,
+            heightFactor: _headerShown ? 1 : 0,
+            child: OnbHeader(
             title: _title,
             subtitle: _subtitle,
             onBack: _back,
@@ -247,8 +279,12 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
                   )
                 : null,
           ),
+          ),
+          ),
           Expanded(
             child: OnbShadowBody(
+              child: NotificationListener<UserScrollNotification>(
+              onNotification: _onScroll,
               child: SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
@@ -267,6 +303,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
                     },
                   ],
                 ),
+              ),
               ),
             ),
           ),

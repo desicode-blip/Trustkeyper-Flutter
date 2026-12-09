@@ -1928,3 +1928,20 @@ branch: staging   (never main)
 needs: web redeploy (scripts/tk2-build.sh web staging + deploy-web) AND new TestFlight build (the broker app writes the link)
 verification: flutter test test/tk2 (all passed)
 ```
+
+## Change 108 – Add property / "Your house": no subtitle on the form steps, header hides while scrolling on phones
+Date: 2026-12-09 · Commit: see `git log` on `staging` · Status: on staging; web + next TestFlight build
+
+What & why (Aman, 9 Dec, owner web "Your house"): remove "Tell us about the property." and give the fields the most space; the header holds only the back button and title, slides up while swiping up and comes back on a swipe down (phones).
+
+Behaviour: in the shared Onboard property screen (broker app and owner web), steps 3 and 4 have no line under the heading. On screens under 600 px wide the header collapses (200 ms) on an upward swipe once the form has moved, returns on any downward swipe or at the top, and shows again on every new step. Bottom Back/Next bar unchanged.
+
+Files: `lib/src/features/broker/presentation/broker_property_screen.dart`; `test/broker_property_test.dart` (expects no subtitle).
+
+```
+AGENT RECORD – Change 108
+id: CHG-108
+date: 2026-12-09
+branch: staging   (never main)
+verification: flutter test test/broker_property_test.dart test/tk2 (all passed)
+```

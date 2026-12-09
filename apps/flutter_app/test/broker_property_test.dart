@@ -219,7 +219,7 @@ void main() {
           find.descendant(of: find.byType(BottomSheet), matching: find.text('Add details myself')),
         );
         // 3. The usual details.
-        expect(find.text('Tell us about the property.'), findsOneWidget);
+        expect(find.text('Tell us about the property.'), findsNothing);
         if (width == 440) {
           await captureScreen(tester, boundary, 'property-address-empty');
         }
