@@ -60,9 +60,9 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		C6007A243E4100000000000A /* Debug-tk2.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Debug-tk2.xcconfig"; sourceTree = "<group>"; };
-		C6007A243E4100000000000B /* Release-tk2.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Release-tk2.xcconfig"; sourceTree = "<group>"; };
-		C6007A243E4100000000000C /* Profile-tk2.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Profile-tk2.xcconfig"; sourceTree = "<group>"; };
+		C6007A243E4100000000000A /* Debug-tk2.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Debug-tk2.xcconfig"; path = "Flutter/Debug-tk2.xcconfig"; sourceTree = "<group>"; };
+		C6007A243E4100000000000B /* Release-tk2.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Release-tk2.xcconfig"; path = "Flutter/Release-tk2.xcconfig"; sourceTree = "<group>"; };
+		C6007A243E4100000000000C /* Profile-tk2.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Profile-tk2.xcconfig"; path = "Flutter/Profile-tk2.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */

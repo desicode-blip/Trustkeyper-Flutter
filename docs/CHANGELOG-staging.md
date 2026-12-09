@@ -1854,3 +1854,5 @@ verification: flutter test (65), rules emulator tests (10)
 ```
 
 Change 104 follow-up (2026-12-09): staging already has the iOS app "TrustKeeper 2 Staging" for `com.trustkeyper.tk2` (`1:882743913919:ios:0e6387885a884e92d4c50a`); `TK2.xcconfig` auth scheme now points at it.
+
+Change 104 follow-up 2 (2026-12-09, from the first `tk2` archive on the Mac): the three `*-tk2.xcconfig` file references now point at `Flutter/` (the archive failed looking in `ios/`); `AppFrameworkInfo.plist` gets `MinimumOSVersion` 15.0 and `Info.plist` `ITSAppUsesNonExemptEncryption` false (both needed for App Store Connect upload, as in builds 2026120802/03); the `tk2` flavor's home-screen name is "TrustKeeper 2".
