@@ -1852,3 +1852,5 @@ branch: staging   (never main)
 needs: Firebase iOS app com.trustkeyper.tk2 (staging) + plist + auth scheme; merge rules into live staging rules and deploy (as info@trustkeyper.com); republish hosting:tk2; TestFlight build with flavor tk2
 verification: flutter test (65), rules emulator tests (10)
 ```
+
+Change 104 follow-up (2026-12-09): staging already has the iOS app "TrustKeeper 2 Staging" for `com.trustkeyper.tk2` (`1:882743913919:ios:0e6387885a884e92d4c50a`); `TK2.xcconfig` auth scheme now points at it.
