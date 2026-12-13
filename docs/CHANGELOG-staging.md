@@ -2017,3 +2017,29 @@ date: 2026-12-13
 branch: staging   (never main)
 needs: next Xcode/TestFlight build; phone notifications still to wire
 ```
+
+## Change 112 – Profile → "Bank for my money": bank account, UPI ID or UPI QR
+Date: 2026-12-13 · Commit: see `git log` on `staging` · Status: on staging; next Xcode/TestFlight build
+
+What & why (Aman, 10 Dec, stacked for Sun 13 Dec): the TK2 page only said "Bank not added". Complete it from the main TrustKeyper app's bank step (Bank: account no. + IFSC, or UPI ID) so a broker can add where his money goes by bank, UPI ID or a QR photo, covering the edge cases.
+
+Behaviour
+- Profile row "Bank for my money" now opens the TK2 page (`Tk2PayoutScreen`); its line shows the main way ("HDFC Bank · ending 6789" / "UPI · ravi@ybl" / "Not added yet · bank, UPI ID or QR").
+- Empty page: green "Confidential · only for you" panel with three choices like the main app's tiles: Bank account (marked Best), UPI ID, UPI QR.
+- Bank form: Savings/Current; name on account (pre-filled with the broker's name); account number hidden with show/hide, typed twice (9–18 digits, not all zeros, must match); IFSC upper-cased, 11 characters, 5th is 0; when complete it is looked up (ifsc.razorpay.com) and shows bank + branch, city. Unknown IFSC → red in place; lookup offline → a Bank name box appears. All errors at once, in place. Name not like the broker's → "Is this account yours?" confirm. Same account already saved → error.
+- UPI ID form: lower-cased, no spaces, must be like name@handle; optional name; duplicate check.
+- UPI QR: gallery screenshot or camera photo → read on the phone (pure-Dart zxing2 + image, in a background isolate; tries resized and inverted) → must be a `upi://pay` QR with a valid `pa`. Not readable / not UPI → explains and offers Try again. Fixed-amount QRs: note that only the UPI ID is kept. Then the UPI form opens pre-filled ("Check your UPI ID") and is saved marked "From your QR". The image itself is not uploaded.
+- Saved list: cards with masked number (•••• last 4), IFSC/holder, "Main · money comes here", "Not verified yet", menu: Edit, Make it my main, Show my QR (UPI: QR generated from the ID), Remove (confirm; says where money goes next; removing main promotes the next). Up to 4 ways. Leaving a form with typed changes asks first.
+- Saved in the broker profile (`account.payout` = {primary, methods[]}, synced to `tk2Brokers/{uid}`, owner-only rule); `bankName`/`bankAccountLast4` kept in step for the main app's fields. Nothing is marked verified (penny-drop/UPI check comes with the payouts backend).
+
+Files: new `lib/src/tk2/tk2_payout.dart`, `test/tk2/tk2_payout_test.dart`; `tk2_app.dart` (opens the page); `features/account/presentation/account_screens.dart` (optional `onBank` + `bankSubtitle` on `AccountProfilePanel`; main app unchanged); `pubspec.yaml`/`pubspec.lock` (+`zxing2` 0.2.4, `image` now direct; pure Dart, no pods).
+
+Checks: `flutter analyze` (only the old broker_desk_gate.dart info); `flutter test test/tk2` 96 passed (13 new, including decoding real QR pictures). `account_screens_test` golden failures are the same on staging without this change.
+
+```
+AGENT RECORD – Change 112
+id: CHG-112
+date: 2026-12-13
+branch: staging   (never main)
+needs: next Xcode/TestFlight build (pub get picks up zxing2); payouts backend to verify accounts later
+```

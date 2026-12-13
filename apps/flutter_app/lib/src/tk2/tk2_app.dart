@@ -29,6 +29,7 @@ import 'tk2_money.dart';
 import 'tk2_notes.dart';
 import 'tk2_places.dart';
 import 'tk2_owner_setup.dart';
+import 'tk2_payout.dart';
 import 'tk2_store.dart';
 import 'tk2_tenants.dart';
 import 'tk2_today.dart';
@@ -376,6 +377,8 @@ class _Tk2ShellState extends State<Tk2Shell> {
               role: 'broker',
               gateway: account,
               header: Tk2MoneyCards(store: store),
+              bankSubtitle: Tk2Payout.of(store.account).summary,
+              onBank: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2PayoutScreen(store: store))),
               extraRows: [
                 (
                   icon: 'bell',

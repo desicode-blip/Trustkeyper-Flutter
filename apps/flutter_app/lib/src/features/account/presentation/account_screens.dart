@@ -121,12 +121,19 @@ class AccountProfilePanel extends StatelessWidget {
     this.onLogout,
     this.extraRows = const [],
     this.header,
+    this.onBank,
+    this.bankSubtitle,
     super.key,
   });
 
   /// App-specific block under the name (TK2: visit money cards).
   final Widget? header;
   final String name, phone, email, role, bankName, bankLast4;
+
+  /// Opens an app's own "Bank for my money" page instead of the main app's
+  /// (TrustKeeper 2: bank, UPI ID or QR). [bankSubtitle] is its row line.
+  final VoidCallback? onBank;
+  final String? bankSubtitle;
 
   /// App-specific rows shown after "Bank for my money" (icon is an
   /// [AccountGlyph] name). Empty in the main app.
@@ -415,10 +422,14 @@ class AccountProfilePanel extends StatelessWidget {
         row(
           'bank',
           'Bank for my money',
-          bankLast4.isEmpty ? 'Not added yet' : '$bankName · ending $bankLast4',
-          gateway == null
-              ? null
-              : () => _open(context, AccountBankScreen(gateway: gateway!)),
+          bankSubtitle ??
+              (bankLast4.isEmpty
+                  ? 'Not added yet'
+                  : '$bankName · ending $bankLast4'),
+          onBank ??
+              (gateway == null
+                  ? null
+                  : () => _open(context, AccountBankScreen(gateway: gateway!))),
         ),
         for (final extra in extraRows) ...[
           const Divider(height: 1, color: AppColors.border),
