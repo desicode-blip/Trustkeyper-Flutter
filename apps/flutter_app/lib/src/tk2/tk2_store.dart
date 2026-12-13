@@ -904,6 +904,20 @@ class Tk2Store extends ChangeNotifier {
     return out;
   }
 
+  /// The tenant filled the link [linkId]: their answers fill their card.
+  /// A link the broker cancelled (or a removed tenant) is ignored.
+  Future<void> takeTenantAnswers(String linkId, Map<String, dynamic> answers) async {
+    final at = _tenants.indexWhere((t) => t.linkId == linkId);
+    if (at < 0 || !_tenants[at].linkWaiting) return;
+    final t = _tenants[at];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _tenants[at] = t.withAnswers(answers).copyWith(
+      updatedAt: now,
+      notes: [...t.notes, (at: now, text: '${t.firstName} filled their home search')],
+    );
+    await _save();
+  }
+
   Future<void> removeTenant(String id) async {
     _tenants.removeWhere((t) => t.id == id);
     await _save();

@@ -19,6 +19,7 @@ import 'tkweb_owner.dart';
 import 'tkweb_keyboard.dart';
 import 'tkweb_session.dart';
 import 'tkweb_tenant.dart';
+import 'tkweb_tenant_form.dart';
 
 /// Links a demo phone makes: the data rides in the link itself.
 bool tkwPayloadLink(String fragment) => ['owner', 'p-', 'deal-', 'photos-', 'tenant-'].any(fragment.startsWith);
@@ -53,6 +54,20 @@ sealed class TkwStart {
         final id = fragment.substring(2);
         final d = !TkwSession.instance.signedIn ? null : await sync.openDeal(id).catchError((Object _) => null);
         return TkwOpenDeal(id, d == null ? null : sync.roleIn(d), signedIn: d != null);
+      }
+      // Tenant form of a broker on the server: #t-<link id>-<packed name, number, broker>.
+      final form = RegExp(r'^t-([A-Za-z0-9]{20})(?:-([a-z2-7]+))?$').firstMatch(fragment);
+      if (sync != null && fragment.startsWith('t-')) {
+        if (form == null) return const TkwOpenHome(gone: true);
+        final j = form.group(2) == null ? const <String, dynamic>{} : tk2Unpack(form.group(2)!);
+        TkwSession.instance.hintFrom(j);
+        final link = await sync.openTenantLink(form.group(1)!).catchError((Object _) => null);
+        final broker = link?['brokerName'] as String? ?? j['bn'] as String? ?? '';
+        Tk2Store.instance.brokerName = broker;
+        Tk2Store.instance.brokerPhone = link?['brokerPhone'] as String? ?? j['bp'] as String? ?? '';
+        // The number the broker typed is the one on the link (locked on the form).
+        if (link?['phone'] is String) TkwSession.instance.hintContact = link!['phone'] as String;
+        return TkwOpenTenantForm(broker, link?['name'] as String? ?? j['n'] as String? ?? '', linkId: form.group(1), state: link == null ? 'gone' : link['status'] as String? ?? 'gone');
       }
       // Photo link of a broker on the server: #u-<drop id>-<packed title, broker>.
       final drop = RegExp(r'^u-([A-Za-z0-9]{20})-([a-z2-7]+)$').firstMatch(fragment);
@@ -155,9 +170,11 @@ class TkwOpenPhotos extends TkwStart {
 }
 
 class TkwOpenTenantForm extends TkwStart {
-  const TkwOpenTenantForm(this.brokerName, this.tenantName);
+  const TkwOpenTenantForm(this.brokerName, this.tenantName, {this.linkId, this.state = 'waiting'});
   final String brokerName;
   final String tenantName;
+  final String? linkId;
+  final String state;
 }
 
 class TkwOpenHome extends TkwStart {
@@ -188,7 +205,8 @@ class _TkWebAppState extends State<TkWebApp> {
     TkwOpenDeal(:final dealId, :final role, :final signedIn) =>
       signedIn && role != null ? TkwDeal(dealId: dealId, role: role) : TkwDealStart(dealId: dealId, role: role),
     TkwOpenPhotos(:final title, :final brokerName, :final dropId) => TkwPhotoUpload(title: title, brokerName: brokerName, dropId: dropId),
-    TkwOpenTenantForm(:final brokerName, :final tenantName) => TkwTenantForm(brokerName: brokerName, tenantName: tenantName),
+    TkwOpenTenantForm(:final brokerName, :final tenantName, :final linkId, :final state) =>
+      TkwTenantForm(brokerName: brokerName, tenantName: tenantName, linkId: linkId, state: state),
     TkwOpenHome(:final gone) => TkwHome(gone: gone),
   };
 

@@ -98,9 +98,13 @@ String tk2PhotoLink(String title, String brokerName, String brokerPhone) =>
 String tk2PhotoDropLink(String dropId, String title, String brokerName, String brokerPhone) =>
     '${Tk2Cloud.webUrl}#u-$dropId-${tk2Pack({'t': title, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone})}';
 
-/// "Send link to tenant": the tenant fills their own home search.
-String tk2TenantFormLink(String tenantName, String brokerName, String brokerPhone, [String tenantPhone = '']) =>
-    '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#tenant-${tk2Pack({if (tenantName.isNotEmpty) 'n': tenantName, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone, ...tk2ForWhom('', tenantPhone)})}';
+/// "Send link to tenant": the tenant fills their own home search. Server
+/// build: `#t-<link id>-<packed name, number, broker>`; their answers go
+/// straight to the broker's app. Demo build: everything rides in the link.
+String tk2TenantFormLink(String tenantName, String brokerName, String brokerPhone, [String tenantPhone = '', String linkId = '']) {
+  final pack = tk2Pack({if (tenantName.isNotEmpty) 'n': tenantName, 'bn': brokerName, if (brokerPhone.isNotEmpty) 'bp': brokerPhone, ...tk2ForWhom(tenantName, tenantPhone)});
+  return linkId.isNotEmpty ? '${Tk2Cloud.webUrl}#t-$linkId-$pack' : '${Tk2Cloud.on ? Tk2Cloud.webUrl : tk2WebApp}#tenant-$pack';
+}
 
 /// Data for a demo link, squeezed: JSON → deflate → base32, marked with a
 /// leading "2" (plain base32 JSON always starts with "p", so old links

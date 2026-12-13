@@ -1969,3 +1969,27 @@ date: 2026-12-09
 branch: staging   (never main)
 needs: web redeploy; next TestFlight build for the OnbPage header
 ```
+
+## Change 110 – Tenant link form like "Add details myself", answers land in the app; tenant Status dropdown with Rental Desk questions
+Date: 2026-12-13 · Commit: see `git log` on `staging` · Status: on staging; needs Firestore rules merge + web redeploy + TestFlight build
+
+What & why (Aman, 10 Dec, stacked for Sunday): the tenant's link form looked and worked unlike "Add details myself", ended in "Send to Aman on WhatsApp", and the broker could edit while waiting. Status chips should be a dropdown, and Found a home / Not interested should ask the Rental Desk's questions.
+
+Behaviour
+- Tenant web form (`#t-<link id>-<pack>`): same three screens, boxes, red checks and batching as the broker's form, in the tenant's words ("You and your budget", "The home you want", "A little more about you"). The welcome line scrolls with the page and the header hides on scroll. Name is filled (editable); the number is the one the broker typed, locked; "Add another number" is optional. Button "Send my details" writes the answers to `tk2TenantLinks/{id}`; the broker's app takes them in by itself. Cancelled link: "This link is no longer open". Demo build keeps the WhatsApp message.
+- Broker, after "Send link to tenant": tenant page shows Details first with a waiting spinner ("Waiting for Ravi to add their details…"), no Edit, no "Ask Ravi" box, no matching. Buttons: "Cancel link and add manually" (cancels the server link, opens Edit tenant) and "Send the link again". List card shows "Waiting for their details". When the answers arrive the tenant fills in and a note is added.
+- Status: a "Status" dropdown (Still looking / Found a home / Not interested). Found a home or Not interested opens the Rental Desk's "Where did the tenant go?" questions: reason (through us / elsewhere; stopped searching / not sure-other), moved in from, where, monthly rent, notes, all optional, with "Skip questions". Saving sets the Rental Desk's 10-month check-back call (from the move-in date, else today), shown in Today's work. Cancelling keeps the old status. Back to Still looking clears that check-back.
+
+Files: `lib/src/tk2/tk2_tenant.dart`, `tk2_tenants.dart`, `tk2_store.dart`, `tk2_sync.dart`, `tk2_link.dart`, `lib/src/tkweb/tkweb_tenant_form.dart` (new), `tkweb_forms.dart`, `tkweb_app.dart`, `firestore.rules` (new `tk2TenantLinks` block), `test/tk2/tk2_tenant_link_test.dart` (new).
+
+Deploy: merge only the new `tk2TenantLinks` block into the LIVE staging rules (no sign-in get; one-time tenant update while 'waiting'; broker cancels/takes), then `scripts/tk2-build.sh web staging` + deploy-web, then TestFlight.
+
+Checks: `flutter analyze` (only the old broker_desk_gate.dart info); `flutter test test/tk2` 76 passed.
+
+```
+AGENT RECORD – Change 110
+id: CHG-110
+date: 2026-12-13
+branch: staging   (never main)
+needs: rules merge (tk2TenantLinks), web redeploy, TestFlight build
+```

@@ -99,6 +99,7 @@ class Tk2Sync {
     _subs.add(_visits(_db.collection('tk2Visits').where('brokerUid', isEqualTo: _uid)));
     _subs.add(_deals('brokerUid', block: true));
     _followDrops();
+    _followTenantLinks();
     return saved != null && (saved['name'] as String? ?? '').isNotEmpty;
   }
 
@@ -292,6 +293,53 @@ class Tk2Sync {
       }
     }
   }
+
+  // ------------------------------------------------------ tenant form links
+
+  /// "Send link to tenant": the broker's open link for one tenant. The
+  /// tenant fills it on the web without signing in (the id is the key).
+  Future<String> tenantLink({required String name, required String phone}) async {
+    final ref = _db.collection('tk2TenantLinks').doc();
+    await ref.set({
+      'brokerUid': _uid,
+      'brokerName': store.brokerName,
+      'brokerPhone': store.brokerPhone,
+      'name': name,
+      'phone': _recipient(phone),
+      'status': 'waiting',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return ref.id;
+  }
+
+  /// Broker: "Cancel link and add manually". The web form stops taking answers.
+  Future<void> cancelTenantLink(String id) =>
+      _db.doc('tk2TenantLinks/$id').update({'status': 'cancelled', 'updatedAt': FieldValue.serverTimestamp()});
+
+  /// Filled forms land on their tenant by themselves, then the link closes.
+  void _followTenantLinks() {
+    _subs.add(
+      _db.collection('tk2TenantLinks').where('brokerUid', isEqualTo: _uid).where('status', isEqualTo: 'filled').snapshots().listen((q) async {
+        for (final d in q.docs) {
+          final answers = d.data()['answers'];
+          if (answers is! Map) continue;
+          try {
+            await store.takeTenantAnswers(d.id, Map<String, dynamic>.from(answers));
+            await d.reference.update({'status': 'taken', 'updatedAt': FieldValue.serverTimestamp()});
+          } catch (e) {
+            error.value = 'tenant link: $e';
+          }
+        }
+      }, onError: (Object e) => error.value = 'tenant links: $e'),
+    );
+  }
+
+  /// Web: the tenant's link. Null when it does not exist.
+  Future<Map<String, dynamic>?> openTenantLink(String id) async => (await _db.doc('tk2TenantLinks/$id').get()).data();
+
+  /// Web: the tenant sends their answers. Only once, and only while the broker waits.
+  Future<void> fillTenantLink(String id, Map<String, Object?> answers) =>
+      _db.doc('tk2TenantLinks/$id').update({'answers': answers, 'status': 'filled', 'filledAt': FieldValue.serverTimestamp()});
 
   /// "Send link to owner": saves the invite and returns its id for the link.
   Future<String> invite({required String houseName, required String ownerName, required String recipient}) async {

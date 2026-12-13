@@ -26,6 +26,15 @@ class Tk2Tenant {
     this.email = '',
     this.linkedin = '',
     this.status = 'looking',
+    this.phone2 = '',
+    this.linkId = '',
+    this.linkWaiting = false,
+    this.linkSentAt = 0,
+    this.closeReason = '',
+    this.closeFrom = '',
+    this.closePlace = '',
+    this.closeRent = 0,
+    this.closeNotes = '',
     this.followUp = '',
     this.followUpWhy = '',
     this.notes = const [],
@@ -81,6 +90,24 @@ class Tk2Tenant {
   /// looking · found · off (not interested).
   final String status;
 
+  /// Another number the tenant gave on their own form (optional).
+  final String phone2;
+
+  /// "Send link to tenant": the link's id on the server ('' in the demo
+  /// build), and whether the broker is still waiting for the tenant to fill
+  /// it. While waiting the broker cannot edit; they cancel the link first.
+  final String linkId;
+  final bool linkWaiting;
+  final int linkSentAt;
+
+  /// Status change questions (same as the Rental Desk's "Where did the
+  /// tenant go?"): reason, moved in from (yyyy-mm-dd), where, rent, notes.
+  final String closeReason;
+  final String closeFrom;
+  final String closePlace;
+  final int closeRent;
+  final String closeNotes;
+
   /// Next call, yyyy-mm-dd, and why.
   final String followUp;
   final String followUpWhy;
@@ -100,6 +127,19 @@ class Tk2Tenant {
   static const peopleChoices = [1, 2, 3, 4, 5];
   static const works = ['Business / self-employed', 'Job in a company', 'Government job', 'Student', 'Other'];
   static const foods = ['Veg', 'Non-veg', 'No preference'];
+  /// Status names shown in the Status dropdown.
+  static const statuses = {'looking': 'Still looking', 'found': 'Found a home', 'off': 'Not interested'};
+
+  /// Rental Desk's reasons for each closed status.
+  static const closeReasons = {
+    'found': {'found-with-us': 'Took a place through us', 'found-elsewhere': 'Took a place elsewhere'},
+    'off': {'stopped': 'Stopped searching', 'tenant-gone': 'Not sure / other'},
+  };
+  static String reasonLabel(String key) => {for (final m in closeReasons.values) ...m}[key] ?? '';
+
+  /// Rental Desk's 10-month check-back note.
+  String get checkBackNote => '10-month check: ask how the place${closePlace.isEmpty ? '' : ' at $closePlace'} is going. Renewing, or looking for a new home?';
+
   static const brokerages = {'none': 'No brokerage', '15': '15 days rent', '20': '20 days rent', '30': '1 month rent', 'other': 'Other amount'};
 
   bool get looking => status == 'looking';
@@ -142,8 +182,10 @@ class Tk2Tenant {
     _ => 0,
   };
 
+  /// Next call is due. Found / not interested tenants keep their 10-month
+  /// check-back call.
   bool followUpDue(DateTime now) {
-    if (followUp.isEmpty || !looking) return false;
+    if (followUp.isEmpty || linkWaiting) return false;
     final d = DateTime.tryParse(followUp);
     if (d == null) return false;
     return !DateTime(d.year, d.month, d.day).isAfter(DateTime(now.year, now.month, now.day));
@@ -169,6 +211,15 @@ class Tk2Tenant {
     String? email,
     String? linkedin,
     String? status,
+    String? phone2,
+    String? linkId,
+    bool? linkWaiting,
+    int? linkSentAt,
+    String? closeReason,
+    String? closeFrom,
+    String? closePlace,
+    int? closeRent,
+    String? closeNotes,
     String? followUp,
     String? followUpWhy,
     List<({int at, String text})>? notes,
@@ -195,6 +246,15 @@ class Tk2Tenant {
     email: email ?? this.email,
     linkedin: linkedin ?? this.linkedin,
     status: status ?? this.status,
+    phone2: phone2 ?? this.phone2,
+    linkId: linkId ?? this.linkId,
+    linkWaiting: linkWaiting ?? this.linkWaiting,
+    linkSentAt: linkSentAt ?? this.linkSentAt,
+    closeReason: closeReason ?? this.closeReason,
+    closeFrom: closeFrom ?? this.closeFrom,
+    closePlace: closePlace ?? this.closePlace,
+    closeRent: closeRent ?? this.closeRent,
+    closeNotes: closeNotes ?? this.closeNotes,
     followUp: followUp ?? this.followUp,
     followUpWhy: followUpWhy ?? this.followUpWhy,
     notes: notes ?? this.notes,
@@ -224,6 +284,15 @@ class Tk2Tenant {
     'email': email,
     'linkedin': linkedin,
     'status': status,
+    'phone2': phone2,
+    'linkId': linkId,
+    'linkWaiting': linkWaiting,
+    'linkSentAt': linkSentAt,
+    'closeReason': closeReason,
+    'closeFrom': closeFrom,
+    'closePlace': closePlace,
+    'closeRent': closeRent,
+    'closeNotes': closeNotes,
     'followUp': followUp,
     'followUpWhy': followUpWhy,
     'notes': [
@@ -233,6 +302,38 @@ class Tk2Tenant {
     'createdAt': createdAt,
     'updatedAt': updatedAt,
   };
+
+  /// Keys the tenant's own form sends (web → server → broker's app).
+  static const answerKeys = [
+    'name', 'phone2', 'budget', 'budgetFlex', 'areas', 'space', 'rooms', 'furnished', 'tenantType', 'moveIn', //
+    'people', 'work', 'food', 'pets', 'email', 'linkedin',
+  ];
+
+  /// The tenant filled their own form: their answers replace these boxes
+  /// (number, notes, status and brokerage stay the broker's).
+  Tk2Tenant withAnswers(Map<String, dynamic> a) {
+    String s(String k, String now) => a[k] is String && (a[k] as String).trim().isNotEmpty ? (a[k] as String).trim() : now;
+    int n(String k, int now) => a[k] is num && (a[k] as num) > 0 ? (a[k] as num).toInt() : now;
+    return copyWith(
+      name: s('name', name),
+      phone2: s('phone2', phone2),
+      budget: n('budget', budget),
+      budgetFlex: n('budgetFlex', budgetFlex),
+      areas: s('areas', areas),
+      space: s('space', space),
+      rooms: s('rooms', rooms),
+      furnished: s('furnished', furnished),
+      tenantType: s('tenantType', tenantType),
+      moveIn: s('moveIn', moveIn),
+      people: n('people', people),
+      work: s('work', work),
+      food: s('food', food),
+      pets: s('pets', pets),
+      email: s('email', email),
+      linkedin: s('linkedin', linkedin),
+      linkWaiting: false,
+    );
+  }
 
   factory Tk2Tenant.fromJson(Map<String, dynamic> j) {
     String s(String k) => j[k] as String? ?? '';
@@ -258,6 +359,15 @@ class Tk2Tenant {
       email: s('email'),
       linkedin: s('linkedin'),
       status: j['status'] as String? ?? 'looking',
+      phone2: s('phone2'),
+      linkId: s('linkId'),
+      linkWaiting: j['linkWaiting'] == true,
+      linkSentAt: n('linkSentAt'),
+      closeReason: s('closeReason'),
+      closeFrom: s('closeFrom'),
+      closePlace: s('closePlace'),
+      closeRent: n('closeRent'),
+      closeNotes: s('closeNotes'),
       followUp: s('followUp'),
       followUpWhy: s('followUpWhy'),
       notes: [

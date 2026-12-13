@@ -443,6 +443,46 @@ service cloud.firestore {
 
     // Public listing: only what tenants may see (tk2PublicPayload) + brokerUid,
     // ownerUid, active, updatedAt. Door no., owner, keys and notes never go here.
+    // "Send link to tenant": the tenant fills their home search on the web
+    // without signing in (the random link id is the key), once, while the
+    // broker waits. The broker's app takes the answers in, or cancels the link.
+    match /tk2TenantLinks/{id} {
+      function tenantAnswers(a) {
+        return a is map && a.keys().hasOnly(['name', 'phone2', 'budget', 'budgetFlex', 'areas', 'space', 'rooms', 'furnished',
+            'tenantType', 'moveIn', 'people', 'work', 'food', 'pets', 'email', 'linkedin'])
+          && a.get('name', '') is string && a.get('name', '').size() <= 80
+          && a.get('phone2', '') is string && a.get('phone2', '').size() <= 20
+          && a.get('budget', 0) is int && a.get('budgetFlex', 0) is int && a.get('people', 0) is int
+          && a.get('areas', '') is string && a.get('areas', '').size() <= 500
+          && a.get('space', '') is string && a.get('space', '').size() <= 80
+          && a.get('rooms', '') is string && a.get('rooms', '').size() <= 120
+          && a.get('furnished', '') is string && a.get('furnished', '').size() <= 40
+          && a.get('tenantType', '') is string && a.get('tenantType', '').size() <= 40
+          && a.get('moveIn', '') is string && a.get('moveIn', '').size() <= 10
+          && a.get('work', '') is string && a.get('work', '').size() <= 40
+          && a.get('food', '') is string && a.get('food', '').size() <= 20
+          && a.get('pets', '') is string && a.get('pets', '').size() <= 3
+          && a.get('email', '') is string && a.get('email', '').size() <= 120
+          && a.get('linkedin', '') is string && a.get('linkedin', '').size() <= 200;
+      }
+      allow get: if true;
+      allow list: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow create: if signedIn() && request.resource.data.brokerUid == tk2Uid()
+        && request.resource.data.keys().hasOnly(['brokerUid', 'brokerName', 'brokerPhone', 'name', 'phone', 'status', 'createdAt'])
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[+][1-9][0-9]{7,14}$');
+      allow update: if (resource.data.status == 'waiting'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'status', 'filledAt'])
+          && request.resource.data.status == 'filled'
+          && request.resource.data.filledAt == request.time
+          && tenantAnswers(request.resource.data.answers))
+        || (signedIn() && resource.data.brokerUid == tk2Uid()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.status in ['cancelled', 'taken']);
+      allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
+    }
+
     match /tk2Listings/{id} {
       function publicOnly() {
         return request.resource.data.keys().hasOnly(['id', 't', 'a', 'r', 'rent', 'mi', 'rn', 'm', 'd', 'b', 'bd', 'f', 's', 'fl', 'tf',

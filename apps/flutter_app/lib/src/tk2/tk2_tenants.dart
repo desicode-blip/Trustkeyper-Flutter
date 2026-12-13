@@ -42,6 +42,49 @@ void openTk2Tenant(BuildContext context, Tk2Store store, String id) => _open(con
 void openTk2TenantForm(BuildContext context, Tk2Store store, {String? id}) =>
     _open(context, id == null ? Tk2TenantAddChoice(store: store) : Tk2TenantForm(store: store, id: id));
 
+/// "Send link to tenant" (new tenant, or Send again): opens the link in the
+/// way the broker picks and keeps the tenant waiting for their answers.
+/// With the server on, the answers land on the tenant by themselves.
+/// Returns the saved tenant, or null when nothing was sent.
+Future<Tk2Tenant?> tk2SendTenantLink(BuildContext context, Tk2Store store, Tk2Tenant t) async {
+  final first = t.name == t.phone ? '' : t.firstName;
+  final via = await tk2PickVia(context, title: 'Send to ${first.isEmpty ? t.phone : first}', phone: t.phone);
+  if (via == null || !context.mounted) return null;
+  var linkId = t.linkWaiting ? t.linkId : '';
+  try {
+    if (linkId.isEmpty && store.sync != null) linkId = await store.sync!.tenantLink(name: first.isEmpty ? '' : t.name, phone: t.phone);
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('No internet. Try again.')));
+    }
+    return null;
+  }
+  final text = [
+    'Hi${first.isEmpty ? '' : ' $first'}, tell me what home you need here. It takes a minute, and I will send you homes that match:',
+    tk2TenantFormLink(first.isEmpty ? '' : t.name, store.brokerName, store.brokerPhone, t.phone, linkId),
+    if (store.brokerName.isNotEmpty) '– ${store.brokerName}',
+  ].join('\n');
+  if (!context.mounted) return null;
+  var opened = false;
+  try {
+    opened = await tk2OpenVia(context, via, phone: t.phone, text: text, subject: 'Your home search');
+  } catch (_) {}
+  if (!context.mounted) return null;
+  if (!opened) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('${tk2ViaName(via)} did not open. Try another way.')));
+    return null;
+  }
+  final now = DateTime.now().millisecondsSinceEpoch;
+  return store.saveTenant(
+    t.copyWith(
+      linkId: linkId,
+      linkWaiting: true,
+      linkSentAt: now,
+      notes: [...t.notes, (at: now, text: t.linkWaiting ? 'Sent the home search link again' : 'Sent the link to fill their home search')],
+    ),
+  );
+}
+
 /// Add tenant, first screen: fill it yourself or let the tenant fill it.
 class Tk2TenantAddChoice extends StatefulWidget {
   const Tk2TenantAddChoice({required this.store, super.key});
@@ -80,36 +123,17 @@ class _Tk2TenantAddChoiceState extends State<Tk2TenantAddChoice> {
     FocusScope.of(context).unfocus();
     final number = PhoneCountry.format(dial, digits);
     final who = name.text.trim();
-    final first = who.split(' ').first;
-    final text = [
-      'Hi${first.isEmpty ? '' : ' $first'}, tell me the home you are looking for here. Takes a minute:',
-      tk2TenantFormLink(who, store.brokerName, store.brokerPhone, number),
-      if (store.brokerName.isNotEmpty) '– ${store.brokerName}',
-    ].join('\n');
-    final via = await tk2PickVia(context, title: 'Send to ${first.isEmpty ? number : first}', phone: number);
-    if (via == null || !mounted) return;
-    setState(() => sending = true);
-    var opened = false;
-    try {
-      opened = await tk2OpenVia(context, via, phone: number, text: text, subject: 'Your home search');
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() => sending = false);
-    if (!opened) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('${tk2ViaName(via)} did not open. Try another way.')));
+    final dup = store.tenants.where((t) => t.phone.replaceAll(RegExp(r'\D'), '').endsWith(digits)).firstOrNull;
+    if (dup != null) {
+      setState(() => phoneError = '${dup.name} already has this number in your tenants');
       return;
     }
-    // Keep them in Tenants right away; their reply fills the rest (Edit → Paste).
-    final saved = await store.saveTenant(Tk2Tenant(id: '', name: who.isEmpty ? number : who, phone: number, notes: [(at: DateTime.now().millisecondsSinceEpoch, text: 'Sent the link to fill their home search')]));
+    setState(() => sending = true);
+    final sent = await tk2SendTenantLink(context, store, Tk2Tenant(id: '', name: who.isEmpty ? number : who, phone: number));
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => Tk2TenantPage(store: store, id: saved.id)));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 6),
-        content: Text('Link sent. When ${first.isEmpty ? 'they reply' : '$first replies'}, copy the message, tap Edit, then the assistant and Paste.'),
-      ),
-    );
+    setState(() => sending = false);
+    if (sent == null) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => Tk2TenantPage(store: store, id: sent.id)));
   }
 
   Widget _option(String key, IconData icon, String title, String sub, {bool recommended = false}) {
@@ -339,7 +363,8 @@ class Tk2TenantCard extends StatelessWidget {
                         runSpacing: 6,
                         children: [
                           if (!t.looking) Tk2Pill(t.status == 'found' ? 'Found a home' : 'Not interested'),
-                          if (t.looking && !t.complete) const Tk2Pill('Details missing', kind: 'need'),
+                          if (t.linkWaiting) const Tk2Pill('Waiting for their details', kind: 'wait', icon: Icons.schedule)
+                          else if (t.looking && !t.complete) const Tk2Pill('Details missing', kind: 'need'),
                           if (due) const Tk2Pill('Call today', kind: 'wait', icon: Icons.call_outlined),
                           if (homes.isNotEmpty) Tk2Pill('${homes.length} ${homes.length == 1 ? 'home suits' : 'homes suit'}', kind: 'ok', icon: Icons.home_outlined),
                         ],
@@ -1122,6 +1147,9 @@ class Tk2TenantPage extends StatefulWidget {
 class _Tk2TenantPageState extends State<Tk2TenantPage> {
   final note = TextEditingController();
 
+  /// Rebuilds the Status dropdown when its questions are cancelled.
+  int _statusTry = 0;
+
   @override
   void dispose() {
     note.dispose();
@@ -1326,6 +1354,11 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
                       children: [
+                        // Link sent: their details (still empty) come first, with the wait.
+                        if (t.linkWaiting) ...[
+                          _waiting(t),
+                          const SizedBox(height: 28),
+                        ],
                         // Main job on this page: send homes. Call and WhatsApp come second.
                         FilledButton.icon(
                           key: const ValueKey('send-properties'),
@@ -1357,21 +1390,18 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
                           ],
                         ),
                         const SizedBox(height: 20),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final (key, label) in const [('looking', 'Looking'), ('found', 'Found a home'), ('off', 'Not interested')])
-                              ChoiceChip(label: Text(label), selected: t.status == key, onSelected: (_) => _save(t.copyWith(status: key))),
-                          ],
-                        ),
+                        _statusField(t),
+                        if (!t.looking) ...[
+                          const SizedBox(height: 12),
+                          _closedBox(t),
+                        ],
                         const SizedBox(height: 16),
-                        if (t.looking) _followRow(t),
-                        if (!t.complete) ...[
+                        if (t.looking || t.followUp.isNotEmpty) _followRow(t),
+                        if (!t.complete && !t.linkWaiting && t.looking) ...[
                           const SizedBox(height: 12),
                           _missingBox(t),
                         ],
-                        if (t.looking) ...[
+                        if (t.looking && !t.linkWaiting) ...[
                           const SizedBox(height: 28),
                           _heading('Homes for ${t.firstName}', homes.isEmpty ? null : '${homes.length}'),
                           const SizedBox(height: 10),
@@ -1415,15 +1445,17 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
                               ],
                             ),
                           ),
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(child: _heading('Details', null)),
-                            TextButton.icon(onPressed: () => openTk2TenantForm(context, store, id: t.id), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Edit')),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        _details(t),
+                        if (!t.linkWaiting) ...[
+                          const SizedBox(height: 28),
+                          Row(
+                            children: [
+                              Expanded(child: _heading('Details', null)),
+                              TextButton.icon(onPressed: () => openTk2TenantForm(context, store, id: t.id), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Edit')),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          _details(t),
+                        ],
                         const SizedBox(height: 28),
                         Center(
                           child: TextButton(onPressed: () => _remove(t), child: const Text('Remove tenant', style: TextStyle(color: AppColors.error))),
@@ -1439,6 +1471,142 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
       );
     },
   );
+
+  // ---- "Send link to tenant": waiting for their answers
+
+  /// Top of the page while the link is open: the wait, the empty details,
+  /// and the only two things the broker can do (send again, or cancel the
+  /// link and fill it in themselves).
+  Widget _waiting(Tk2Tenant t) {
+    final who = t.name == t.phone ? 'the tenant' : t.firstName;
+    final sent = t.linkSentAt > 0 ? DateTime.fromMillisecondsSinceEpoch(t.linkSentAt) : null;
+    return Column(
+      key: const ValueKey('tenant-waiting'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading('Details', null),
+        const SizedBox(height: 10),
+        OnbBanner(
+          'Waiting for $who to add their details${sent == null ? '' : ' (link sent ${tk2Day(sent).toLowerCase()}, ${tk2Time(sent)})'}. '
+          '${store.sync != null ? 'They show here by themselves.' : 'When $who sends them on WhatsApp, cancel the link and paste them in.'}',
+          kind: 'wait',
+          loading: true,
+        ),
+        const SizedBox(height: 6),
+        _details(t),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('tenant-cancel-link'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: () => _cancelLink(t),
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Cancel link and add manually'),
+        ),
+        TextButton.icon(
+          onPressed: () => tk2SendTenantLink(context, store, t),
+          icon: const Icon(Icons.send_outlined, size: 18),
+          label: const Text('Send the link again'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _cancelLink(Tk2Tenant t) async {
+    final who = t.name == t.phone ? 'The tenant' : t.firstName;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Cancel the link?'),
+        content: Text('$who can no longer send details from it. You add them yourself.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep waiting')),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Cancel link')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    try {
+      if (t.linkId.isNotEmpty && store.sync != null) await store.sync!.cancelTenantLink(t.linkId);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('No internet. Try again.')));
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    // The tenant may have sent them just now: then they are already in.
+    final latest = store.tenant(t.id) ?? t;
+    if (latest.linkWaiting) {
+      await _save(latest.copyWith(linkWaiting: false, notes: [...latest.notes, (at: now, text: 'Cancelled the link, adding the details myself')]));
+    }
+    if (mounted) openTk2TenantForm(context, store, id: t.id);
+  }
+
+  // ---- Status (dropdown) and the Rental Desk's status questions
+
+  Widget _statusField(Tk2Tenant t) => DropdownButtonFormField<String>(
+    key: ValueKey('tenant-status-${t.status}-$_statusTry'),
+    initialValue: Tk2Tenant.statuses.containsKey(t.status) ? t.status : 'looking',
+    decoration: const InputDecoration(labelText: 'Status', prefixIcon: Icon(Icons.flag_outlined)),
+    items: [for (final e in Tk2Tenant.statuses.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+    onChanged: (v) {
+      if (v != null && v != t.status) _changeStatus(t, v);
+    },
+  );
+
+  Future<void> _changeStatus(Tk2Tenant t, String to) async {
+    if (to == 'looking') {
+      // Looking again: the 10-month check-back call is not needed any more.
+      final checkBack = t.followUpWhy.startsWith('10-month check');
+      await _save(t.copyWith(status: 'looking', followUp: checkBack ? '' : null, followUpWhy: checkBack ? '' : null));
+      return;
+    }
+    final out = await showTk2StatusQuestions(context, t, to);
+    if (!mounted) return;
+    if (out == null) {
+      setState(() => _statusTry++); // Cancelled: the dropdown goes back to the old status.
+      return;
+    }
+    await _save(out);
+  }
+
+  /// Found a home / Not interested: the answers, and the 10-month check-back.
+  Widget _closedBox(Tk2Tenant t) {
+    final parts = [
+      if (t.closeReason.isNotEmpty) Tk2Tenant.reasonLabel(t.closeReason),
+      if (t.closeFrom.isNotEmpty) 'Moved in ${tk2Date(t.closeFrom)}',
+      if (t.closePlace.isNotEmpty) 'At ${t.closePlace}',
+      if (t.closeRent > 0) 'Rent ${Tk2Store.money(t.closeRent)}',
+      if (t.closeNotes.isNotEmpty) t.closeNotes,
+    ];
+    return Material(
+      color: AppColors.surfaceMuted,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        key: const ValueKey('tenant-closed-box'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: () async {
+          final out = await showTk2StatusQuestions(context, t, t.status);
+          if (out != null) await _save(out);
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(t.status == 'found' ? Icons.home_outlined : Icons.do_not_disturb_on_outlined, color: AppColors.muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  parts.isEmpty ? 'Add where ${t.firstName} went' : parts.join(' · '),
+                  style: const TextStyle(fontSize: 15, height: 21 / 15, color: AppColors.heading),
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _heading(String text, String? count) => Row(
     children: [
@@ -1527,6 +1695,7 @@ class _Tk2TenantPageState extends State<Tk2TenantPage> {
 
   Widget _details(Tk2Tenant t) {
     final rows = <(String, String)>[
+      if (t.phone2.isNotEmpty) ('Other number', t.phone2),
       ('Budget', t.budget > 0 ? '${Tk2Store.money(t.budget)}${t.budgetFlex > 0 ? ' (can go + ${Tk2Store.money(t.budgetFlex)})' : ''}' : '—'),
       ('Areas', t.areas.isEmpty ? '—' : t.areas),
       ('Home or room', t.space.isEmpty ? '—' : t.space),
@@ -1646,4 +1815,143 @@ class _HomeRow extends StatelessWidget {
       ),
     );
   }
+}
+
+// ------------------------------------------------------ status questions
+
+/// "Found a home" / "Not interested": the Rental Desk's "Where did the
+/// tenant go?" questions (reason, moved in from, where, monthly rent, notes),
+/// all optional. Saving also sets the Rental Desk's 10-month check-back call.
+/// Returns the tenant with the new status, or null when cancelled.
+Future<Tk2Tenant?> showTk2StatusQuestions(BuildContext context, Tk2Tenant t, String to) async {
+  final reasons = Tk2Tenant.closeReasons[to]!;
+  final same = t.status == to;
+  var reason = same && reasons.containsKey(t.closeReason) ? t.closeReason : reasons.keys.first;
+  var from = same ? t.closeFrom : '';
+  final place = TextEditingController(text: same ? t.closePlace : '');
+  final rent = TextEditingController(text: same && t.closeRent > 0 ? '${t.closeRent}' : '');
+  final notes = TextEditingController(text: same ? t.closeNotes : '');
+  final who = t.firstName;
+  final save = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setSheet) => GestureDetector(
+        onTap: () => FocusScope.of(sheet).unfocus(),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(sheet).viewInsets.bottom),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * 0.88),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              children: [
+                tk2SheetTitle(
+                  to == 'found' ? 'Where did $who move?' : 'Why is $who not looking?',
+                  'Status: ${Tk2Tenant.statuses[to]}. All optional. We remind you to call $who again after 10 months.',
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final e in reasons.entries)
+                      ChoiceChip(
+                        key: ValueKey('close-reason-${e.key}'),
+                        label: Text(e.value),
+                        selected: reason == e.key,
+                        onSelected: (_) => setSheet(() => reason = e.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.border)),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () async {
+                      final now = DateTime.now();
+                      final d = await showDatePicker(
+                        context: sheet,
+                        initialDate: DateTime.tryParse(from) ?? now,
+                        firstDate: DateTime(now.year - 1),
+                        lastDate: DateTime(now.year + 1, 12, 31),
+                        helpText: 'Moved in from',
+                      );
+                      if (d != null) setSheet(() => from = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.event_outlined, color: AppColors.primaryDark),
+                          const SizedBox(width: 12),
+                          const Expanded(child: Text('Moved in from (date)', style: TextStyle(fontSize: 16, color: AppColors.heading))),
+                          Text(from.isEmpty ? 'Pick' : tk2Date(from), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.primaryDark)),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_right, color: AppColors.muted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('close-place'),
+                  controller: place,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Where (society / area)', hintText: 'e.g. My Home Bhooja', prefixIcon: Icon(Icons.location_on_outlined)),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('close-rent'),
+                  controller: rent,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+                  decoration: const InputDecoration(labelText: 'Monthly rent', prefixText: '₹ '),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('close-notes'),
+                  controller: notes,
+                  minLines: 1,
+                  maxLines: 4,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Notes', prefixIcon: Icon(Icons.notes)),
+                ),
+                const SizedBox(height: 20),
+                PrimaryButton(key: const ValueKey('close-save'), label: 'Save', icon: Icons.check, onPressed: () => Navigator.pop(sheet, true)),
+                if (!same) Center(child: TextButton(onPressed: () => Navigator.pop(sheet, false), child: const Text('Skip questions'))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  final answers = (place: place.text.trim(), rent: int.tryParse(rent.text) ?? 0, notes: notes.text.trim());
+  // Not disposed here: the sheet still animates out with them (freed with it).
+  if (save == null) return null;
+  final kept = save
+      ? (reason: reason, from: from, place: answers.place, rent: answers.rent, notes: answers.notes)
+      : (reason: reasons.keys.first, from: '', place: '', rent: 0, notes: '');
+  final now = DateTime.now();
+  final start = DateTime.tryParse(kept.from) ?? now;
+  final back = DateTime(start.year, start.month + 10, start.day);
+  final out = t.copyWith(
+    status: to,
+    closeReason: kept.reason,
+    closeFrom: kept.from,
+    closePlace: kept.place,
+    closeRent: kept.rent,
+    closeNotes: kept.notes,
+    linkWaiting: false,
+    followUp: '${back.year}-${back.month.toString().padLeft(2, '0')}-${back.day.toString().padLeft(2, '0')}',
+  );
+  return out.copyWith(
+    followUpWhy: out.checkBackNote,
+    notes: same ? null : [...t.notes, (at: now.millisecondsSinceEpoch, text: 'Status: ${Tk2Tenant.statuses[to]} (${reasons[kept.reason]})')],
+  );
 }
