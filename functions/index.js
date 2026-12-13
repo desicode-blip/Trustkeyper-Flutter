@@ -518,4 +518,4 @@ export const razorpayTestWebhook = onRequest({ ...paymentOptions, secrets: [...p
 export { requestEmailOtp, verifyEmailOtp, requestProfileEmailOtp, verifyProfileEmailOtp,
   requestAccountEmailOtp, verifyAccountEmailOtp } from './email-functions.js';
 
-export { tk2ConfirmVisit, tk2FinalizeFile } from './tk2-callables.js';
+export { tk2ConfirmVisit, tk2FinalizeFile, tk2Preview } from './tk2-callables.js';

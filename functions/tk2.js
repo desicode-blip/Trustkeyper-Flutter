@@ -118,3 +118,42 @@ function confirmPrivateFile(metadata, uid) {
     throw new Tk2Error('failed-precondition', 'The private file could not be confirmed.');
   }
 }
+
+// tk2Preview: WhatsApp (and other apps) read a link's og: tags to draw its
+// preview. Property links are …/p/<listing id>, so this page gives each one
+// the house's own title, rent line and first photo, then loads the web app.
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const rupees = n => `₹${Number(n).toLocaleString('en-IN')}`;
+
+/// "/p/<id>" or "/p/<id>/<phone>" → the listing id, else null.
+export function tk2PreviewId(path) {
+  const match = /^\/p\/([A-Za-z0-9]{4,40})(?:\/[0-9a-z]{1,12})?\/?$/.exec(String(path ?? ''));
+  return match ? match[1] : null;
+}
+
+/// og: tags for a public listing (tk2Listings doc). Only public fields: the
+/// doc never holds the door number, owner or keys. Null listing = generic.
+export function tk2PreviewTags(listing, url) {
+  const live = listing && listing.active !== false;
+  const title = live ? `${listing.t || listing.r || 'Home'} for rent` : 'TrustKeyper';
+  const area = live ? String(listing.a ?? '').trim() : '';
+  const rent = live && Number(listing.rent) > 0 ? `Rent ${rupees(listing.rent)}${listing.mi === 0 && Number(listing.m) > 0 ? ` + ${rupees(listing.m)} maintenance` : ''}` : '';
+  const description = live ? [area, rent, listing.f].filter(Boolean).join(' · ') : 'Homes shared by your broker on TrustKeyper.';
+  const photo = live && Array.isArray(listing.ph) ? listing.ph.find(p => typeof p === 'string' && p.startsWith('https://')) : null;
+  return [
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="TrustKeyper">`,
+    `<meta property="og:title" content="${escapeHtml(title)}">`,
+    `<meta property="og:description" content="${escapeHtml(description)}">`,
+    `<meta property="og:url" content="${escapeHtml(url)}">`,
+    ...(photo ? [`<meta property="og:image" content="${escapeHtml(photo)}">`, `<meta name="twitter:card" content="summary_large_image">`] : []),
+  ].join('\n    ');
+}
+
+/// The web app's index.html with the preview tags at the top of <head>
+/// (and any old og: tags dropped, so apps read only these).
+export function tk2PreviewPage(indexHtml, tags) {
+  const cleaned = String(indexHtml).replace(/\s*<meta[^>]+property="og:[^"]*"[^>]*>/g, '');
+  return cleaned.replace(/<head>/i, `<head>\n    ${tags}`);
+}
