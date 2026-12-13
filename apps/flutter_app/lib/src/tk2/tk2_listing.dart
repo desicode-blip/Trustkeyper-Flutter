@@ -23,7 +23,8 @@ class Tk2ListingForm extends StatefulWidget {
   final bool isNew;
 
   /// Edit just these steps of the property page's tabs: 'public' (what
-  /// customers see: rent, visit times, fee, photos) or 'private' (only you).
+  /// customers see: rent, visit times, fee, photos), 'private' (only you)
+  /// or 'photos' (tap on the property page's photo).
   final String? only;
 
   /// House owner on the web: no visit fee, no "Only for you" (brokerage is the broker's).
@@ -73,6 +74,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
       : switch (widget.only) {
           'public' => const ['rent', 'times', 'fee', 'photos'],
           'private' => const ['private'],
+          'photos' => const ['photos'],
           _ => _all.keys.toList(),
         };
   List<String> get _titles => [for (final k in _keys) _all[k]!];

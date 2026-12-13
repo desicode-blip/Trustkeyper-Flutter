@@ -785,11 +785,49 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
     );
   }
 
+  Widget _editablePhotos(Tk2Listing l) {
+    final none = l.photos.isEmpty;
+    void open() => context.push('/listing/${l.id}?only=photos');
+    return Stack(
+      children: [
+        GestureDetector(key: const ValueKey('edit-photos'), behavior: HitTestBehavior.opaque, onTap: open, child: _photos(l, height: 180)),
+        Positioned(
+          right: 10,
+          bottom: 10,
+          child: Material(
+            color: Colors.white,
+            shape: const StadiumBorder(),
+            elevation: 2,
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: open,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(none ? Icons.add_a_photo_outlined : Icons.photo_library_outlined, size: 18, color: AppColors.primaryDark),
+                    const SizedBox(width: 6),
+                    Text(
+                      none ? 'Add photos' : 'Change photos',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.primaryDark),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   List<(IconData, String, String)> _labelled(Tk2Listing l) => tk2FactRows(l, line: widget.design == 'e');
 
   // B · Two tabs: "Customers see" and "Only you".
   List<Widget> _b(Tk2Listing l) => [
-    _photos(l, height: 180),
+    // Tap the photo to change, add or remove photos.
+    l.sample ? _photos(l, height: 180) : _editablePhotos(l),
     const SizedBox(height: 16),
     _titleBlock(l),
     const SizedBox(height: 16),

@@ -705,6 +705,28 @@ void main() {
     expect(find.textContaining('Step 1 of'), findsNothing);
   });
 
+  testWidgets('property page: tapping the photo opens only the photos step', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = Tk2Store.forTest();
+    await store.load();
+    await store.setBroker('Suresh', '+91 9876543210');
+    final p = await store.saveProperty(
+      BrokerProperty(id: '', name: 'Flat 1', address: 'Gachibowli', rooms: '1 BHK', floor: 2, totalFloors: 5, furnishing: 'Empty', inventory: {}),
+    );
+    final router = buildTk2Router(store)..go('/p/${p.id}?d=b');
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('Add photos'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('edit-photos')));
+    await tester.pumpAndSettle();
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Rent details'), findsNothing);
+    expect(find.textContaining('Step 1 of'), findsNothing);
+  });
+
   testWidgets('Add property opens the main app Onboard property journey', (tester) async {
     tester.view.physicalSize = const Size(1800, 2532); // test font is wider than Roboto
     tester.view.devicePixelRatio = 3;
