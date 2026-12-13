@@ -132,28 +132,33 @@ export function tk2PreviewId(path) {
   return match ? match[1] : null;
 }
 
+/// Same headline as the app's share message: "2 BHK for ₹25,000 in Sri Sai Residency".
+export function tk2Headline(listing) {
+  const place = String(listing?.t ?? '').trim();
+  return [listing?.r || 'Home', Number(listing?.rent) > 0 ? `for ${rupees(listing.rent)}` : '', place ? `in ${place}` : ''].filter(Boolean).join(' ');
+}
+
 /// og: tags for a public listing (tk2Listings doc). Only public fields: the
-/// doc never holds the door number, owner or keys. Null listing = generic.
+/// doc never holds the door number, owner or keys. The preview is the
+/// house's best (first) photo with the headline and nothing else.
+/// Null or off-market listing = the plain TrustKeyper card.
 export function tk2PreviewTags(listing, url) {
   const live = listing && listing.active !== false;
-  const title = live ? `${listing.t || listing.r || 'Home'} for rent` : 'TrustKeyper';
-  const area = live ? String(listing.a ?? '').trim() : '';
-  const rent = live && Number(listing.rent) > 0 ? `Rent ${rupees(listing.rent)}${listing.mi === 0 && Number(listing.m) > 0 ? ` + ${rupees(listing.m)} maintenance` : ''}` : '';
-  const description = live ? [area, rent, listing.f].filter(Boolean).join(' · ') : 'Homes shared by your broker on TrustKeyper.';
+  const title = live ? tk2Headline(listing) : 'TrustKeyper';
   const photo = live && Array.isArray(listing.ph) ? listing.ph.find(p => typeof p === 'string' && p.startsWith('https://')) : null;
   return [
     `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="TrustKeyper">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
-    `<meta property="og:description" content="${escapeHtml(description)}">`,
+    ...(live ? [] : [`<meta property="og:description" content="Homes shared by your broker on TrustKeyper.">`]),
     `<meta property="og:url" content="${escapeHtml(url)}">`,
     ...(photo ? [`<meta property="og:image" content="${escapeHtml(photo)}">`, `<meta name="twitter:card" content="summary_large_image">`] : []),
   ].join('\n    ');
 }
 
 /// The web app's index.html with the preview tags at the top of <head>
-/// (and any old og: tags dropped, so apps read only these).
+/// (old og: tags and the site description dropped, so apps read only these).
 export function tk2PreviewPage(indexHtml, tags) {
-  const cleaned = String(indexHtml).replace(/\s*<meta[^>]+property="og:[^"]*"[^>]*>/g, '');
+  // Also drop the site's own description, so the card shows only this house.
+  const cleaned = String(indexHtml).replace(/\s*<meta[^>]+(?:property="og:[^"]*"|name="description")[^>]*>/g, '');
   return cleaned.replace(/<head>/i, `<head>\n    ${tags}`);
 }

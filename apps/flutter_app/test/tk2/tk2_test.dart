@@ -76,9 +76,13 @@ void main() {
       expect(Tk2Listing.example.copyWith(visitFee: 0).feeText, 'Free');
       // The visit fee is never in the message (the page shows it before booking).
       expect(text, isNot(contains('₹150')));
-      expect(text, contains('👉 Know more details:'));
-      // One fact per line.
-      expect(text.split('\n'), containsAll(['💰 Rent ${Tk2Listing.example.rentLine}', '👥 ${Tk2Listing.example.rules}']));
+      // Headline first ("2 BHK for ₹X in society"), one fact per line, then Know more + link.
+      final lines = text.split('\n');
+      expect(lines.first, '🏠 *${Tk2Listing.example.headline}*');
+      expect(Tk2Listing.example.headline, '${Tk2Listing.example.property.rooms} for ${Tk2Store.money(Tk2Listing.example.rent)} in Sri Sai Residency');
+      expect(lines.where((x) => x.startsWith('👉 *Know more:* http')), hasLength(1));
+      // Deposit, brokerage and rules stay on the page.
+      expect(text, isNot(contains('Deposit')));
     });
 
     test('full address shows each part once', () {
@@ -117,7 +121,8 @@ void main() {
       expect(none.brokerageText, 'No brokerage');
       expect(store.shareText(none), isNot(contains('Brokerage')));
       final some = Tk2Listing.example.copyWith(brokerage: 30000);
-      expect(store.shareText(some), contains('Brokerage ₹30,000'));
+      expect(store.shareText(some), isNot(contains('Brokerage')));
+      expect(some.brokerageText, contains('₹30,000'));
       expect(Tk2Listing.fromJson(some.toJson()).brokerage, 30000);
     });
 

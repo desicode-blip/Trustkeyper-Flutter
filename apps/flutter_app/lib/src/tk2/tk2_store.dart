@@ -73,6 +73,13 @@ class Tk2Listing {
   /// What customers see as the title: "2 BHK · Sri Sai Residency".
   String get publicTitle => [property.rooms, if (society.trim().isNotEmpty) society.trim() else if (locality.trim().isNotEmpty) locality.trim()].join(' · ');
 
+  /// Share headline: "2 BHK for ₹25,000 in Sri Sai Residency" (society, else
+  /// area; no rent yet = just the rooms and place).
+  String get headline {
+    final place = society.trim().isNotEmpty ? society.trim() : locality.trim();
+    return [property.rooms, if (hasRent) 'for ${Tk2Store.money(rent)}', if (place.isNotEmpty) 'in $place'].join(' ');
+  }
+
   /// "Madhapur, Hyderabad" style area line (no door number).
   String get area => locality.trim();
 
@@ -1545,25 +1552,21 @@ class Tk2Store extends ChangeNotifier {
     await _save();
   }
 
-  /// The WhatsApp message for a home: one fact per line, the few a tenant
-  /// asks first, then "Know more details" with a short link. No visit fee
-  /// here (the page shows it before booking). Never the door number or owner.
+  /// The WhatsApp message for a home, short like the page it opens: the
+  /// headline ("2 BHK for ₹25,000 in Sri Sai Residency"), a few lines, then
+  /// "Know more" with the short link. Everything else is on the page. The
+  /// link's preview (server build) shows the best photo above the message.
+  /// Never the door number or owner.
   String shareText(Tk2Listing l, {String toName = '', String toPhone = ''}) {
-    final p = l.property;
     final first = toName.trim().split(' ').first;
     return [
-      if (first.isNotEmpty) 'Hi $first,',
-      '🏠 *${l.publicTitle}* for rent',
+      if (first.isNotEmpty) ...['Hi $first,', ''],
+      '🏠 *${l.headline}*',
       if (l.area.isNotEmpty && l.area != l.society.trim()) '📍 ${l.area}',
-      if (l.hasRent) '💰 Rent ${l.rentLine}',
-      if (l.deposit > 0) '🔐 Deposit ${Tk2Store.money(l.deposit)}',
-      if (l.brokerage > 0) '🤝 Brokerage ${Tk2Store.money(l.brokerage)}',
-      '🛋️ ${[l.furnishingText, if (p.sizeSqFt != null) '${p.sizeSqFt!.toStringAsFixed(0)} sft'].join(' · ')}',
+      '🛋️ ${l.furnishingText}',
       '📅 Available ${l.availableFrom.isEmpty ? 'now' : 'from ${tk2Date(l.availableFrom)}'}',
-      '👥 ${l.rules}',
       '',
-      '👉 Know more details:',
-      tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone, toName, toPhone),
+      '👉 *Know more:* ${tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone, toName, toPhone)}',
       if (brokerName.isNotEmpty) ...['', '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}'],
     ].join('\n');
   }
@@ -1575,9 +1578,8 @@ class Tk2Store extends ChangeNotifier {
       first.isEmpty ? 'Homes that suit you:' : 'Hi $first, homes that suit you:',
       for (final (i, l) in homes.indexed) ...[
         '',
-        '${i + 1}. ${l.publicTitle}${l.area.isNotEmpty && l.area != l.society.trim() ? ', ${l.area}' : ''}',
-        [if (l.hasRent) 'Rent ${l.rentLine}', l.furnishingText].join(' · '),
-        tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone, tenantName, tenantPhone),
+        '${i + 1}. 🏠 *${l.headline}*',
+        '👉 Know more: ${tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone, tenantName, tenantPhone)}',
       ],
       if (brokerName.isNotEmpty) ...['', '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}'],
     ].join('\n');
