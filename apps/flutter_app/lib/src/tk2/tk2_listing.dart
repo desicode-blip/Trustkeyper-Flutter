@@ -17,10 +17,14 @@ import 'tk2_widgets.dart';
 
 /// After the house facts: rent, deposit, move-in date, visit fee and photos.
 class Tk2ListingForm extends StatefulWidget {
-  const Tk2ListingForm({required this.store, required this.id, this.isNew = false, this.ownerMode = false, this.onDone, super.key});
+  const Tk2ListingForm({required this.store, required this.id, this.isNew = false, this.ownerMode = false, this.onDone, this.only, super.key});
   final Tk2Store store;
   final String id;
   final bool isNew;
+
+  /// Edit just these steps of the property page's tabs: 'public' (what
+  /// customers see: rent, visit times, fee, photos) or 'private' (only you).
+  final String? only;
 
   /// House owner on the web: no visit fee, no "Only for you" (brokerage is the broker's).
   final bool ownerMode;
@@ -64,7 +68,13 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
   late Set<int> visitDays = Tk2Listing.visitDaySet(start?.visitDays ?? 'all');
   int step = 0;
   static const _all = {'rent': 'Rent details', 'times': 'Visit times', 'fee': 'Visit fee and token', 'photos': 'Photos', 'private': 'Only for you'};
-  late final List<String> _keys = widget.ownerMode ? const ['rent', 'times', 'photos'] : _all.keys.toList();
+  late final List<String> _keys = widget.ownerMode
+      ? const ['rent', 'times', 'photos']
+      : switch (widget.only) {
+          'public' => const ['rent', 'times', 'fee', 'photos'],
+          'private' => const ['private'],
+          _ => _all.keys.toList(),
+        };
   List<String> get _titles => [for (final k in _keys) _all[k]!];
   late bool pets = start?.pets ?? true;
   late List<String> photos = [...?start?.photos];
@@ -239,7 +249,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
     setState(() => saving = true);
     if (firstToken) await widget.store.setDefaultToken(_num(token));
     await widget.store.saveListing(
-      l.copyWith(
+      l.withDoor(door.text).copyWith(
         rent: _num(rent),
         deposit: _num(deposit),
         brokerage: _tenantFee,
@@ -255,7 +265,6 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
         token: _num(token),
         society: society.text.trim(),
         locality: locality.text.trim(),
-        door: door.text.trim(),
         ownerName: ownerName.text.trim(),
         ownerPhone: ownerPhone.text.trim(),
         keys: keys,
@@ -297,7 +306,11 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
             children: [
               OnbHeader(
                 title: _titles[step],
-                subtitle: widget.ownerMode ? 'Step ${step + 1} of ${_titles.length}' : 'Step ${step + 1} of ${_titles.length} · ${l.name}',
+                subtitle: widget.ownerMode
+                    ? 'Step ${step + 1} of ${_titles.length}'
+                    : _titles.length == 1
+                    ? l.name
+                    : 'Step ${step + 1} of ${_titles.length} · ${l.name}',
                 onBack: _back,
               ),
               Expanded(
@@ -618,6 +631,8 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
             ],
           ),
           const SizedBox(height: 16),
+          _text(door, 'Flat / house number', Icons.home_outlined, filled: true),
+          const SizedBox(height: 12),
           _text(ownerName, 'Owner name', Icons.person_outline, filled: true),
           const SizedBox(height: 12),
           _text(ownerPhone, 'Owner phone', Icons.call_outlined, phone: true, filled: true),

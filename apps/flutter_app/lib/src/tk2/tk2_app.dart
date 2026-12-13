@@ -35,6 +35,7 @@ import 'tk2_tenants.dart';
 import 'tk2_today.dart';
 import 'tk2_widgets.dart';
 import 'tk2_plan_screens.dart';
+import '../core/widgets/tap_away_keyboard.dart';
 
 /// TrustKeeper 2: the main app's splash, welcome carousel, login look and
 /// broker home, with a property list, one-tap share and paid visits.
@@ -64,11 +65,7 @@ class _TrustKeeper2AppState extends State<TrustKeeper2App> {
     routerConfig: router,
     // Tapping any empty part of any screen closes the keyboard. Buttons and
     // fields still get their taps first.
-    builder: (context, child) => GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-      child: child,
-    ),
+    builder: (context, child) => TkTapAwayKeyboard(child: child ?? const SizedBox()),
   );
 }
 
@@ -161,12 +158,20 @@ GoRouter _tk2Router(Tk2Store store) => GoRouter(
         showStepLabel: false,
         askThings: false,
         doneLabel: 'Next: rent',
-        onSelected: (property) => context.pushReplacement('/listing/${property.id}'),
+        // From "Customers see" › Edit: then only the customer-facing steps.
+        onSelected: (property) => context.pushReplacement(
+          state.uri.queryParameters['only'] == 'public' ? '/listing/${property.id}?only=public' : '/listing/${property.id}',
+        ),
       ),
     ),
     GoRoute(
       path: '/listing/:id',
-      builder: (context, state) => Tk2ListingForm(store: store, id: state.pathParameters['id']!, isNew: state.uri.queryParameters['new'] == '1'),
+      builder: (context, state) => Tk2ListingForm(
+        store: store,
+        id: state.pathParameters['id']!,
+        isNew: state.uri.queryParameters['new'] == '1',
+        only: state.uri.queryParameters['only'],
+      ),
     ),
     GoRoute(
       path: '/p/:id',

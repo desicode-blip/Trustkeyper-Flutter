@@ -166,7 +166,8 @@ acceptance and real SMS delivery remain open.
    Run `functions/rules-test/tk2.test.mjs` against both candidates with the local
    Firestore and Storage emulators. Recheck the live rules before deploying the
    candidates to `trustkeyper-app-staging`.
-4. **Functions.** Use the staging package with the two TK2 callables. It shares
+4. **Functions.** Use the staging package with the TK2 functions (two callables
+   and `tk2Preview`, the WhatsApp preview page for `/p/<listing id>` links). It shares
    the main Functions lockfile and avoids resolving unrelated provider secrets.
    Run the backend tests before packaging and use both function selectors:
    ```
@@ -174,7 +175,7 @@ acceptance and real SMS delivery remain open.
    npm --prefix functions test
    tk2_functions_dir=$(node scripts/prepare-tk2-functions.cjs)
    cd "$tk2_functions_dir"
-   firebase deploy --config firebase.json --only functions:authentication:tk2ConfirmVisit,functions:authentication:tk2FinalizeFile --project trustkeyper-app-staging
+   firebase deploy --config firebase.json --only functions:authentication:tk2ConfirmVisit,functions:authentication:tk2FinalizeFile,functions:authentication:tk2Preview --project trustkeyper-app-staging
    ```
    The functions run in `asia-south1`. The build account needs the Cloud Build
    builder role, and the runtime account needs access to staging Firestore and
@@ -183,7 +184,10 @@ acceptance and real SMS delivery remain open.
    setting](https://cloud.google.com/run/docs/authenticating/public) on these two
    staging services. Verify that the callables return Firebase `UNAUTHENTICATED`
    for signed-out callers; Firebase Auth and the record ownership checks still
-   protect both functions. Return to the repo root for the web build.
+   protect both functions. `tk2Preview` is public and read-only (public listing
+   fields only). Deploy it before the web app: `firebase.tk2.json` sends `/p/**`
+   to it, and Hosting refuses a rewrite to a missing function. Return to the
+   repo root for the web build.
 5. **Web app:**
    ```
    scripts/tk2-build.sh web staging

@@ -564,7 +564,12 @@ class Tk2PrivateDetails extends StatelessWidget {
         if (!l.sample)
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(onPressed: () => context.push('/listing/${l.id}'), icon: const Icon(Icons.edit_outlined), label: const Text('Edit these details')),
+            child: TextButton.icon(
+              key: const ValueKey('edit-private'),
+              onPressed: () => context.push('/listing/${l.id}?only=private'),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Edit only-you details'),
+            ),
           ),
       ],
     );
@@ -822,6 +827,17 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
           ),
         ),
       _things(l),
+      // Edits only what customers see (house, rent, visits, photos).
+      if (!l.sample)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('edit-public'),
+            onPressed: () => context.push('/edit/${l.id}?only=public'),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit what customers see'),
+          ),
+        ),
     ] else
       Tk2PrivateDetails(listing: l),
   ];

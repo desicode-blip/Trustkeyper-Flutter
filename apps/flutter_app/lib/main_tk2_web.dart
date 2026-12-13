@@ -3,6 +3,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'src/features/broker/presentation/broker_property_screen.dart';
 import 'src/tk2/tk2_cloud.dart';
+import 'src/tk2/tk2_link.dart';
 import 'src/tk2/tk2_places.dart';
 import 'src/tk2/tk2_store.dart';
 import 'src/tk2/tk2_sync.dart';
@@ -14,7 +15,8 @@ import 'src/tkweb/tkweb_session.dart';
 Future<void> main() async {
   // Read the link (#p-… or #owner-…) before Flutter could touch the address bar,
   // then switch URL handling off: the app moves between screens on its own.
-  final fragment = Uri.base.fragment;
+  // Short property links (/p/ID) stand for the server link #l-ID.
+  final fragment = Uri.base.fragment.isEmpty ? tk2ShortPathFragment(Uri.base.path) ?? '' : Uri.base.fragment;
   setUrlStrategy(null);
   WidgetsFlutterBinding.ensureInitialized();
   // Backend on only when built with tk2_cloud.json (docs/TRUSTKEEPER2-BACKEND.md).
