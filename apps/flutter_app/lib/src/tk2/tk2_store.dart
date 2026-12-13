@@ -11,6 +11,7 @@ import 'tk2_cloud.dart';
 import 'tk2_deal.dart';
 import 'tk2_link.dart';
 import 'tk2_manage.dart';
+import 'tk2_plan.dart';
 import 'tk2_sync.dart';
 import 'tk2_tenant.dart';
 
@@ -817,6 +818,8 @@ class Tk2Store extends ChangeNotifier {
   Map<String, Object?> _managementJson() => {
     'reminders': reminders.toJson(),
     'managed': [for (final m in _managed) m.toJson()],
+    'planTasks': [for (final t in _planTasks) t.toJson()],
+    'notify': notify.toJson(),
   };
 
   void _applyManagement(Map<String, dynamic> j) {
@@ -827,6 +830,50 @@ class Tk2Store extends ChangeNotifier {
         for (final m in (j['managed'] as List? ?? const []))
           if (m is Map) Tk2Managed.fromJson(Map<String, dynamic>.from(m)),
       ]);
+    _planTasks
+      ..clear()
+      ..addAll([
+        for (final t in (j['planTasks'] as List? ?? const []))
+          if (t is Map) Tk2PlanTask.fromJson(Map<String, dynamic>.from(t)),
+      ]);
+    notify = j['notify'] is Map ? Tk2Notify.fromJson(Map<String, dynamic>.from(j['notify'] as Map)) : const Tk2Notify();
+  }
+
+  // ------------------------------------------------------------------- plan
+
+  /// Tasks the broker added himself (Plan tab).
+  final List<Tk2PlanTask> _planTasks = [];
+  List<Tk2PlanTask> get planTasks => List.unmodifiable(_planTasks);
+
+  /// Profile → Notifications.
+  Tk2Notify notify = const Tk2Notify();
+
+  /// Adds a task (empty id) or saves changes to one.
+  Future<Tk2PlanTask> savePlanTask(Tk2PlanTask t) async {
+    final out = t.id.isEmpty
+        ? Tk2PlanTask.fromJson({...t.toJson(), 'id': _id('pt'), 'createdAt': DateTime.now().millisecondsSinceEpoch})
+        : t;
+    final i = _planTasks.indexWhere((x) => x.id == out.id);
+    if (i < 0) {
+      _planTasks.add(out);
+    } else {
+      _planTasks[i] = out;
+    }
+    sync?.profile();
+    await _save();
+    return out;
+  }
+
+  Future<void> removePlanTask(String id) {
+    _planTasks.removeWhere((t) => t.id == id);
+    sync?.profile();
+    return _save();
+  }
+
+  Future<void> saveNotify(Tk2Notify n) {
+    notify = n;
+    sync?.profile();
+    return _save();
   }
 
   Future<void> saveReminders(Tk2Reminders r) {
@@ -1192,6 +1239,8 @@ class Tk2Store extends ChangeNotifier {
     _deals.clear();
     _tenants.clear();
     _managed.clear();
+    _planTasks.clear();
+    notify = const Tk2Notify();
     reminders = const Tk2Reminders();
     playbooks.clear();
     final prefs = await SharedPreferences.getInstance();

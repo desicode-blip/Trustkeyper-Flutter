@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/theme/app_colors.dart';
 import 'tk2_manage.dart';
+import 'tk2_plan_screens.dart';
 import 'tk2_store.dart';
 import 'tk2_tenants.dart' show tk2Call, tk2WhatsApp;
 import 'tk2_widgets.dart';
@@ -335,6 +336,16 @@ class _Tk2ManagedPageState extends State<Tk2ManagedPage> {
 
   Tk2Store get store => widget.store;
 
+  @override
+  void initState() {
+    super.initState();
+    // Just added: ask which reminders this house wants (the second question).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final m = store.managedHouse(widget.id);
+      if (mounted && m != null && !m.remindersAsked) showTk2HouseRemindersSheet(context, store, m.id);
+    });
+  }
+
   Future<void> _menu(Tk2Managed m, String v) async {
     if (v == 'edit') return openTk2ManagedForm(context, store, id: m.id);
     final ok = await showDialog<bool>(
@@ -409,6 +420,8 @@ class _Tk2ManagedPageState extends State<Tk2ManagedPage> {
             _agreement(m, now),
             const SizedBox(height: 24),
             _repairs(m),
+            const SizedBox(height: 24),
+            Tk2HousePlanCards(store: store, house: m),
             const SizedBox(height: 24),
             _work(m),
             const SizedBox(height: 24),
@@ -1420,7 +1433,7 @@ class _Tk2ManagedFormState extends State<Tk2ManagedForm> {
     setState(() => titleError = title.text.trim().length < 2 ? 'Give the house a name' : null);
     if (titleError != null) return;
     setState(() => saving = true);
-    final base = editing ?? const Tk2Managed(id: '');
+    final base = editing ?? const Tk2Managed(id: '', remindersAsked: false);
     final m = base.copyWith(
       listingId: listingId,
       title: title.text.trim(),

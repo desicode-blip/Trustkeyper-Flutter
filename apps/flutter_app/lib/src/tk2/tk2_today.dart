@@ -8,6 +8,8 @@ import 'tk2_deal_page.dart';
 import 'tk2_manage.dart';
 import 'tk2_manage_screens.dart';
 import 'tk2_owner_setup.dart';
+import 'tk2_plan.dart';
+import 'tk2_plan_screens.dart';
 import 'tk2_store.dart';
 import 'tk2_tenant.dart';
 import 'tk2_tenants.dart';
@@ -71,6 +73,13 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
   // repairs and check-ups, as the broker set in Profile → Reminders.
   for (final m in tk2ManageTasks(store.managed, store.reminders, now)) {
     out.add(Tk2Task(kind: 'managed', id: m.repairId.isEmpty ? m.managedId : '${m.managedId}/${m.repairId}', tag: m.tag, name: m.name, reason: m.reason, phone: m.phone));
+  }
+
+  // 2c. The broker's own tasks (Plan tab) for today or left from earlier.
+  for (final t in tk2PlanTasksDue(store, now)) {
+    final late = t.date.isBefore(DateTime(now.year, now.month, now.day));
+    final when = late ? 'From ${tk2DayLabel(t.date)}' : (t.time.isEmpty ? 'Today' : 'Today at ${tk2Time(t.at)}');
+    out.add(Tk2Task(kind: 'plan', id: t.id, tag: 'My task', name: t.title, reason: t.note.isEmpty ? when : '$when · ${t.note}'));
   }
 
   // 3. Tenants to call back today (or overdue).
@@ -163,6 +172,9 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
         context.push('/listing/${t.id}');
       case 'free':
         context.push('/p/${t.id}?d=b');
+      case 'plan':
+        final task = store.planTasks.where((p) => p.id == t.id).firstOrNull;
+        if (task != null) showTk2PlanTask(context, store, task: task);
       case 'managed':
         final parts = t.id.split('/');
         openTk2Managed(context, store, parts.first, repairId: parts.length > 1 ? parts[1] : '');
@@ -314,7 +326,8 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
     'Deal step' => 'ok',
     'Tenant' => 'info',
     'Rent' || 'Repair' => 'need',
-    'Owner payment' || 'Renewal' => 'wait',
+    'Owner payment' || 'Renewal' || 'TDS' => 'wait',
+    'Inspection' || 'My task' => 'info',
     _ => 'mute',
   };
 }

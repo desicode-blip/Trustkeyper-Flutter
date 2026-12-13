@@ -641,7 +641,7 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: 'manage',
-                    child: Text(widget.store.managedFor(l.id) == null ? 'Owner signed us to manage it' : 'Open in My Properties'),
+                    child: Text(widget.store.managedFor(l.id) == null ? 'Mark as managed by me' : 'Managed by me · open'),
                   ),
                   const PopupMenuItem(value: 'rent', child: Text('Edit rent and details')),
                   const PopupMenuItem(value: 'facts', child: Text('Edit house details')),
@@ -657,6 +657,21 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           children: [
             if (store.inactive(l.id) case final off?) ...[Tk2InactiveBanner(info: off), const SizedBox(height: 12)],
+            if (!l.sample)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: InkWell(
+                    key: const ValueKey('managed-mark'),
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _menu(l, 'manage'),
+                    child: store.managedFor(l.id) != null
+                        ? const Tk2Pill('Managed by me · rent, inspections, papers', kind: 'info', icon: Icons.verified_outlined)
+                        : const Tk2Pill('Finding a tenant · tap if you manage it', kind: 'mute', icon: Icons.add_home_outlined),
+                  ),
+                ),
+              ),
             ...body,
             const SizedBox(height: 26),
             _heading('Visits${visits.isEmpty ? '' : ' · ${visits.length}'}'),

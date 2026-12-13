@@ -187,8 +187,7 @@ void main() {
           home: Tk2ManagedPage(store: s, id: m.id),
         ),
       );
-      await tester.scrollUntilVisible(find.text('Confidential · only for you'), 300);
-      await tester.ensureVisible(find.byKey(const ValueKey('repair-add')));
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('repair-add')), 300);
       await tester.tap(find.byKey(const ValueKey('repair-add')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('repair-title')), 'Bathroom tap leaks');

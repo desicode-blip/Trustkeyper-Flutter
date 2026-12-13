@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trustkeyper/src/features/broker/data/broker_property_repository.dart';
 import 'package:trustkeyper/src/tk2/tk2_app.dart';
 import 'package:trustkeyper/src/tk2/tk2_designs.dart';
+import 'package:trustkeyper/src/tk2/tk2_plan_screens.dart';
 import 'package:trustkeyper/src/tk2/tk2_account.dart';
 import 'package:trustkeyper/src/tk2/tk2_sort.dart';
 import 'package:trustkeyper/src/tk2/tk2_cloud.dart';
@@ -552,18 +553,18 @@ void main() {
 
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Visits').last);
+    // Plan (was Visits): the booked visit is on the calendar by itself.
+    await tester.tap(find.text('Plan').last);
     await tester.pumpAndSettle();
-    expect(find.text('Coming up'), findsOneWidget);
-    expect(find.text('₹150 held · add gate pass'), findsOneWidget);
-
-    await tester.tap(find.text('Ravi'));
+    expect(store.heldTotal, 150);
+    final visitRow = find.text('Visit · Ravi').first;
+    await tester.scrollUntilVisible(visitRow, 200, scrollable: find.descendant(of: find.byType(Tk2PlanTab), matching: find.byType(Scrollable)).first);
+    await tester.tap(visitRow);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Visit done · get ₹150'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, code);
     await tester.pumpAndSettle();
-    expect(find.text('₹150 yours'), findsOneWidget);
     expect(store.releasedTotal, 150);
   });
 

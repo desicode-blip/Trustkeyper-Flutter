@@ -1992,4 +1992,28 @@ id: CHG-110
 date: 2026-12-13
 branch: staging   (never main)
 needs: rules merge (tk2TenantLinks), web redeploy, TestFlight build
+
+## Change 111 – Plan tab (calendar) replaces Visits; managed houses get their own reminders, documents and tenant history
+Date: 2026-12-13 · Commit: see `git log` on `staging` · Status: on staging; next TestFlight / Xcode build
+
+What & why (Aman, 10 Dec, stacked for Sun 13 Dec): rename Visits to Plan; move the money cards to Profile; Plan is a simple Google-Calendar-like view of everything to do, mostly filled in by the app; "Managed by me" houses get inspection, rent, renewal and TDS reminders plus a document store and tenant history; Profile gets Notifications choices.
+
+Behaviour
+- Bottom bar: Home · Properties · Tenants · Plan · Payments. Plan: Week/Month grid with dots on busy days, Today button, the chosen day's list, "Coming up · next 2 weeks" under today, Search (a year back and ahead), Add task (title, day, optional time, optional managed house, note). Settings icon opens Reminders.
+- Calendar items made by the app: visits, own tasks, rent and fee on each house's rent day (tap = mark paid), inspections at the house's chosen gap (overdue sits on today; tap = mark done, optional WhatsApp report to owner), renewal talk N days before the agreement ends and the end day, TDS certificate dates (15 Feb/Jun/Aug/Nov) for houses where the tenant cuts TDS. Kinds turned off in Reminders are not shown.
+- Today's work on Home also lists own tasks due today or left from earlier ("My task"), inspections at the chosen gap, and TDS certificates due.
+- Profile: "Held for you" / "Yours" cards under the name (new optional `header` on `AccountProfilePanel`), and a Notifications row (what pings the phone + morning ping hour). The choices are saved; the phone pings themselves still need local/push notifications wired (no notification plugin in this build).
+- Property page: a pill "Finding a tenant · tap if you manage it" / "Managed by me"; menu item "Mark as managed by me". A newly added managed house asks "What should I remind you for this house?" (inspect weekly/monthly/quarterly/6 months/yearly/off, report to owner, tenant cuts TDS). The same controls are on the house page.
+- House page → Documents: owner block in the green Confidential panel (name, phone, email, address; Aadhaar, ownership proof, bank for rent credit/cancelled cheque, previous agreement, PM agreement), tenant now (rent agreement, move-in photos, move-out photos, Aadhaar, PAN), "Tenant moved out" (tenant + their papers go to Tenant history with stay, rent and total rent paid; house becomes empty), Tenant history with Add past tenant. Files (photo, gallery, PDF) upload to `tk2/people/{uid}/managed/{houseId}/` (existing private storage rule; no rule or function change), or stay on the phone when the server is off.
+
+Files: new `lib/src/tk2/tk2_plan.dart`, `lib/src/tk2/tk2_plan_screens.dart`, `test/tk2/tk2_plan_test.dart`; changed `tk2_manage.dart`, `tk2_manage_screens.dart`, `tk2_store.dart`, `tk2_today.dart`, `tk2_app.dart`, `tk2_designs.dart`, `features/account/presentation/account_screens.dart`, TK2 tests for the tab rename.
+
+Checks: `flutter analyze lib/src/tk2` clean; `flutter test test/tk2` all passed. Full-suite failures in design_layout/broker_document_states are the same on staging without this change.
+
+```
+AGENT RECORD – Change 111
+id: CHG-111
+date: 2026-12-13
+branch: staging   (never main)
+needs: next Xcode/TestFlight build; phone notifications still to wire
 ```

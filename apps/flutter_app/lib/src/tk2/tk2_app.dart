@@ -33,7 +33,7 @@ import 'tk2_store.dart';
 import 'tk2_tenants.dart';
 import 'tk2_today.dart';
 import 'tk2_widgets.dart';
-import 'tk2_visits.dart';
+import 'tk2_plan_screens.dart';
 
 /// TrustKeeper 2: the main app's splash, welcome carousel, login look and
 /// broker home, with a property list, one-tap share and paid visits.
@@ -375,12 +375,19 @@ class _Tk2ShellState extends State<Tk2Shell> {
               bankLast4: store.account['bankAccountLast4'] as String? ?? '',
               role: 'broker',
               gateway: account,
+              header: Tk2MoneyCards(store: store),
               extraRows: [
                 (
                   icon: 'bell',
                   title: 'Reminders',
                   subtitle: Tk2RemindersScreen.summary(store.reminders),
                   onTap: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2RemindersScreen(store: store))),
+                ),
+                (
+                  icon: 'bell',
+                  title: 'Notifications',
+                  subtitle: Tk2NotifyScreen.summary(store.notify),
+                  onTap: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2NotifyScreen(store: store))),
                 ),
                 (
                   icon: 'money',
@@ -423,7 +430,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
           Tk2Home(store: store, profile: profile, onOpenProfile: _openProfile, onShare: _share),
           Tk2PropertiesTab(store: store),
           Tk2TenantsTab(store: store),
-          Tk2Visits(store: store, onShare: _share),
+          Tk2PlanTab(store: store),
           Tk2Payments(store: store),
         ];
         return Scaffold(
@@ -432,7 +439,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
           ),
           bottomNavigationBar: ApprovedBrokerNavigation(
             selectedIndex: tab,
-            labels: const ['Home', 'Properties', 'Tenants', 'Visits', 'Payments'],
+            labels: const ['Home', 'Properties', 'Tenants', 'Plan', 'Payments'],
             icons: const ['home', 'properties', 'tenants', 'visits', 'payments'],
             onSelected: (i) => setState(() => tab = i),
           ),

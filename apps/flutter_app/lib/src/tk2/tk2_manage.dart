@@ -73,6 +73,7 @@ class Tk2Reminders {
   static const renewal = 'renewal';
   static const repairs = 'repairs';
   static const checkup = 'checkup';
+  static const tds = 'tds';
 
   /// (kind, title, what happens). The order of the Reminders screen.
   static const kinds = [
@@ -81,7 +82,8 @@ class Tk2Reminders {
     (payout, 'Rent to send to owners', 'When you collect rent for the owner: a task to send it on, less your fee.'),
     (renewal, 'Rent agreement renewal', 'A task before an agreement ends, to renew it or plan the move-out.'),
     (repairs, 'Repair and maintenance requests', 'Every open request stays in Today\'s work until it is fixed and closed.'),
-    (checkup, 'House check-up every 6 months', 'A task to visit and check the house when 6 months pass without a check-up.'),
+    (checkup, 'House inspections', 'How often is set for each house: weekly, monthly, quarterly, every 6 months or yearly. A task when one is due, with the report to send the owner.'),
+    (tds, 'TDS certificates from tenants', 'For houses where the tenant cuts TDS from rent: a task each quarter to collect the certificate (Form 16A or 16C).'),
   ];
 
   static const lateDays = [1, 2, 3, 5, 7, 10, 15];
@@ -299,7 +301,7 @@ class Tk2Work {
   final String kind;
   final String text;
 
-  static const kinds = [('checkup', 'House check-up'), ('owner', 'Owner update'), ('document', 'Document'), ('keys', 'Keys'), ('note', 'Note')];
+  static const kinds = [('checkup', 'Inspection done'), ('owner', 'Owner update'), ('document', 'Document'), ('tds', 'TDS certificate received'), ('keys', 'Keys'), ('note', 'Note')];
 
   static String label(String kind) => switch (kind) {
     'renewal' => 'Agreement renewed',
@@ -337,9 +339,35 @@ class Tk2Managed {
     this.paid = const [],
     this.repairs = const [],
     this.work = const [],
+    this.inspectEvery = Tk2Inspect.half,
+    this.reportToOwner = true,
+    this.tds = false,
+    this.ownerEmail = '',
+    this.docs = const [],
+    this.pastTenants = const [],
+    this.remindersAsked = true,
   });
 
   final String id;
+
+  /// How often the house is inspected ([Tk2Inspect]); the report goes to the owner.
+  final String inspectEvery;
+  final bool reportToOwner;
+
+  /// The tenant cuts TDS from rent: collect the certificate each quarter.
+  final bool tds;
+
+  // Confidential, like the owner's name and phone.
+  final String ownerEmail;
+
+  /// Papers and photos kept for this house (owner, agreements, move-in/out, tenant ID).
+  final List<Tk2HouseDoc> docs;
+
+  /// Tenants who lived here before, newest first.
+  final List<Tk2PastTenant> pastTenants;
+
+  /// False right after the house is added: the page asks which reminders it wants.
+  final bool remindersAsked;
 
   /// The broker's property it came from ('' = typed in here).
   final String listingId;
@@ -467,6 +495,13 @@ class Tk2Managed {
     List<Tk2Paid>? paid,
     List<Tk2Repair>? repairs,
     List<Tk2Work>? work,
+    String? inspectEvery,
+    bool? reportToOwner,
+    bool? tds,
+    String? ownerEmail,
+    List<Tk2HouseDoc>? docs,
+    List<Tk2PastTenant>? pastTenants,
+    bool? remindersAsked,
   }) => Tk2Managed(
     id: id,
     listingId: listingId ?? this.listingId,
@@ -488,6 +523,13 @@ class Tk2Managed {
     paid: paid ?? this.paid,
     repairs: repairs ?? this.repairs,
     work: work ?? this.work,
+    inspectEvery: inspectEvery ?? this.inspectEvery,
+    reportToOwner: reportToOwner ?? this.reportToOwner,
+    tds: tds ?? this.tds,
+    ownerEmail: ownerEmail ?? this.ownerEmail,
+    docs: docs ?? this.docs,
+    pastTenants: pastTenants ?? this.pastTenants,
+    remindersAsked: remindersAsked ?? this.remindersAsked,
   );
 
   /// Marks [kind] paid for [month] (replaces an earlier mark).
@@ -548,6 +590,13 @@ class Tk2Managed {
     'paid': [for (final p in paid) p.toJson()],
     'repairs': [for (final r in repairs) r.toJson()],
     'work': [for (final w in work) w.toJson()],
+    'inspectEvery': inspectEvery,
+    'reportToOwner': reportToOwner,
+    'tds': tds,
+    if (ownerEmail.isNotEmpty) 'ownerEmail': ownerEmail,
+    'docs': [for (final d in docs) d.toJson()],
+    'pastTenants': [for (final t in pastTenants) t.toJson()],
+    if (!remindersAsked) 'remindersAsked': false,
   };
 
   factory Tk2Managed.fromJson(Map<String, dynamic> j) => Tk2Managed(
@@ -580,6 +629,211 @@ class Tk2Managed {
       for (final w in (j['work'] as List? ?? const []))
         if (w is Map) Tk2Work.fromJson(Map<String, dynamic>.from(w)),
     ],
+    inspectEvery: Tk2Inspect.all.any((e) => e.$1 == j['inspectEvery']) ? j['inspectEvery'] as String : Tk2Inspect.half,
+    reportToOwner: j['reportToOwner'] as bool? ?? true,
+    tds: j['tds'] as bool? ?? false,
+    ownerEmail: j['ownerEmail'] as String? ?? '',
+    docs: [
+      for (final d in (j['docs'] as List? ?? const []))
+        if (d is Map) Tk2HouseDoc.fromJson(Map<String, dynamic>.from(d)),
+    ],
+    pastTenants: [
+      for (final t in (j['pastTenants'] as List? ?? const []))
+        if (t is Map) Tk2PastTenant.fromJson(Map<String, dynamic>.from(t)),
+    ],
+    remindersAsked: j['remindersAsked'] as bool? ?? true,
+  );
+
+  /// Papers of one kind for the tenant living here now ([tenantId] '') or a past tenant.
+  List<Tk2HouseDoc> docsOf(String kind, {String tenantId = ''}) => [
+    for (final d in docs)
+      if (d.kind == kind && (Tk2HouseDoc.perTenant(kind) ? d.tenantId == tenantId : true)) d,
+  ];
+
+  Tk2Managed addDoc(Tk2HouseDoc d) => copyWith(docs: [...docs, d]);
+
+  Tk2Managed removeDoc(String docId) => copyWith(docs: [
+    for (final d in docs)
+      if (d.id != docId) d,
+  ]);
+
+  /// The tenant moved out on [day]: they go to the tenant history with their
+  /// papers, and the house is empty (no tenant, no agreement dates).
+  Tk2Managed moveOut(DateTime day, DateTime now) {
+    if (!hasTenant) return this;
+    final pastId = 'pt${now.microsecondsSinceEpoch}';
+    final past = Tk2PastTenant(
+      id: pastId,
+      name: tenantName.trim(),
+      phone: tenantPhone.trim(),
+      from: agreementStart,
+      to: tk2IsoDay(day),
+      rent: rent,
+      rentPaid: [
+        for (final p in paid)
+          if (p.kind == Tk2Paid.rent) p.amount,
+      ].fold(0, (a, b) => a + b),
+    );
+    return Tk2Managed.fromJson({
+      ...copyWith(
+        docs: [
+          for (final d in docs)
+            if (Tk2HouseDoc.perTenant(d.kind) && d.tenantId.isEmpty) d.copyWith(tenantId: pastId) else d,
+        ],
+        pastTenants: [past, ...pastTenants],
+        tenantName: '',
+        tenantPhone: '',
+      ).toJson(),
+      'agreementStart': '',
+      'agreementEnd': '',
+    }).addWork(Tk2Work(at: now.millisecondsSinceEpoch, kind: 'moveout', text: '${past.label} moved out on ${tk2LongDay(day)}.'));
+  }
+}
+
+/// How often a managed house is inspected.
+abstract final class Tk2Inspect {
+  static const none = 'none';
+  static const weekly = 'weekly';
+  static const monthly = 'monthly';
+  static const quarterly = 'quarterly';
+  static const half = 'half';
+  static const yearly = 'yearly';
+
+  /// (value, chip label, "every ..." text)
+  static const all = [
+    (weekly, 'Weekly', 'every week'),
+    (monthly, 'Monthly', 'every month'),
+    (quarterly, 'Quarterly', 'every 3 months'),
+    (half, '6 months', 'every 6 months'),
+    (yearly, 'Yearly', 'every year'),
+    (none, 'Off', 'off'),
+  ];
+
+  static String every(String v) => all.where((e) => e.$1 == v).firstOrNull?.$3 ?? 'every 6 months';
+
+  /// The inspection after one on [last], or null when off.
+  static DateTime? next(DateTime last, String v) => switch (v) {
+    weekly => DateTime(last.year, last.month, last.day + 7),
+    monthly => tk2AddMonths(last, 1),
+    quarterly => tk2AddMonths(last, 3),
+    half => tk2AddMonths(last, 6),
+    yearly => tk2AddMonths(last, 12),
+    _ => null,
+  };
+}
+
+/// TDS certificate dates (Form 16A is due 15 days after each quarterly
+/// return): 15 Jun, 15 Aug, 15 Nov, 15 Feb.
+List<DateTime> tk2TdsDates(DateTime from, DateTime to) {
+  final out = <DateTime>[];
+  for (var y = from.year - 1; y <= to.year; y++) {
+    for (final d in [DateTime(y, 2, 15), DateTime(y, 6, 15), DateTime(y, 8, 15), DateTime(y, 11, 15)]) {
+      if (!d.isBefore(DateTime(from.year, from.month, from.day)) && !d.isAfter(to)) out.add(d);
+    }
+  }
+  return out;
+}
+
+/// One paper or photo kept for a managed house. [path] is where the file is:
+/// "cloud:" plus the storage path once uploaded, else the file on this phone.
+class Tk2HouseDoc {
+  const Tk2HouseDoc({required this.id, required this.kind, required this.path, required this.addedAt, this.name = '', this.tenantId = ''});
+  final String id;
+  final String kind;
+  final String path;
+  final int addedAt;
+  final String name;
+
+  /// '' = the tenant living there now; else a [Tk2PastTenant] id.
+  final String tenantId;
+
+  bool get isPdf => (name.isEmpty ? path : name).toLowerCase().endsWith('.pdf');
+
+  // Owner papers, asked when management starts.
+  static const ownerAadhaar = 'ownerAadhaar';
+  static const ownership = 'ownership';
+  static const cheque = 'cheque';
+  static const prevAgreement = 'prevAgreement';
+  static const pmAgreement = 'pmAgreement';
+  // Each tenancy.
+  static const rentAgreement = 'rentAgreement';
+  static const moveIn = 'moveIn';
+  static const moveOut = 'moveOut';
+  static const tenantAadhaar = 'tenantAadhaar';
+  static const tenantPan = 'tenantPan';
+  static const other = 'other';
+
+  /// (kind, title, hint, many files)
+  static const owner = [
+    (ownerAadhaar, 'Owner Aadhaar', 'Front and back', true),
+    (ownership, 'Ownership proof', 'Sale deed, tax receipt or electricity bill', true),
+    (cheque, 'Bank for rent credit', 'Cancelled cheque preferred, or passbook page', false),
+    (prevAgreement, 'Previous tenant agreement', 'If there was one', false),
+    (pmAgreement, 'Property management agreement', 'Signed by the owner', false),
+  ];
+  static const tenancy = [
+    (rentAgreement, 'Rent agreement', 'Between owner and tenant', false),
+    (moveIn, 'Move-in photos', 'Every room, meters and fittings on the move-in day', true),
+    (moveOut, 'Move-out photos', 'Every room on the move-out day', true),
+    (tenantAadhaar, 'Tenant Aadhaar', 'Front and back', true),
+    (tenantPan, 'Tenant PAN', '', false),
+  ];
+
+  static bool perTenant(String kind) => tenancy.any((e) => e.$1 == kind);
+  static String title(String kind) => [...owner, ...tenancy].where((e) => e.$1 == kind).firstOrNull?.$2 ?? 'Other paper';
+
+  Tk2HouseDoc copyWith({String? tenantId}) => Tk2HouseDoc(id: id, kind: kind, path: path, addedAt: addedAt, name: name, tenantId: tenantId ?? this.tenantId);
+
+  Map<String, Object?> toJson() => {'id': id, 'kind': kind, 'path': path, 'addedAt': addedAt, if (name.isNotEmpty) 'name': name, if (tenantId.isNotEmpty) 'tenantId': tenantId};
+
+  factory Tk2HouseDoc.fromJson(Map<String, dynamic> j) => Tk2HouseDoc(
+    id: j['id'] as String? ?? '',
+    kind: j['kind'] as String? ?? other,
+    path: j['path'] as String? ?? '',
+    addedAt: (j['addedAt'] as num?)?.toInt() ?? 0,
+    name: j['name'] as String? ?? '',
+    tenantId: j['tenantId'] as String? ?? '',
+  );
+}
+
+/// A tenant who lived in a managed house before.
+class Tk2PastTenant {
+  const Tk2PastTenant({required this.id, this.name = '', this.phone = '', this.from = '', this.to = '', this.rent = 0, this.rentPaid = 0});
+  final String id;
+  final String name;
+  final String phone;
+
+  /// yyyy-MM-dd ('' = not known).
+  final String from;
+  final String to;
+
+  /// Monthly rent, and the total rent marked paid while they lived there.
+  final int rent;
+  final int rentPaid;
+
+  String get label => name.isNotEmpty ? name : (phone.isNotEmpty ? phone : 'Tenant');
+
+  /// "Mar 2025 – Feb 2026 · 11 months".
+  String get stay {
+    final a = tk2ParseDay(from), b = tk2ParseDay(to);
+    String m(DateTime d) => '${tk2MonthName(tk2MonthKey(d), short: true)} ${d.year}';
+    if (a == null && b == null) return 'Dates not added';
+    if (a == null) return 'Until ${m(b!)}';
+    if (b == null) return 'From ${m(a)}';
+    final months = (b.year - a.year) * 12 + b.month - a.month + (b.day >= a.day ? 0 : -1);
+    return '${m(a)} – ${m(b)} · ${months <= 0 ? 'under a month' : months == 1 ? '1 month' : '$months months'}';
+  }
+
+  Map<String, Object?> toJson() => {'id': id, 'name': name, 'phone': phone, 'from': from, 'to': to, 'rent': rent, 'rentPaid': rentPaid};
+
+  factory Tk2PastTenant.fromJson(Map<String, dynamic> j) => Tk2PastTenant(
+    id: j['id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    phone: j['phone'] as String? ?? '',
+    from: j['from'] as String? ?? '',
+    to: j['to'] as String? ?? '',
+    rent: (j['rent'] as num?)?.toInt() ?? 0,
+    rentPaid: (j['rentPaid'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -654,8 +908,17 @@ List<Tk2ManageTask> tk2ManageTasks(List<Tk2Managed> houses, Tk2Reminders r, Date
     }
     if (r.isOn(Tk2Reminders.checkup)) {
       final last = DateTime.fromMillisecondsSinceEpoch(m.lastCheckup);
-      if (m.lastCheckup > 0 && !now.isBefore(tk2AddMonths(last, 6))) {
-        out.add(task('checkup', 'Check-up', home, 'No check-up for 6 months. Visit the house and note how it is', m.tenantPhone));
+      final due = Tk2Inspect.next(last, m.inspectEvery);
+      if (m.lastCheckup > 0 && due != null && !now.isBefore(due)) {
+        final report = m.reportToOwner ? ' and send the report to the owner' : '';
+        out.add(task('checkup', 'Inspection', home, 'Inspection due (${Tk2Inspect.every(m.inspectEvery)}). Visit the house$report', m.tenantPhone));
+      }
+    }
+    if (r.isOn(Tk2Reminders.tds) && m.tds && m.hasTenant) {
+      final due = tk2TdsDates(now.subtract(const Duration(days: 75)), now).lastOrNull;
+      final got = m.work.any((w) => w.kind == 'tds' && due != null && w.at >= due.millisecondsSinceEpoch);
+      if (due != null && !got) {
+        out.add(task('tds', 'TDS', m.tenantLabel, 'Collect the TDS certificate (Form 16A or 16C) due ${tk2LongDay(due)} · $home', m.tenantPhone));
       }
     }
   }

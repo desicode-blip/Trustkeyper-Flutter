@@ -120,8 +120,12 @@ class AccountProfilePanel extends StatelessWidget {
     this.onManagerSupport,
     this.onLogout,
     this.extraRows = const [],
+    this.header,
     super.key,
   });
+
+  /// App-specific block under the name (TK2: visit money cards).
+  final Widget? header;
   final String name, phone, email, role, bankName, bankLast4;
 
   /// App-specific rows shown after "Bank for my money" (icon is an
@@ -385,6 +389,7 @@ class AccountProfilePanel extends StatelessWidget {
             ),
           ],
         ),
+        ?header,
         const SizedBox(height: 14),
         if (onManagerSupport != null)
           row(

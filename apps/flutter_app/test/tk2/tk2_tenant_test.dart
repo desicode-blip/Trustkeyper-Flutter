@@ -129,8 +129,8 @@ void main() {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
 
-    // Bottom bar: Home · Properties · Tenants · Visits · Payments (no Profile).
-    for (final tab in ['Home', 'Properties', 'Tenants', 'Visits', 'Payments']) {
+    // Bottom bar: Home · Properties · Tenants · Plan · Payments (no Profile).
+    for (final tab in ['Home', 'Properties', 'Tenants', 'Plan', 'Payments']) {
       expect(find.text(tab), findsWidgets);
     }
     expect(find.text('Profile'), findsNothing);
