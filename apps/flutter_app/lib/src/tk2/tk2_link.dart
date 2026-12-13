@@ -49,12 +49,31 @@ Map<String, Object?> tk2PublicPayload(Tk2Listing l, String brokerName, [String b
 }
 
 /// Property link for WhatsApp. With the backend on: a short link to the
-/// listing (#l-ID). Demo build: the public details ride in the link (#p-…).
-/// [toName]/[toPhone]: the tenant it is sent to, so the web app fills their
-/// login with it (they can still change it).
-String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '', String toName = '', String toPhone = '']) => Tk2Cloud.on
-    ? '${Tk2Cloud.webUrl}#l-${l.id}${tk2ForWhomTail(toName, toPhone)}'
-    : '$tk2WebApp#p-${tk2Pack({...tk2PublicPayload(l, brokerName, brokerPhone), ...tk2ForWhom(toName, toPhone)})}';
+/// listing, .../p/ID (plus /number when sent to one tenant, so the web
+/// login is filled with their number). Demo build: the public details ride
+/// in the link (#p-…), which can't be short.
+String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '', String toName = '', String toPhone = '']) {
+  if (!Tk2Cloud.on) return '$tk2WebApp#p-${tk2Pack({...tk2PublicPayload(l, brokerName, brokerPhone), ...tk2ForWhom(toName, toPhone)})}';
+  final phone = tk2ShortPhone(toPhone);
+  return '${Tk2Cloud.webUrl}p/${l.id}${phone.isEmpty ? '' : '/$phone'}';
+}
+
+/// A phone number in a few letters (digits as one base-36 number): "9876543210" → "4jc8lii".
+/// Empty for an email or nothing.
+String tk2ShortPhone(String contact) {
+  final digits = contact.replaceAll(RegExp(r'\D'), '');
+  if (contact.contains('@') || digits.length < 6 || digits.length > 15 || digits.startsWith('0')) return '';
+  return BigInt.parse(digits).toRadixString(36);
+}
+
+/// Web app: the short property address (/p/ID or /p/ID/phone) as the
+/// server link it stands for (#l-ID with the number packed on), or null.
+String? tk2ShortPathFragment(String path) {
+  final m = RegExp(r'^/p/([A-Za-z0-9]{4,40})(?:/([0-9a-z]{1,12}))?/?$').firstMatch(path);
+  if (m == null) return null;
+  final phone = m.group(2) == null ? '' : BigInt.tryParse(m.group(2)!, radix: 36)?.toString() ?? '';
+  return 'l-${m.group(1)}${tk2ForWhomTail('', phone.length > 10 ? '+$phone' : phone)}';
+}
 
 /// Who a demo link was sent to (name 'yn', phone or email 'yc'): the web app
 /// fills its login and forms with it.

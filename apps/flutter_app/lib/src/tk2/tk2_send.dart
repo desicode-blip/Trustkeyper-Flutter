@@ -35,6 +35,7 @@ List<Tk2SharePerson> tk2PeopleFor(Tk2Store store, Tk2Listing l) {
 /// Property share: 1 your tenants in the app, 2 Copy link, 3 WhatsApp,
 /// WhatsApp Business, Text message, Email, Gmail.
 Future<void> showTk2Share(BuildContext context, Tk2Store store, Tk2Listing l) async {
+  if (!await tk2ReadyToShare(context, store, [l]) || !context.mounted) return;
   final text = store.shareText(l);
   final pick = await tk2ShareSheet(
     context,
@@ -70,6 +71,7 @@ Future<void> showTk2Share(BuildContext context, Tk2Store store, Tk2Listing l) as
 /// homes as sent to them. Returns false when nothing went out.
 Future<bool> tk2SendHomes(BuildContext context, Tk2Store store, List<Tk2Listing> homes, Tk2To to) async {
   if (homes.isEmpty) return false;
+  if (!await tk2ReadyToShare(context, store, homes) || !context.mounted) return false;
   final first = to.name.trim().split(' ').first;
   final via = await tk2PickVia(context, title: 'Send to ${first.isEmpty ? to.phone : first}', phone: to.phone, email: to.email);
   if (via == null || !context.mounted) return false;
@@ -102,6 +104,28 @@ Future<bool> tk2SendHomes(BuildContext context, Tk2Store store, List<Tk2Listing>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(behavior: SnackBarBehavior.floating, content: Text(homes.length == 1 ? 'Marked as sent to $who' : '${homes.length} homes marked as sent to $who')),
     );
+  }
+  return true;
+}
+
+/// A link only works for the tenant when the house is active and saved on
+/// the server. Checks both (saving it now if needed) and says what is wrong.
+Future<bool> tk2ReadyToShare(BuildContext context, Tk2Store store, List<Tk2Listing> homes) async {
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String text) => messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(text)));
+  final off = homes.where((l) => !l.sample && !store.isActive(l.id)).toList();
+  if (off.isNotEmpty) {
+    say(off.length == 1 ? 'This property is not active. Turn on Active at the top of its page to share it.' : 'Some of these properties are not active. Turn them on to share.');
+    return false;
+  }
+  final sync = store.sync;
+  if (sync == null) return true;
+  for (final l in homes) {
+    if (l.sample) continue;
+    if (!await sync.ensureOnline(l.id)) {
+      say('Could not put this property online. Check your internet and try again.');
+      return false;
+    }
   }
   return true;
 }

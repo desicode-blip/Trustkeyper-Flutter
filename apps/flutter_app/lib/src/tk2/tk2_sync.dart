@@ -155,6 +155,25 @@ class Tk2Sync {
     }, 'listing $id');
   }
 
+  /// Before a link goes out: make sure the house is on the server, so the
+  /// link opens for the tenant (else they see "This link is no longer
+  /// active"). Saves it now if it is missing or still has photos on the
+  /// phone. False when it could not be saved (no internet, sign-in expired).
+  Future<bool> ensureOnline(String id) async {
+    final l = store.listing(id);
+    if (l == null || l.sample || _uid.isEmpty) return false;
+    try {
+      final saved = (await _db.doc('tk2Listings/$id').get(const GetOptions(source: Source.server))).data();
+      final local = l.photos.any((p) => !p.startsWith('http'));
+      if (saved != null && saved['active'] != false && !local) return true;
+      await _writeListing(l, added: _addedBy[id]);
+      return true;
+    } catch (e) {
+      error.value = 'listing $id: ${e is FirebaseException ? e.code : 'failed'}';
+      return false;
+    }
+  }
+
   Future<void> submitOwnerListing(String id, Map<String, dynamic> answers, {required String name, required String contact}) async {
     final invite = inviteId;
     final listing = store.listing(id);

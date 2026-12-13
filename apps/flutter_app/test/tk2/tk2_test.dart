@@ -75,7 +75,38 @@ void main() {
       expect(Tk2Listing.example.copyWith(visitFee: 0).feeText, 'Free');
       // The visit fee is never in the message (the page shows it before booking).
       expect(text, isNot(contains('₹150')));
-      expect(text, contains('Photos and visit booking:'));
+      expect(text, contains('👉 Know more details:'));
+      // One fact per line.
+      expect(text.split('\n'), containsAll(['💰 Rent ${Tk2Listing.example.rentLine}', '👥 ${Tk2Listing.example.rules}']));
+    });
+
+    test('full address shows each part once', () {
+      final l = Tk2Listing.example.copyWith(
+        door: 'Sbab',
+        society: 'Prestige High Fields',
+        property: BrokerProperty(
+          id: 'x',
+          address: 'Sbab, Prestige High Fields, Nanakramguda, Hyderabad',
+          rooms: '2 BHK',
+          floor: 1,
+          totalFloors: 4,
+          furnishing: 'Empty',
+        ),
+      );
+      expect(l.fullAddress, 'Sbab, Prestige High Fields, Nanakramguda, Hyderabad');
+      final moved = l.withDoor('Flat 9');
+      expect(moved.door, 'Flat 9');
+      expect(moved.fullAddress, 'Flat 9, Prestige High Fields, Nanakramguda, Hyderabad');
+    });
+
+    test('short property link: phone packs into a few letters and back', () {
+      expect(tk2ShortPhone('+91 77249 16260'), isNotEmpty);
+      expect(tk2ShortPhone('a@b.com'), '');
+      expect(tk2ShortPathFragment('/p/pabc123'), 'l-pabc123');
+      final f = tk2ShortPathFragment('/p/pabc123/${tk2ShortPhone('7724916260')}')!;
+      expect(f, startsWith('l-pabc123-'));
+      expect(tk2Unpack(f.split('-').last)['yc'], '7724916260');
+      expect(tk2ShortPathFragment('/'), isNull);
     });
 
     test('brokerage: saved, shown to customers only when set', () async {
@@ -642,6 +673,35 @@ void main() {
       await tester.scrollUntilVisible(find.text('Complete address and details'), 300, scrollable: find.byType(Scrollable).first);
       expect(find.text('Complete address and details'), findsOneWidget, reason: 'design $d');
     }
+  });
+
+  testWidgets('property page: each tab has its own Edit, editing only that tab', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = Tk2Store.forTest();
+    await store.load();
+    await store.setBroker('Suresh', '+91 9876543210');
+    final p = await store.saveProperty(
+      BrokerProperty(id: '', name: 'Flat 1', address: 'Gachibowli', rooms: '1 BHK', floor: 2, totalFloors: 5, furnishing: 'Empty', inventory: {}),
+    );
+    final router = buildTk2Router(store)..go('/p/${p.id}?d=b');
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('edit-public')), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Edit what customers see'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Only you'), -300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Only you'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('edit-private')), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const ValueKey('edit-private')));
+    await tester.pumpAndSettle();
+    // Only the confidential step: no rent step, straight to Save.
+    expect(find.text('Only for you'), findsOneWidget);
+    expect(find.text('Flat / house number'), findsOneWidget);
+    expect(find.text('Rent details'), findsNothing);
+    expect(find.textContaining('Step 1 of'), findsNothing);
   });
 
   testWidgets('Add property opens the main app Onboard property journey', (tester) async {

@@ -13,6 +13,7 @@ import 'tk2_link.dart';
 import 'tk2_manage.dart';
 import 'tk2_sync.dart';
 import 'tk2_tenant.dart';
+import 'tk2_widgets.dart';
 
 // TrustKeeper 2 – broker MVP. Everything is stored on the phone for now
 // (SharedPreferences). The backend plan is in docs/TRUSTKEEPER2.md.
@@ -75,11 +76,49 @@ class Tk2Listing {
   String get area => locality.trim();
 
   /// Full address for the broker: door + saved address.
-  String get fullAddress => [
-    if (door.trim().isNotEmpty) door.trim(),
-    if (society.trim().isNotEmpty) society.trim(),
-    if (property.address.trim().isNotEmpty) property.address.trim(),
-  ].join(', ');
+  /// The saved address usually holds the flat and society already, so each
+  /// part shows once ("Flat 4, Sri Sai, Madhapur", never "Flat 4, Sri Sai, Flat 4, Sri Sai, …").
+  String get fullAddress {
+    final parts = <String>[];
+    for (final part in [door, society, ...property.address.split(',')]) {
+      final p = part.trim();
+      if (p.isNotEmpty && !parts.any((x) => x.toLowerCase() == p.toLowerCase())) parts.add(p);
+    }
+    return parts.join(', ');
+  }
+
+  /// Same listing with a new flat/door number; the saved address follows it.
+  Tk2Listing withDoor(String flat) {
+    final f = flat.trim();
+    if (f == door.trim()) return this;
+    final p = property;
+    final old = door.trim().isNotEmpty ? door.trim() : p.flat.trim();
+    final rest = [
+      for (final part in p.address.split(','))
+        if (part.trim().isNotEmpty && (old.isEmpty || part.trim().toLowerCase() != old.toLowerCase())) part.trim(),
+    ];
+    return copyWith(
+      door: f,
+      property: BrokerProperty(
+        id: p.id,
+        name: p.name,
+        address: [if (f.isNotEmpty) f, ...rest].join(', '),
+        rooms: p.rooms,
+        floor: p.floor,
+        totalFloors: p.totalFloors,
+        furnishing: p.furnishing,
+        sizeSqFt: p.sizeSqFt,
+        facing: p.facing,
+        carParking: p.carParking,
+        bikeParking: p.bikeParking,
+        flat: f,
+        society: p.society,
+        area: p.area,
+        city: p.city,
+        inventory: p.inventory,
+      ),
+    );
+  }
 
   String get brokerageText => brokerage == 0
       ? 'No brokerage'
@@ -1443,25 +1482,26 @@ class Tk2Store extends ChangeNotifier {
     await _save();
   }
 
-  /// The share message the broker sends on WhatsApp.
-  /// The WhatsApp message for a home: short, the facts a tenant asks first,
-  /// then the link. No visit fee here (the page shows it before booking).
+  /// The WhatsApp message for a home: one fact per line, the few a tenant
+  /// asks first, then "Know more details" with a short link. No visit fee
+  /// here (the page shows it before booking). Never the door number or owner.
   String shareText(Tk2Listing l, {String toName = '', String toPhone = ''}) {
     final p = l.property;
-    final money = [
-      if (l.hasRent) 'Rent ${l.rentLine}',
-      if (l.deposit > 0) 'Deposit ${Tk2Store.money(l.deposit)}',
-      if (l.brokerage > 0) 'Brokerage ${Tk2Store.money(l.brokerage)}',
-    ].join(' · ');
+    final first = toName.trim().split(' ').first;
     return [
-      '🏠 ${l.publicTitle}${l.area.isNotEmpty && l.area != l.society.trim() ? ', ${l.area}' : ''}',
-      [l.furnishingText, if (p.sizeSqFt != null) '${p.sizeSqFt!.toStringAsFixed(0)} sft', 'Available ${l.availableFrom.isEmpty ? 'now' : 'from ${l.availableFrom}'}'].join(' · '),
-      if (money.isNotEmpty) money,
-      l.rules,
+      if (first.isNotEmpty) 'Hi $first,',
+      '🏠 *${l.publicTitle}* for rent',
+      if (l.area.isNotEmpty && l.area != l.society.trim()) '📍 ${l.area}',
+      if (l.hasRent) '💰 Rent ${l.rentLine}',
+      if (l.deposit > 0) '🔐 Deposit ${Tk2Store.money(l.deposit)}',
+      if (l.brokerage > 0) '🤝 Brokerage ${Tk2Store.money(l.brokerage)}',
+      '🛋️ ${[l.furnishingText, if (p.sizeSqFt != null) '${p.sizeSqFt!.toStringAsFixed(0)} sft'].join(' · ')}',
+      '📅 Available ${l.availableFrom.isEmpty ? 'now' : 'from ${tk2Date(l.availableFrom)}'}',
+      '👥 ${l.rules}',
       '',
-      'Photos and visit booking:',
+      '👉 Know more details:',
       tk2PropertyLink(l.copyWith(token: l.tokenOr(defaultToken)), brokerName, brokerPhone, toName, toPhone),
-      if (brokerName.isNotEmpty) '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}',
+      if (brokerName.isNotEmpty) ...['', '– $brokerName${brokerPhone.isNotEmpty ? ', $brokerPhone' : ''}'],
     ].join('\n');
   }
 

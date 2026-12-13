@@ -19,6 +19,7 @@ import 'tkweb_owner.dart';
 import 'tkweb_keyboard.dart';
 import 'tkweb_session.dart';
 import 'tkweb_tenant.dart';
+import '../core/widgets/tap_away_keyboard.dart';
 
 /// Links a demo phone makes: the data rides in the link itself.
 bool tkwPayloadLink(String fragment) => ['owner', 'p-', 'deal-', 'photos-', 'tenant-'].any(fragment.startsWith);
@@ -201,7 +202,7 @@ class _TkWebAppState extends State<TkWebApp> {
       // Same slide-in for every new screen, on every phone and computer.
       theme: AppTheme.light.copyWith(pageTransitionsTheme: PageTransitionsTheme(builders: {for (final p in TargetPlatform.values) p: slide})),
       routerConfig: router,
-      builder: (context, child) => TkwFrame(child: child ?? const SizedBox()),
+      builder: (context, child) => TkTapAwayKeyboard(child: TkwFrame(child: child ?? const SizedBox())),
     );
   }
 }
