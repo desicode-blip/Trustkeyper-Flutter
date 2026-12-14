@@ -1,5 +1,7 @@
 # TrustKeeper 2 – start here (read first in every new chat)
 
+> **14 Dec 2026: the current overview is [`docs/TK2-HANDOFF-AJAY.md`](TK2-HANDOFF-AJAY.md)** (how the app works, broker/owner/tenant journeys, recent changes, what runs on staging, what the backend needs). The notes below are from 13 Nov and partly out of date (e.g. bottom bar is now Home · Properties · Tenants · Plan · Payments).
+
 Last updated: 13 Nov 2026 · Base branch: `staging`
 
 ## What it is

@@ -1,7 +1,7 @@
 # TrustKeyper staging mobile builds
 
 The broker app uses `apps/flutter_app/lib/main_tk2.dart` on both platforms.
-The new build keeps the existing TrustKeyper app ID `com.trustkeyper.mobile`.
+On iOS the `tk2` flavor uses bundle ID `com.trustkeyper.tk2` (TestFlight app "TrustKeeper 2", since Change 104); Android still uses `com.trustkeyper.mobile`.
 It uses `trustkeyper-app-staging` and the staging website for owner and tenant
 links. On iOS, the `tk2` scheme selects the new broker experience for staging.
 
@@ -21,8 +21,8 @@ Use Flutter 3.38.6 and the Mac tools listed in [iOS setup](ios-macos-setup.md).
 The bootstrap restores the Dart lockfile and installs Pods. It downloads the
 TK2 Firebase plist when Firebase CLI is installed and signed in to an account
 with staging access. Alternatively, download the plist from Firebase Project
-settings for `trustkeyper-app-staging` → Your apps → the iOS app for
-`com.trustkeyper.mobile`. Save it
+settings for `trustkeyper-app-staging` → Your apps → the iOS app
+"TrustKeeper 2 Staging" for `com.trustkeyper.tk2`. Save it
 as `apps/flutter_app/ios/Runner/GoogleService-Info-TK2.plist`, then rerun the
 bootstrap. Git ignores the plist.
 

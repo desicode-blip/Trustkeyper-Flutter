@@ -1,5 +1,7 @@
 # TrustKeeper 2 – the three journeys (broker, tenant, owner)
 
+> **Older version (2 Nov 2026).** The current journeys are in [`docs/TK2-HANDOFF-AJAY.md`](TK2-HANDOFF-AJAY.md), section 3. This file still has the full money table and the post-token steps.
+
 Last updated: 2 Nov 2026 · Branch: `staging` · Status: UX/UI being finalised. Backend is not connected yet: everything below works on test data.
 
 This document is for people (founders, developers). It says what each person sees, in order, and which rules the money follows. Code details are in `docs/CHANGELOG-staging.md`.
