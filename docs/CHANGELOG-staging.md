@@ -2043,3 +2043,23 @@ date: 2026-12-13
 branch: staging   (never main)
 needs: next Xcode/TestFlight build (pub get picks up zxing2); payouts backend to verify accounts later
 ```
+
+## Change 113 – Short property links with a photo preview, per-tab Edit, tap the photo to change photos, headline WhatsApp message (PRs 3, 4, 5)
+Date: 2026-12-13 · Commits: `bd1854f`, `c854857`, `755335c` (PR 3), `e352e69` (PR 4), `d850e7c` (PR 5) · Status: on staging; website published 13 Dec from `755335c`; `tk2Preview` needs a redeploy for PR 5's preview text
+
+Recorded on 14 Dec (these PRs had no changelog entry).
+
+Behaviour
+- Property links are short: `https://trustkeyper-tk2-staging.web.app/p/<listingId>[/<phone base36>]`; the web app reads them as `#l-`. Before a link goes out the house must be active and saved on the server (`Tk2Sync.ensureOnline`), so tenants no longer see "This link is no longer active".
+- WhatsApp preview: new public function `tk2Preview` (asia-south1). Hosting sends `/p/**` to it; it returns index.html with og: tags (headline + first photo). Off-market or missing houses get the plain card. The site's own meta description is stripped.
+- Message (`Tk2Store.shareText`, `shareManyText`, new `Tk2Listing.headline`): "🏠 *2 BHK for ₹X in <society>*", area, furnishing, available, "👉 *Know more:* <link>", broker. Deposit, brokerage, size and rules are on the page. "Hi <name>," when sent to one tenant.
+- Property page: "Customers see" tab has "Edit what customers see"; "Only you" tab has "Edit only-you details" (confidential step only, now with flat/house number). Full address shows each part once.
+- Tap the property photo ("Change photos" / "Add photos" chip) → listing form with only the Photos step (`/listing/<id>?only=photos`). Example property stays read-only.
+- `TkTapAwayKeyboard` shared by the TK2 app, the main app and the web app.
+
+Files: `lib/src/tk2/tk2_store.dart`, `tk2_listing.dart`, `tk2_link.dart`, `tk2_sync.dart`, `tk2_send.dart`, `tk2_designs.dart`, `tk2_app.dart`, `lib/src/core/widgets/tap_away_keyboard.dart`, `lib/src/app.dart`, `lib/main_tk2_web.dart`, `lib/src/tkweb/tkweb_app.dart`, `functions/index.js`, `functions/tk2.js`, `functions/tk2-callables.js`, `functions/test/tk2-preview.test.js`, `firebase.tk2.json`, tests in `test/tk2`.
+
+Checks (from the PRs): `flutter test test/tk2` 100 passed; functions `npm test` 265/265.
+
+AGENT RECORD – Change 113
+needs: `tk2Preview` redeploy on staging if not done after `d850e7c`; next TestFlight build
