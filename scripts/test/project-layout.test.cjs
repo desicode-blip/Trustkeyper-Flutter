@@ -14,7 +14,7 @@ test('only the Flutter app and Firebase backend remain in the active project', (
     assert.equal(fs.existsSync(path.join(root, relative)), false, `${relative} is obsolete`);
   }
   for (const relative of ['apps/flutter_app/lib/main.dart', 'apps/flutter_app/lib/ui_test_main.dart',
-    'apps/flutter_app/pubspec.lock', 'functions/index.js', 'functions/package-lock.json']) {
+    'apps/flutter_app/pubspec.lock', 'functions/main.py', 'functions/requirements.txt']) {
     assert.ok(fs.existsSync(path.join(root, relative)), `${relative} must be preserved`);
   }
 });
@@ -44,10 +44,16 @@ test('Firebase configuration points exclusively at the retained app and backend'
   for (const relative of [config.firestore.rules, config.firestore.indexes, config.storage.rules]) {
     assert.ok(fs.existsSync(path.join(root, relative)));
   }
-  const backend = readJson('functions/package.json');
-  assert.equal(backend.engines.node, '22');
-  assert.ok(backend.dependencies['firebase-admin']);
-  assert.ok(backend.dependencies['firebase-functions']);
+  const backend = readJson('functions/reference_js/package.json');
+  assert.equal(config.functions[0].runtime, 'python314');
+  assert.equal(fs.existsSync(path.join(root, 'functions/package.json')), false);
+  assert.equal(backend.main, undefined);
+  assert.equal(backend.dependencies, undefined);
+  assert.ok(config.functions[0].ignore.includes('reference_js'));
+  assert.ok(config.functions[0].ignore.includes('venv'));
+  const requirements = fs.readFileSync(path.join(root, 'functions/requirements.txt'), 'utf8');
+  assert.ok(requirements.includes('firebase-functions=='));
+  assert.ok(requirements.includes('firebase-admin=='));
   assert.doesNotMatch(JSON.stringify(backend), /@supabase|@vercel|workspace:|drizzle-orm|"pg"/i);
 });
 

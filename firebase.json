@@ -1,10 +1,34 @@
 {
-  "functions": [{
-    "source": "functions",
-    "codebase": "authentication",
-    "ignore": ["node_modules", "test", "rules-test", "*.log", ".env.local", ".secret.local"],
-    "predeploy": ["npm --prefix \"$RESOURCE_DIR\" test"]
-  }],
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "authentication",
+      "ignore": [
+        "node_modules",
+        "venv",
+        "__pycache__",
+        "*.pyc",
+        "test",
+        "test_ported",
+        "test_python",
+        "test_emulator",
+        "rules-test",
+        "reference_js",
+        "package.json",
+        "package-lock.json",
+        "requirements-dev.txt",
+        "pytest.ini",
+        "*.log",
+        ".env.local",
+        ".secret.local",
+        ".secret.example"
+      ],
+      "predeploy": [
+        "node scripts/run-python-backend.cjs test"
+      ],
+      "runtime": "python314"
+    }
+  ],
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
@@ -13,10 +37,21 @@
     "rules": "storage.rules"
   },
   "emulators": {
-    "auth": { "host": "127.0.0.1", "port": 9099 },
-    "firestore": { "host": "127.0.0.1", "port": 8080 },
-    "storage": { "host": "127.0.0.1", "port": 9199 },
-    "ui": { "enabled": false },
+    "auth": {
+      "host": "127.0.0.1",
+      "port": 9099
+    },
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9199
+    },
+    "ui": {
+      "enabled": false
+    },
     "singleProjectMode": true
   },
   "hosting": {

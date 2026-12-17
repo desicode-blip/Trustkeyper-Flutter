@@ -1,0 +1,84 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "authentication",
+      "ignore": [
+        "node_modules",
+        "venv",
+        "__pycache__",
+        "*.pyc",
+        "test",
+        "test_ported",
+        "test_python",
+        "test_emulator",
+        "rules-test",
+        "reference_js",
+        "package.json",
+        "package-lock.json",
+        "requirements-dev.txt",
+        "pytest.ini",
+        "*.log",
+        ".env.local",
+        ".secret.local",
+        ".secret.example"
+      ],
+      "runtime": "python314"
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "emulators": {
+    "auth": {
+      "host": "127.0.0.1",
+      "port": 19099
+    },
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 18080
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 19199
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true,
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 15001
+    }
+  },
+  "hosting": {
+    "public": "apps/flutter_app/build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          }
+        ]
+      }
+    ],
+    "cleanUrls": true,
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

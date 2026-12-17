@@ -10,8 +10,7 @@ async function main() {
   if (!process.argv.includes('--test-mode-order')) throw new Error('Explicit test-mode order acknowledgement required.');
   const credentials = loadCredentials(process.argv.find(argument => argument.startsWith('--python='))?.slice(9),
     process.argv.filter(argument => argument.startsWith('--pdf=')).map(argument => argument.slice(6)));
-  const { razorpayTestProvider } = await import(pathToFileURL(path.join(__dirname, '../functions/razorpay-test-provider.js')));
-  const provider = razorpayTestProvider(credentials.keyId, credentials.keySecret);
+  const provider = require('./python-provider.cjs').provider('checkout', credentials);
   const contextPath = path.join(__dirname, '../output/ui-audit/build23-test-order.json');
   const previous = process.argv.includes('--reuse-unpaid-order') ? JSON.parse(fs.readFileSync(contextPath, 'utf8')) : null;
   const matches = previous ? await provider.findOrders(previous.receipt) : [];
@@ -30,8 +29,8 @@ async function main() {
     const callback = await completeTestCheckout({ keyId: credentials.keyId, orderId: order.id,
       amountPaise: order.amount, playwrightPath: process.argv.find(argument => argument.startsWith('--playwright='))?.slice(13),
       evidencePrefix: path.join(__dirname, '../output/ui-audit/build23-provider-completed') });
-    const { validPaymentSignature } = await import(pathToFileURL(path.join(__dirname, '../functions/rent-payments.js')));
-    assert.ok(validPaymentSignature(`${order.id}|${callback.paymentId}`, callback.signature, credentials.keySecret));
+    const { validPaymentSignature } = require('./python-provider.cjs');
+    assert.ok(validPaymentSignature(`${order.id}|${callback.paymentId}`, callback.signature, credentials));
     const payment = await provider.payment(callback.paymentId);
     assert.equal(payment.order_id, order.id); assert.equal(payment.amount, order.amount); assert.equal(payment.currency, 'INR');
     assert.ok(['authorized', 'captured'].includes(payment.status));

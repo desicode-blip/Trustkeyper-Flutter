@@ -2,26 +2,28 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// This prepares a Python-only review bundle and never deploys it.
 const functions = path.resolve(__dirname, '../functions');
-const dependencies = path.join(functions, 'node_modules');
-if (!fs.existsSync(dependencies)) {
-  throw new Error('Install the locked Functions dependencies with npm --prefix functions ci.');
-}
-
-const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trustkeyper-tk2-functions-'));
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trustkeyper-tk2-python-'));
 const source = path.join(directory, 'functions');
 fs.mkdirSync(source);
-for (const file of ['tk2.js', 'tk2-callables.js', 'package-lock.json']) {
-  fs.copyFileSync(path.join(functions, file), path.join(source, file));
+fs.cpSync(path.join(functions, 'backend'), path.join(source, 'backend'), {
+  recursive: true, filter: value => !value.includes('__pycache__'),
+});
+fs.copyFileSync(path.join(functions, 'requirements.txt'), path.join(source, 'requirements.txt'));
+fs.copyFileSync(path.join(functions, 'constraints.txt'), path.join(source, 'constraints.txt'));
+const environment = path.join(functions, 'venv');
+if (fs.existsSync(environment)) {
+  fs.symlinkSync(environment, path.join(source, 'venv'), process.platform === 'win32' ? 'junction' : 'dir');
 }
-
-const manifest = JSON.parse(fs.readFileSync(path.join(functions, 'package.json'), 'utf8'));
-manifest.main = 'tk2-callables.js';
-fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
-fs.symlinkSync(dependencies, path.join(source, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+fs.writeFileSync(path.join(source, 'main.py'),
+  'from backend import tk2_callables\nfrom backend.firebase_bridge import Endpoint, bind_export\n' +
+  'for name, endpoint in vars(tk2_callables).copy().items():\n' +
+  '    if isinstance(endpoint, Endpoint):\n        globals()[name] = bind_export(name, endpoint)\n');
 
 const config = {
-  functions: [{ source: 'functions', codebase: 'authentication', ignore: ['node_modules', '*.log'] }],
+  functions: [{ source: 'functions', runtime: 'python314', codebase: 'authentication',
+    ignore: ['venv', '__pycache__', '*.pyc', '*.log', '.env.local', '.secret.local'] }],
 };
 fs.writeFileSync(path.join(directory, 'firebase.json'), JSON.stringify(config, null, 2) + '\n');
 console.log(directory);

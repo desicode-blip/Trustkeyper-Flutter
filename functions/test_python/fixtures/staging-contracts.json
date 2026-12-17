@@ -1,0 +1,460 @@
+{
+  "sourceCommit": "d2f7212",
+  "synthetic": true,
+  "cases": [
+    {
+      "operation": "review",
+      "args": [
+        {
+          "schemaVersion": 2,
+          "revision": 1,
+          "status": "reviewed",
+          "brokerUid": "synthetic-broker",
+          "propertyAddress": "Synthetic agreement: घर 😀",
+          "owners": [
+            {
+              "id": "owner",
+              "name": "Synthetic Owner",
+              "phone": "+911111111111",
+              "email": "",
+              "rentSharePaise": 0,
+              "depositSharePaise": 0
+            }
+          ],
+          "tenants": [
+            {
+              "id": "a",
+              "name": "Synthetic Tenant",
+              "phone": "+912222222222",
+              "email": "",
+              "rentSharePaise": 5000,
+              "depositSharePaise": 10000
+            },
+            {
+              "id": "A",
+              "name": "Synthetic Tenant Two",
+              "phone": "+913333333333",
+              "email": "",
+              "rentSharePaise": 5000,
+              "depositSharePaise": 10000
+            }
+          ],
+          "monthlyRentPaise": 10000,
+          "monthlyMaintenancePaise": 101,
+          "securityDepositPaise": 20000,
+          "ownerBrokeragePaise": 0,
+          "tenantBrokeragePaise": 0,
+          "startDateISO": "2026-10-15T00:00:00.000",
+          "endDateISO": "2027-02-28T00:00:00.000",
+          "rentDueDay": 5,
+          "lockInMonths": 1,
+          "noticeMonths": 1
+        }
+      ],
+      "expected": {
+        "snapshot": {
+          "endDateISO": "2027-02-28T00:00:00.000",
+          "lockInMonths": 1,
+          "monthlyMaintenancePaise": 101,
+          "monthlyRentPaise": 10000,
+          "noticeMonths": 1,
+          "ownerBrokeragePaise": 0,
+          "owners": [
+            {
+              "depositSharePaise": 0,
+              "email": "",
+              "id": "owner",
+              "name": "Synthetic Owner",
+              "phone": "+911111111111",
+              "rentSharePaise": 0
+            }
+          ],
+          "propertyAddress": "Synthetic agreement: घर 😀",
+          "rentDueDay": 5,
+          "securityDepositPaise": 20000,
+          "signable": false,
+          "startDateISO": "2026-10-15T00:00:00.000",
+          "templateVersion": "demo-v1",
+          "tenantBrokeragePaise": 0,
+          "tenants": [
+            {
+              "depositSharePaise": 10000,
+              "email": "",
+              "id": "a",
+              "name": "Synthetic Tenant",
+              "phone": "+912222222222",
+              "rentSharePaise": 5000
+            },
+            {
+              "depositSharePaise": 10000,
+              "email": "",
+              "id": "A",
+              "name": "Synthetic Tenant Two",
+              "phone": "+913333333333",
+              "rentSharePaise": 5000
+            }
+          ]
+        },
+        "digest": "0af3a372038d422d9b40a520bfaa46c2bf9c40684a7b7e9e23ab93432eed95c0"
+      }
+    },
+    {
+      "operation": "rent",
+      "args": [
+        {
+          "schemaVersion": 2,
+          "revision": 1,
+          "status": "reviewed",
+          "brokerUid": "synthetic-broker",
+          "propertyAddress": "Synthetic agreement: घर 😀",
+          "owners": [
+            {
+              "id": "owner",
+              "name": "Synthetic Owner",
+              "phone": "+911111111111",
+              "email": "",
+              "rentSharePaise": 0,
+              "depositSharePaise": 0
+            }
+          ],
+          "tenants": [
+            {
+              "id": "a",
+              "name": "Synthetic Tenant",
+              "phone": "+912222222222",
+              "email": "",
+              "rentSharePaise": 5000,
+              "depositSharePaise": 10000
+            },
+            {
+              "id": "A",
+              "name": "Synthetic Tenant Two",
+              "phone": "+913333333333",
+              "email": "",
+              "rentSharePaise": 5000,
+              "depositSharePaise": 10000
+            }
+          ],
+          "monthlyRentPaise": 10000,
+          "monthlyMaintenancePaise": 101,
+          "securityDepositPaise": 20000,
+          "ownerBrokeragePaise": 0,
+          "tenantBrokeragePaise": 0,
+          "startDateISO": "2026-10-15T00:00:00.000",
+          "endDateISO": "2027-02-28T00:00:00.000",
+          "rentDueDay": 5,
+          "lockInMonths": 1,
+          "noticeMonths": 1
+        },
+        "a"
+      ],
+      "expected": [
+        {
+          "month": "2026-10",
+          "rentPaise": 2742,
+          "maintenancePaise": 28,
+          "totalPaise": 2770,
+          "days": 17,
+          "daysInMonth": 31,
+          "from": "2026-10-15",
+          "to": "2026-10-31"
+        },
+        {
+          "month": "2026-11",
+          "rentPaise": 5000,
+          "maintenancePaise": 51,
+          "totalPaise": 5051,
+          "days": 30,
+          "daysInMonth": 30,
+          "from": "2026-11-01",
+          "to": "2026-11-30"
+        },
+        {
+          "month": "2026-12",
+          "rentPaise": 5000,
+          "maintenancePaise": 51,
+          "totalPaise": 5051,
+          "days": 31,
+          "daysInMonth": 31,
+          "from": "2026-12-01",
+          "to": "2026-12-31"
+        },
+        {
+          "month": "2027-01",
+          "rentPaise": 5000,
+          "maintenancePaise": 51,
+          "totalPaise": 5051,
+          "days": 31,
+          "daysInMonth": 31,
+          "from": "2027-01-01",
+          "to": "2027-01-31"
+        },
+        {
+          "month": "2027-02",
+          "rentPaise": 5000,
+          "maintenancePaise": 51,
+          "totalPaise": 5051,
+          "days": 28,
+          "daysInMonth": 28,
+          "from": "2027-02-01",
+          "to": "2027-02-28"
+        }
+      ]
+    },
+    {
+      "operation": "rent",
+      "args": [
+        {
+          "schemaVersion": 2,
+          "revision": 1,
+          "status": "reviewed",
+          "brokerUid": "synthetic-broker",
+          "propertyAddress": "Synthetic agreement: घर 😀",
+          "owners": [
+            {
+              "id": "owner",
+              "name": "Synthetic Owner",
+              "phone": "+911111111111",
+              "email": "",
+              "rentSharePaise": 0,
+              "depositSharePaise": 0
+            }
+          ],
+          "tenants": [
+            {
+              "id": "a",
+              "name": "Synthetic Tenant",
+              "phone": "+912222222222",
+              "email": "",
+              "rentSharePaise": 5000,
+              "depositSharePaise": 10000
+            },
+            {
+              "id": "A",
+              "name": "Synthetic Tenant Two",
+              "phone": "+913333333333",
+              "email": "",
+              "rentSharePaise": 5000,
+              "depositSharePaise": 10000
+            }
+          ],
+          "monthlyRentPaise": 10000,
+          "monthlyMaintenancePaise": 101,
+          "securityDepositPaise": 20000,
+          "ownerBrokeragePaise": 0,
+          "tenantBrokeragePaise": 0,
+          "startDateISO": "2026-10-15T00:00:00.000",
+          "endDateISO": "2027-02-28T00:00:00.000",
+          "rentDueDay": 5,
+          "lockInMonths": 1,
+          "noticeMonths": 1
+        },
+        "A"
+      ],
+      "expected": [
+        {
+          "month": "2026-10",
+          "rentPaise": 2742,
+          "maintenancePaise": 27,
+          "totalPaise": 2769,
+          "days": 17,
+          "daysInMonth": 31,
+          "from": "2026-10-15",
+          "to": "2026-10-31"
+        },
+        {
+          "month": "2026-11",
+          "rentPaise": 5000,
+          "maintenancePaise": 50,
+          "totalPaise": 5050,
+          "days": 30,
+          "daysInMonth": 30,
+          "from": "2026-11-01",
+          "to": "2026-11-30"
+        },
+        {
+          "month": "2026-12",
+          "rentPaise": 5000,
+          "maintenancePaise": 50,
+          "totalPaise": 5050,
+          "days": 31,
+          "daysInMonth": 31,
+          "from": "2026-12-01",
+          "to": "2026-12-31"
+        },
+        {
+          "month": "2027-01",
+          "rentPaise": 5000,
+          "maintenancePaise": 50,
+          "totalPaise": 5050,
+          "days": 31,
+          "daysInMonth": 31,
+          "from": "2027-01-01",
+          "to": "2027-01-31"
+        },
+        {
+          "month": "2027-02",
+          "rentPaise": 5000,
+          "maintenancePaise": 50,
+          "totalPaise": 5050,
+          "days": 28,
+          "daysInMonth": 28,
+          "from": "2027-02-01",
+          "to": "2027-02-28"
+        }
+      ]
+    },
+    {
+      "operation": "split",
+      "args": [
+        0,
+        [
+          {
+            "personId": "A",
+            "depositPaise": 1
+          },
+          {
+            "personId": "a",
+            "depositPaise": 1
+          }
+        ]
+      ],
+      "expected": {
+        "A": 0,
+        "a": 0
+      }
+    },
+    {
+      "operation": "split",
+      "args": [
+        1,
+        [
+          {
+            "personId": "A",
+            "depositPaise": 1
+          },
+          {
+            "personId": "a",
+            "depositPaise": 1
+          }
+        ]
+      ],
+      "expected": {
+        "A": 0,
+        "a": 1
+      }
+    },
+    {
+      "operation": "split",
+      "args": [
+        101,
+        [
+          {
+            "personId": "A",
+            "depositPaise": 1
+          },
+          {
+            "personId": "a",
+            "depositPaise": 1
+          }
+        ]
+      ],
+      "expected": {
+        "A": 50,
+        "a": 51
+      }
+    },
+    {
+      "operation": "split",
+      "args": [
+        10000000000,
+        [
+          {
+            "personId": "A",
+            "depositPaise": 1
+          },
+          {
+            "personId": "a",
+            "depositPaise": 1
+          }
+        ]
+      ],
+      "expected": {
+        "A": 5000000000,
+        "a": 5000000000
+      }
+    },
+    {
+      "operation": "visit",
+      "args": [
+        {
+          "visit": {
+            "status": "booked",
+            "at": 1790000000000
+          },
+          "secret": {
+            "code": "4821"
+          },
+          "code": " 4821 ",
+          "nowMs": 1790000000000
+        }
+      ],
+      "expected": null
+    },
+    {
+      "operation": "visit",
+      "args": [
+        {
+          "visit": {
+            "status": "booked",
+            "at": 1790000000000
+          },
+          "secret": {
+            "code": "4821"
+          },
+          "code": " 4821 ",
+          "nowMs": 1790086400000
+        }
+      ],
+      "expected": null
+    },
+    {
+      "operation": "visit",
+      "args": [
+        {
+          "visit": {
+            "status": "booked",
+            "at": 1790000000000
+          },
+          "secret": {
+            "code": "4821"
+          },
+          "code": " 4821 ",
+          "nowMs": 1790086400001
+        }
+      ],
+      "expected": "window"
+    },
+    {
+      "operation": "email",
+      "args": [
+        "﻿ PERSON@EXAMPLE.TEST  "
+      ],
+      "expected": "person@example.test"
+    },
+    {
+      "operation": "email",
+      "args": [
+        "bad-email"
+      ],
+      "errorCode": "invalid-argument"
+    },
+    {
+      "operation": "email",
+      "args": [
+        "person@example.test"
+      ],
+      "expected": "person@example.test"
+    }
+  ]
+}

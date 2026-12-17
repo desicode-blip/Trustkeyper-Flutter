@@ -1,6 +1,6 @@
 # TrustKeyper Website – Developer Guide
 
-Last updated: 1 November 2026 (evening, change log up to CHG-056) · Owner: Aman Maheshwari · Readers: developers and AI agents
+Backend migration updated: 17 December 2026; website design notes below retain their 1 November context · Owner: Aman Maheshwari · Readers: developers and AI agents
 
 The new trustkeyper.com website and its backend are **built and tested**. This guide explains what was done, what the developer still has to do before go-live, and the decisions behind it.
 
@@ -122,7 +122,7 @@ On the homepage the form sits beside a photo that resizes with it (desktop, 901 
 On any host other than `trustkeyper.com`, the form does **not** call the backend for codes and accepts **123456** (a yellow note says so). On trustkeyper.com this switches off automatically (`OTP_PREVIEW` in `website.js`). For a staging domain, keep preview on or add the host to that check.
 
 ### 4.3 Backend (`api/`)
-A Dart server (Dart is the language Flutter uses) with three endpoints. It is complete, passes 18 automated tests, and needs no code changes.
+A Python 3.14 / Flask server with the same three JSON endpoints plus `/healthz`. The Python suite currently has 31 passing cases. The API entrypoint is `api/wsgi.py`; implementation is in `api/web_api/`. See `../../docs/python-backend-migration.md` for local setup, migration boundaries and release checks.
 
 | Endpoint | Request | Response |
 |---|---|---|
@@ -184,7 +184,7 @@ Host `site/dist/` and add the rewrite from `api/firebase.hosting.example.json` s
 
 ## 6. Considerations and decisions
 
-- **Backend language.** Aman asked for the backend in Dart. The repo's existing Firebase Functions are in Node, so this adds a second backend runtime (Cloud Run). It is self-contained in `website/api/`. If the team prefers one runtime, the same three endpoints can be ported to Functions; the website would not change.
+- **Backend language.** Following Ajay's 17 December instruction, both the Firebase backend and this Cloud Run API now use Python. Flutter remains Dart. The API paths, signed contact-proof format and website JavaScript contract are preserved. Local test senders keep synthetic messages in memory and never print verification codes.
 - **Separate from the app.** Nothing under `apps/`, `functions/`, or the root Firebase config was changed.
 - **Pushed directly to `staging`.** `AGENTS.md` asks for feature branches; by the owner's standing instruction this folder was pushed to `staging` directly (as with the change log's earlier entries). No CI workflow exists, so the push deploys nothing.
 - **"Broker" internals.** Visitors only see "Property Agent". Internal IDs and the form's role value stay `broker` so stored data and the backend stay consistent.
@@ -235,8 +235,8 @@ website/
 │       ├── builder.css             builders page
 │       └── assets/                 images, fonts, original compiled CSS
 └── api/
-    ├── bin/server.dart             entry point
-    ├── lib/src/                    api, security, store, firestore_store, senders, config
-    ├── test/api_test.dart          18 tests
+    ├── wsgi.py                     Python WSGI entry point
+    ├── web_api/                    Flask app, security, atomic stores, senders, config
+    ├── test_python/test_api.py     31 Python cases
     ├── Dockerfile · deploy.sh · firebase.hosting.example.json · .env.example
 ```

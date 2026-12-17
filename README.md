@@ -1,4 +1,4 @@
-# TrustKeyper — Flutter + Firebase
+# TrustKeyper — Flutter + Firebase / Python
 
 ## Start on a Mac / iPhone
 
@@ -28,7 +28,7 @@ not deleted by this cleanup.
 
 ## Setup
 
-Use Flutter 3.38.6 / Dart 3.10, Node.js 22, Java 17 and the Android SDK. Java 21
+Use Flutter 3.38.6 / Dart 3.10, Python 3.14, Node.js 22 for tooling, Java 17 and the Android SDK. Java 21
 is required for the Firebase emulator suite. Add Flutter, Node, Java and the
 Firebase CLI to PATH. From the project root:
 
@@ -54,8 +54,15 @@ npm run test:rules
 npm run build:web
 ```
 
-Backend dependencies and their lockfile belong to `functions`; the root npm
-manifest only provides commands and has no application dependencies. No pnpm,
+Firebase runs the Python entrypoint `functions/main.py`; `functions/requirements.txt`
+pins its dependencies. The website API also runs Python. The 89 existing function
+names and Flutter payload contracts are preserved. See
+[the backend migration guide](docs/python-backend-migration.md) for setup,
+verification, source scope and staging release steps.
+
+`functions/reference_js` retains excluded JavaScript regression fixtures only.
+Use `npm run setup:rules` before `npm run test:reference` or `npm run test:rules`.
+The root npm manifest only provides commands and has no application dependencies. No pnpm,
 Docker/Postgres, Expo or Vercel setup is needed. Emulator tests explicitly use
 `demo-trustkeyper-rules`, not the production project.
 

@@ -6,11 +6,20 @@ enter the same app's scoped document-request flow. The offline UI Test entry
 uses synthetic gateways and a separate debug-only Android package.
 
 Firebase Authentication identifies users; Firestore stores participant-scoped
-records. Firestore and Storage rules enforce access boundaries. Node.js 22
-Cloud Functions in `functions` handle privileged identity, document, agreement,
+records. Firestore and Storage rules enforce access boundaries. Python 3.14
+Cloud Functions in `functions/backend`, registered by `functions/main.py`, handle privileged identity, document, agreement,
 notification and lifecycle operations. Firebase Hosting serves
 `apps/flutter_app/build/web` with SPA fallback and cache-revalidation headers.
 The functions codebase remains `authentication` for selected deployments.
+
+The newer broker mobile and owner/tenant web journeys use `main_tk2.dart` and
+`main_tk2_web.dart` in the same Flutter package. The existing callable names,
+roles, Firestore document shapes, file grants and Test payment gates are retained
+by the Python migration. Native Firebase Admin SDK adapters handle transactions,
+Auth, private Storage copies and push delivery. The public marketing website's
+four-route API is Python/Flask on Cloud Run in `website/api/web_api`.
+`functions/reference_js` is test-only reference code, excluded from deployment.
+See `docs/python-backend-migration.md` for limitations and staging acceptance.
 
 Client state must not authorize an account merge, signed agreement, payment,
 payout or beneficiary verification. Administrators publish actual externally

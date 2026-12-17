@@ -22,8 +22,8 @@ async function main() {
     if (!result.payload?.data) throw new Error('The test credential is unavailable.');
     return Buffer.from(result.payload.data, 'base64').toString('utf8').trim();
   }
-  const { razorpayRouteTestProvider } = await import(pathToFileURL(path.join(__dirname, '../functions/razorpay-route-test-provider.js')));
-  const provider = razorpayRouteTestProvider(await secret('RAZORPAY_TEST_KEY_ID'), await secret('RAZORPAY_TEST_KEY_SECRET'));
+  const credentials = { keyId: await secret('RAZORPAY_TEST_KEY_ID'), keySecret: await secret('RAZORPAY_TEST_KEY_SECRET') };
+  const provider = require('./python-provider.cjs').provider('route', credentials);
   const result = await provider.readiness(accountId, productId);
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (!result.ready) throw new Error('The Test Route destination is not activated. No account, order, transfer or settlement was changed.');

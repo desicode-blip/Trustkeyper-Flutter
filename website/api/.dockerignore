@@ -1,5 +1,10 @@
-.dart_tool/
 build/
-test/
+test_python/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
 *.md
 .env*
+.git/
