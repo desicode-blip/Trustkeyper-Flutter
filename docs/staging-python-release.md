@@ -1,6 +1,6 @@
 # Python staging release
 
-Application source: `fbad2f7` on `codex/python-backend`. Verification: `2026-12-18T15:45:05.542Z`. This release targets **trustkeyper-app-staging**. Production was not promoted or deployed.
+APK application source: `fbad2f7`. Complete project source is published on `staging`; the APK and checksum are attached to the [staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-python-2.0.0-47-fbad2f7). Verification: `2026-12-18T15:45:05.542Z`. This release targets **trustkeyper-app-staging**. Production was not promoted or deployed.
 
 | Component | Verified result |
 |---|---|
@@ -34,7 +34,7 @@ The organisation disallows public `allUsers` IAM bindings. Callable/HTTP service
 
 ## Android artifact
 
-[Signed staging APK](/D:/Trustkeyper/Project/output/releases/staging-python-fbad2f7/TrustKeyper-staging-2.0.0+47.apk)
+[Signed staging APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-python-2.0.0-47-fbad2f7/TrustKeyper-staging-2.0.0%2B47.apk)
 
 - Application: **TrustKeyper**, package `com.trustkeyper.mobile`, version **2.0.0+47**.
 - Source commit: `fbad2f7`; size: **83.1 MiB**.

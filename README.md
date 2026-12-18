@@ -1,5 +1,13 @@
 # TrustKeyper — Flutter + Firebase / Python
 
+## Staging testing
+
+The complete Python migration is on the `staging` branch.
+[Download the signed TrustKeyper Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-python-2.0.0-47-fbad2f7/TrustKeyper-staging-2.0.0%2B47.apk) or open
+[the staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-python-2.0.0-47-fbad2f7) for its checksum and testing notes.
+The [staging web app](https://trustkeyper-tk2-staging.web.app/) is deployed.
+See [Aman's staging handoff](docs/staging-access.md) for source checkout, backend status and Mac setup.
+
 ## Start on a Mac / iPhone
 
 Clone `https://github.com/desicode-blip/Trustkeyper-Flutter.git`, install the
