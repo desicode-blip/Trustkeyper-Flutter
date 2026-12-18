@@ -60,7 +60,7 @@ names and Flutter payload contracts are preserved. See
 [the backend migration guide](docs/python-backend-migration.md) for setup,
 verification, source scope and staging release steps.
 
-`functions/reference_js` retains excluded JavaScript regression fixtures only.
+`tests/backend_reference` retains excluded JavaScript regression fixtures only.
 Use `npm run setup:rules` before `npm run test:reference` or `npm run test:rules`.
 The root npm manifest only provides commands and has no application dependencies. No pnpm,
 Docker/Postgres, Expo or Vercel setup is needed. Emulator tests explicitly use
@@ -86,11 +86,15 @@ upload to Play or install either app. See the current platform guide,
 binaries are retained locally in `output/releases/build46`; they predate the
 version-47 iOS preparation and are not fresh version-47 binaries.
 
+See [project structure and debugging](docs/project-structure.md) for dependency boundaries, feature ownership and tracing commands.
+
 ## Project map
 
 - `apps/flutter_app/`: app, shared assets and Flutter tests.
-- `functions/`: trusted backend, unit and emulator integration tests.
-- `firebase.json`, `.firebaserc`, `firestore.*`, `storage.rules`: Firebase configuration.
+- `functions/`: Python API handlers, domain services and infrastructure adapters.
+- `database/`: Firestore/Storage policies and Firestore indexes.
+- `tests/`: Python backend, website, emulator and JavaScript reference suites.
+- `firebase.json`, `.firebaserc`: environment and deployment configuration.
 - `scripts/`: Flutter/Firebase build, verification, device and design utilities.
 - `docs/`: product coverage, testing guides and historical build evidence.
 - `output/`: ignored local designs, requirements, release evidence and tooling;

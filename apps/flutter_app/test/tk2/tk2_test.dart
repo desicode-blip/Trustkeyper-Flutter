@@ -317,7 +317,7 @@ void main() {
       }
       expect(doc['ph'], ['https://firebasestorage.googleapis.com/p.jpg']);
       // Same list as publicOnly() in firestore.rules: keep them in step.
-      final rules = File('../../firestore.rules').readAsStringSync();
+      final rules = File('../../database/firestore.rules').readAsStringSync();
       final allowed = RegExp(
         r"publicOnly\(\) \{\s*return request\.resource\.data\.keys\(\)\.hasOnly\(\[([^\]]+)\]\)",
       ).firstMatch(rules)!.group(1)!.split(',').map((k) => k.trim().replaceAll("'", '')).toSet();

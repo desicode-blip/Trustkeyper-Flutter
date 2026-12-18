@@ -1,0 +1,1091 @@
+{
+  "sourceCommit": "d2f7212",
+  "functions": {
+    "addAccountRole": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "add"
+    },
+    "approveRepairQuote": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "approve"
+    },
+    "beginAgreementCopyUpload": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "begin"
+    },
+    "beginAgreementImport": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "begin"
+    },
+    "beginDocumentUpload": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "begin"
+    },
+    "beginOwnerContractUpload": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "beginContract"
+    },
+    "beginOwnerPropertyPhotos": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "beginPhotos"
+    },
+    "beginPropertyInspection": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "begin"
+    },
+    "beginRentPayment": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RAZORPAY_TEST_KEY_ID"
+        },
+        {
+          "key": "RAZORPAY_TEST_KEY_SECRET"
+        }
+      ],
+      "action": "begin"
+    },
+    "beginRepairCompletion": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "beginCompletion"
+    },
+    "beginRepairReport": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "begin"
+    },
+    "beginSignedAgreementImport": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "beginSigned"
+    },
+    "changeOwnerPropertyLifecycle": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "change"
+    },
+    "closeAccount": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "close"
+    },
+    "completeAgreementCopyUpload": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "complete"
+    },
+    "completeAgreementImport": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "complete"
+    },
+    "completeDocumentUpload": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "complete"
+    },
+    "completeOwnerContractUpload": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "completeContract"
+    },
+    "completeOwnerPropertyPhotos": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "completePhotos"
+    },
+    "completeRepair": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "complete"
+    },
+    "confirmRentPayment": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RAZORPAY_TEST_KEY_ID"
+        },
+        {
+          "key": "RAZORPAY_TEST_KEY_SECRET"
+        }
+      ],
+      "action": "confirm"
+    },
+    "confirmRepairOutcome": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "confirm"
+    },
+    "createAgreementRenewal": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "create"
+    },
+    "createDocumentRequest": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "create"
+    },
+    "createInspectionRepair": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "fromPhoto"
+    },
+    "enquireOwnerListing": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "enquire"
+    },
+    "finishAccountClosure": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "finish"
+    },
+    "issueKeyConfirmationCode": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "issueCode"
+    },
+    "issueKeyReturnCode": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "issueCode"
+    },
+    "listAccountClosures": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "list"
+    },
+    "listAgreementImports": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "list"
+    },
+    "listManagerCallbacks": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "list"
+    },
+    "listOwnerProperties": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "list"
+    },
+    "listPropertyInspections": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "list"
+    },
+    "listTenantSetupRequests": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "list"
+    },
+    "prepareAgreementApproval": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "prepare"
+    },
+    "quoteRentPayment": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RAZORPAY_TEST_KEY_ID"
+        },
+        {
+          "key": "RAZORPAY_TEST_KEY_SECRET"
+        }
+      ],
+      "action": "quote"
+    },
+    "razorpayTestWebhook": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RAZORPAY_TEST_KEY_ID"
+        },
+        {
+          "key": "RAZORPAY_TEST_KEY_SECRET"
+        },
+        {
+          "key": "RAZORPAY_TEST_WEBHOOK_SECRET"
+        }
+      ]
+    },
+    "readAccountClosure": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readAccountProfile": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readAccountRoles": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readAgreementApproval": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readAgreementCopy": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readAgreementImport": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readDocumentRequest": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readManagerCallback": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readMoveOut": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readOwnerContract": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "readContract"
+    },
+    "readOwnerProperty": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readOwnerPropertyPhoto": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "readPhoto"
+    },
+    "readPropertyInspectionPhoto": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "readPhoto"
+    },
+    "readPublicOwnerListing": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "readPublic"
+    },
+    "readRepair": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readRepairEvidence": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "readFile"
+    },
+    "readRepairPhoto": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "readPhoto"
+    },
+    "readTenancy": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "readTenantSetup": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "read"
+    },
+    "reconcileRentPayment": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RAZORPAY_TEST_KEY_ID"
+        },
+        {
+          "key": "RAZORPAY_TEST_KEY_SECRET"
+        }
+      ],
+      "action": "reconcile"
+    },
+    "recordAgreementImport": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "record"
+    },
+    "recordAgreementReview": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "record"
+    },
+    "recordDocumentRequest": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "record"
+    },
+    "recordManagerCallback": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "record"
+    },
+    "recordMoveOutAction": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "record"
+    },
+    "recordOwnerPropertyCheck": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "recordCheck"
+    },
+    "recordRepairQuote": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "quote"
+    },
+    "recordTenancyAction": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "record"
+    },
+    "recordTenantSetup": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "record"
+    },
+    "replyToAgreementApproval": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "reply"
+    },
+    "requestAccountEmailOtp": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 60,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RESEND_API_KEY"
+        },
+        {
+          "key": "EMAIL_OTP_SECRET"
+        }
+      ]
+    },
+    "requestAgreementReview": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "submit"
+    },
+    "requestEmailOtp": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 60,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RESEND_API_KEY"
+        },
+        {
+          "key": "EMAIL_OTP_SECRET"
+        }
+      ]
+    },
+    "requestOwnerPropertyPlan": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "requestPlan"
+    },
+    "requestProfileEmailOtp": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 60,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RESEND_API_KEY"
+        },
+        {
+          "key": "EMAIL_OTP_SECRET"
+        }
+      ]
+    },
+    "resolveTenantSetupRequest": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "resolve"
+    },
+    "restoreClosedAccount": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "restore"
+    },
+    "reviewPropertyInspection": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "review"
+    },
+    "saveAccountProfile": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "save"
+    },
+    "saveOwnerPropertyStep": {
+      "availableMemoryMb": 512,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "action": "save"
+    },
+    "scheduleRepairVisit": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "schedule"
+    },
+    "selectAccountRole": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 30,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "select"
+    },
+    "sendBrokerUpdatePush": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ]
+    },
+    "submitPropertyInspection": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "submit"
+    },
+    "submitRepairReport": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ],
+      "action": "submit"
+    },
+    "tk2ConfirmVisit": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 20,
+      "minInstances": null,
+      "maxInstances": 5,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ]
+    },
+    "tk2FinalizeFile": {
+      "availableMemoryMb": null,
+      "timeoutSeconds": 60,
+      "minInstances": null,
+      "maxInstances": 5,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ]
+    },
+    "tk2Preview": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 15,
+      "minInstances": null,
+      "maxInstances": 5,
+      "concurrency": null,
+      "region": [
+        "asia-south1"
+      ]
+    },
+    "verifyAccountEmailOtp": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 60,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RESEND_API_KEY"
+        },
+        {
+          "key": "EMAIL_OTP_SECRET"
+        }
+      ]
+    },
+    "verifyEmailOtp": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 60,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RESEND_API_KEY"
+        },
+        {
+          "key": "EMAIL_OTP_SECRET"
+        }
+      ]
+    },
+    "verifyProfileEmailOtp": {
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 60,
+      "minInstances": null,
+      "maxInstances": 3,
+      "concurrency": 1,
+      "cpu": "gcf_gen1",
+      "region": [
+        "asia-south1"
+      ],
+      "secretEnvironmentVariables": [
+        {
+          "key": "RESEND_API_KEY"
+        },
+        {
+          "key": "EMAIL_OTP_SECRET"
+        }
+      ]
+    }
+  }
+}

@@ -8,16 +8,7 @@
         "venv",
         "__pycache__",
         "*.pyc",
-        "test",
-        "test_ported",
-        "test_python",
-        "test_emulator",
-        "rules-test",
-        "reference_js",
-        "package.json",
-        "package-lock.json",
         "requirements-dev.txt",
-        "pytest.ini",
         "*.log",
         ".env.local",
         ".secret.local",
@@ -27,11 +18,11 @@
     }
   ],
   "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
+    "rules": "database/firestore.rules",
+    "indexes": "database/firestore.indexes.json"
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "database/storage.rules"
   },
   "emulators": {
     "auth": {

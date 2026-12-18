@@ -1,8 +1,9 @@
 # Project Housekeeping
 
-- The only supported stack is Flutter in `apps/flutter_app` and Firebase in
-  `functions` plus root configuration/rules. The old application was removed
-  locally on 15 October 2026. Do not restore its packages or deployment setup.
+- The only supported stack is Flutter in `apps/flutter_app` and Python/Firebase in
+  `functions`, the Python website API in `website/api`, root deployment
+  configuration and access rules/indexes in `database/`. The old application
+  was removed locally on 15 October 2026. Do not restore its packages or deployment setup.
 - `D:\Trustkeyper\Project` is the primary Flutter/Firebase checkout. Keep upload
   signing material outside the repository; release scripts resolve it from
   `TRUSTKEYPER_SIGNING_CREDENTIALS_FILE` or the user's private signing directory.

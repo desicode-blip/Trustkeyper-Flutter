@@ -10,10 +10,10 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "functions"))
-from backend.compat import _clean_json, resolve
-from backend.razorpay_test_provider import razorpayTestProvider
-from backend.razorpay_route_test_provider import razorpayRouteTestProvider
-from backend.rent_payments import validPaymentSignature
+from backend.shared.compat import _clean_json, resolve
+from backend.infrastructure.payments.razorpay_test_provider import razorpayTestProvider
+from backend.infrastructure.payments.razorpay_route_test_provider import razorpayRouteTestProvider
+from backend.domain.payments.rent_payments import validPaymentSignature
 
 
 async def execute(value):

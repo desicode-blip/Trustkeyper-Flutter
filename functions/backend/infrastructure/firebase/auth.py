@@ -1,0 +1,81 @@
+"""infrastructure / firebase / auth: one infrastructure responsibility."""
+
+import asyncio
+from functools import partial
+from firebase_admin import auth
+from backend.shared.compat import DomainError, UNDEFINED, async_function
+
+
+def _auth_user(value):
+    return {
+        "uid": value.uid,
+        "email": value.email,
+        "emailVerified": value.email_verified,
+        "phoneNumber": value.phone_number,
+        "displayName": value.display_name,
+        "disabled": value.disabled,
+        "customClaims": value.custom_claims or {},
+        "providerData": [
+            {"providerId": p.provider_id, "uid": p.uid} for p in value.provider_data
+        ],
+    }
+
+
+def _auth_options(values):
+    names = {
+        "displayName": "display_name",
+        "emailVerified": "email_verified",
+        "phoneNumber": "phone_number",
+        "photoURL": "photo_url",
+    }
+    return {names.get(key, key): value for key, value in values.items()}
+
+
+@async_function
+async def _auth_call(operation, *args):
+    try:
+        if operation == "getUser":
+            return _auth_user(await asyncio.to_thread(auth.get_user, *args))
+        if operation == "getUserByEmail":
+            return _auth_user(await asyncio.to_thread(auth.get_user_by_email, *args))
+        if operation == "createUser":
+            return _auth_user(
+                await asyncio.to_thread(auth.create_user, **_auth_options(args[0]))
+            )
+        if operation == "updateUser":
+            return _auth_user(
+                await asyncio.to_thread(
+                    auth.update_user, args[0], **_auth_options(args[1])
+                )
+            )
+        if operation == "createCustomToken":
+            token = await asyncio.to_thread(auth.create_custom_token, *args)
+            return token.decode("utf-8") if isinstance(token, bytes) else token
+        if operation == "revokeRefreshTokens":
+            await asyncio.to_thread(auth.revoke_refresh_tokens, *args)
+            return UNDEFINED
+        raise ValueError("Unsupported identity operation")
+    except auth.UserNotFoundError as error:
+        raise DomainError("auth/user-not-found", "Identity not found.") from error
+    except auth.EmailAlreadyExistsError as error:
+        raise DomainError(
+            "auth/email-already-exists", "Identity already exists."
+        ) from error
+    except auth.PhoneNumberAlreadyExistsError as error:
+        raise DomainError(
+            "auth/phone-number-already-exists", "Identity already exists."
+        ) from error
+
+
+def getAuth(*_):
+    return {
+        name: partial(_auth_call, name)
+        for name in [
+            "getUser",
+            "getUserByEmail",
+            "createUser",
+            "updateUser",
+            "createCustomToken",
+            "revokeRefreshTokens",
+        ]
+    }

@@ -18,7 +18,7 @@ roles, Firestore document shapes, file grants and Test payment gates are retaine
 by the Python migration. Native Firebase Admin SDK adapters handle transactions,
 Auth, private Storage copies and push delivery. The public marketing website's
 four-route API is Python/Flask on Cloud Run in `website/api/web_api`.
-`functions/reference_js` is test-only reference code, excluded from deployment.
+`tests/backend_reference` is test-only reference code, excluded from deployment.
 See `docs/python-backend-migration.md` for limitations and staging acceptance.
 
 Client state must not authorize an account merge, signed agreement, payment,
@@ -36,3 +36,5 @@ Supabase client or Vercel build. Historical local code/data were archived, not
 automatically migrated into Firebase. Remote services, DNS and customer records
 remain unchanged. See `docs/handoff-status.md` and
 `docs/product-requirements-coverage.md` for current product acceptance.
+
+See [project structure](docs/project-structure.md) for the API/domain/infrastructure boundaries and [database ownership](database/README.md) for policies. The client still uses Firebase directly for permitted reads/writes; privileged operations pass through the Python API.

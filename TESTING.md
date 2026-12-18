@@ -29,3 +29,5 @@ These historical counts do not certify every design, live OTP, payout or
 lifecycle. Follow `docs/ios-macos-setup.md` for current cross-platform testing and
 `docs/product-requirements-coverage.md` for remaining acceptance. Use designated
 accounts and harmless fixtures; preserve the original phone app.
+
+Current source boundaries, offline API inspection and targeted debugging commands are in [the project guide](docs/project-structure.md). Python tests are under `tests/backend` and `tests/website`; JavaScript reference/rule clients are under `tests/backend_reference`. Use `npm run setup:rules` before running reference or security-rule suites.

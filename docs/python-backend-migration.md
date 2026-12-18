@@ -38,17 +38,20 @@ verification or previously planned product features.
 
 | Location | Responsibility |
 |---|---|
-| `functions/backend/` | Python identity, documents, agreements, tenancy, repairs, inspections, payments and TK2 services |
-| `functions/backend/firebase_bridge.py` | Official Python Firebase SDK adapters, native Firestore transactions, Auth, private Storage and FCM; endpoint registration |
-| `functions/backend/compat.py` | Explicit undefined/null, strict validation, date, canonical JSON, array and exact arithmetic compatibility |
-| `functions/backend/crypto.py` | Python standard-library HMAC, hashes, secure randomness and constant-time comparison |
-| `functions/backend/pdf.py` | pypdf, Pillow and ReportLab; private PDF validation, merging and camera orientation |
-| `functions/api-contracts.json` | Frozen staging endpoint inventory for regression checks |
-| `functions/test_ported/` | The original 265 domain characterization cases carried into Python |
-| `functions/test_python/` | Independent native SDK, crypto, security and manifest checks |
-| `functions/test_emulator/` | Actual local Python SDK and transport acceptance |
-| `functions/reference_js/` | Frozen test-only JavaScript baseline, original unit tests and Firebase rule-test clients; excluded from deployment |
-| `website/api/web_api/` | Python website HTTP app, configuration, atomic OTP stores and delivery adapters |
+| `functions/backend/api/` | Transport, named feature API modules and explicit endpoint registry |
+| `functions/backend/domain/` | Framework-independent identity, agreement, tenancy, repair, inspection and payment rules |
+| `functions/backend/infrastructure/repositories/` | Database queries and transaction units of work |
+| `functions/backend/infrastructure/firebase/` | Official Python Firebase SDK adapters, native Firestore transactions, Auth, private Storage and FCM; API transport owns endpoint registration |
+| `functions/backend/shared/compat.py` | Explicit undefined/null, strict validation, date, canonical JSON, array and exact arithmetic compatibility |
+| `functions/backend/shared/crypto.py` | Python standard-library HMAC, hashes, secure randomness and constant-time comparison |
+| `functions/backend/infrastructure/files/pdf.py` | pypdf, Pillow and ReportLab; private PDF validation, merging and camera orientation |
+| `functions/backend/api/function_catalog.json` | Frozen staging endpoint inventory for regression checks |
+| `tests/backend/test_ported/` | The original 265 domain characterization cases carried into Python |
+| `tests/backend/unit/` | Independent native SDK, crypto, security and manifest checks |
+| `tests/backend/emulator/` | Actual local Python SDK and transport acceptance |
+| `tests/backend_reference/` | Frozen test-only JavaScript baseline, original unit tests and Firebase rule-test clients; excluded from deployment |
+| `website/api/web_api/` | Separate HTTP, domain, persistence and delivery integration packages |
+| `database/` | Client access rules and Firestore index configuration |
 
 The initial domain conversion used AST-assisted translation, followed by
 native adapter implementation and regression checks. The resulting business
@@ -167,3 +170,7 @@ Python runtime support and runtime configuration are documented by
 [Google Cloud](https://docs.cloud.google.com/functions/docs/runtime-support).
 Local Windows verification does not certify an iOS build, a Cloud Run container
 build on Linux, live provider delivery or commercial/payment compliance.
+
+## Structure cleanup, 18 December 2026
+
+The migration is now organized by API, feature domain and infrastructure. Tests and JavaScript reference modules are outside the Functions upload root. Policy files moved unchanged to `database/` and both Firebase configurations use the new paths. See [project structure and debugging](project-structure.md) for the current map. Earlier validation counts above describe the original migration; [structure validation](structure-cleanup-validation.md) records checks for this cleanup.

@@ -75,7 +75,7 @@ How it fits together:
 | `lib/src/tk2/tk2_link.dart` | `tk2PublicPayload`: the only listing fields tenants may see |
 | `lib/src/tkweb/*` | Tenant and owner web screens, login (`tkweb_auth.dart`), session |
 | `functions/tk2.js` | `tk2ConfirmVisit` (visit code check) |
-| `firestore.rules`, `storage.rules` | `tk2…` blocks, added before the final deny-all |
+| `database/firestore.rules`, `database/storage.rules` | `tk2…` blocks, added before the final deny-all |
 | `firebase.tk2.json` | Hosting for the web app (target `tk2`), separate from the main app's hosting |
 | `scripts/tk2-build.sh` | Build and deploy commands |
 | `apps/flutter_app/tk2_cloud.example.json` | Settings template; copy it to `tk2_cloud.json` (git-ignored) |
@@ -100,7 +100,7 @@ Privacy rules the code and the rules enforce:
 
 - Tenants never see the door number, full address, owner name or number, keys or
   notes. The public doc may only have the keys listed in `publicOnly()` in
-  `firestore.rules`. A Flutter test checks that the code and the rules list match.
+  `database/firestore.rules`. A Flutter test checks that the code and the rules list match.
 - Visit fee is ₹0–500. A booking must match the listing's fee and broker, and only
   while the listing is `active`.
 - Only `tk2ConfirmVisit` can set a visit to `done`. The broker never sees the code.
@@ -331,7 +331,7 @@ Still test-only or pending in the deal:
 ## 7. How to change things safely
 
 - The shape of a public listing lives in two places: `tk2PublicPayload`
-  (`tk2_link.dart`) and `publicOnly()` (`firestore.rules`). Change both. The Flutter
+  (`tk2_link.dart`) and `publicOnly()` (`database/firestore.rules`). Change both. The Flutter
   test fails if they drift.
 - Money rules live in `Tk2Visit` (`tk2_store.dart`). Server checks live in
   `functions/tk2.js` and the rules.

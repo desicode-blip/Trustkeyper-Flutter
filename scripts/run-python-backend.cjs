@@ -22,11 +22,12 @@ if (action === 'setup') {
 } else {
   if (!fs.existsSync(python)) throw new Error('Run npm run setup:backend first.');
   const actions = {
-    test: ['-m', 'pytest', '-q', 'test_ported', 'test_python', '../website/api/test_python'],
-    'test-web': ['-m', 'pytest', '-q', '../website/api/test_python'],
-    'test-emulator': ['-m', 'pytest', '-q', 'test_emulator'],
-    check: ['-m', 'compileall', '-q', 'backend', 'main.py', '../website/api/web_api'],
+    test: ['-m', 'pytest', '-q', 'tests/backend/test_ported', 'tests/backend/unit', 'tests/website'],
+    'test-web': ['-m', 'pytest', '-q', 'tests/website'],
+    'test-emulator': ['-m', 'pytest', '-q', 'tests/backend/emulator'],
+    check: ['-m', 'compileall', '-q', 'functions/backend', 'functions/main.py', 'website/api/web_api'],
+    inspect: ['scripts/describe-endpoint.py'],
   };
   if (!actions[action]) throw new Error(`Unknown backend action: ${action}`);
-  run(python, actions[action].concat(process.argv.slice(3)), backend);
+  run(python, actions[action].concat(process.argv.slice(3)), root);
 }

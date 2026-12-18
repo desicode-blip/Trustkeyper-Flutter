@@ -17,9 +17,10 @@ if (fs.existsSync(environment)) {
   fs.symlinkSync(environment, path.join(source, 'venv'), process.platform === 'win32' ? 'junction' : 'dir');
 }
 fs.writeFileSync(path.join(source, 'main.py'),
-  'from backend import tk2_callables\nfrom backend.firebase_bridge import Endpoint, bind_export\n' +
-  'for name, endpoint in vars(tk2_callables).copy().items():\n' +
-  '    if isinstance(endpoint, Endpoint):\n        globals()[name] = bind_export(name, endpoint)\n');
+  'from backend.infrastructure.firebase.app import initializeApp\n' +
+  'from backend.api.tk2 import ENDPOINTS\nfrom backend.api.transport import bind_export\n' +
+  'initializeApp()\nfor name, endpoint in ENDPOINTS.items():\n' +
+  '    globals()[name] = bind_export(name, endpoint)\n');
 
 const config = {
   functions: [{ source: 'functions', runtime: 'python314', codebase: 'authentication',

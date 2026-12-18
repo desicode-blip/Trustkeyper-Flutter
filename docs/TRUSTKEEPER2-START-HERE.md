@@ -49,7 +49,7 @@ Tests: `apps/flutter_app/test/tk2/` (46: `tk2_test.dart`, `tk2_deal_test.dart`, 
 ## Product rules (don't break)
 1. Never show tenants the door number, full address, owner name or number, key status or private note.
    - This applies everywhere: card, share message, link and booking.
-   - With the backend, `tk2PublicPayload` and `publicOnly()` in `firestore.rules` must match. A test checks this.
+   - With the backend, `tk2PublicPayload` and `publicOnly()` in `database/firestore.rules` must match. A test checks this.
 2. Card heading = society name, else area. Never the broker's own label.
 3. Visit fee ₹0–500. ₹0 = free visit.
 4. Reuse the main app's screens and flows exactly. Change only what Aman asks, only where he asks.

@@ -17,13 +17,14 @@
     "test:backend": "node scripts/run-python-backend.cjs test",
     "test:tooling": "node --test scripts/test/*.test.cjs && node scripts/test-web-bootstrap.cjs",
     "test:flutter": "cd apps/flutter_app && flutter test --concurrency=1",
-    "test:rules": "firebase emulators:exec --project demo-trustkeyper-rules --only auth,firestore,storage \"npm --prefix functions/reference_js run test:rules\"",
+    "test:rules": "firebase emulators:exec --project demo-trustkeyper-rules --only auth,firestore,storage \"npm --prefix tests/backend_reference run test:rules\"",
     "check:web-sdk": "node scripts/check-firebase-web-sdk.cjs",
     "check:ios": "node scripts/check-ios-configuration.cjs",
     "build:web": "npm run check:web-sdk && cd apps/flutter_app && flutter build web --release --no-wasm-dry-run",
-    "setup:rules": "npm --prefix functions/reference_js ci",
-    "test:reference": "npm --prefix functions/reference_js test",
+    "setup:rules": "npm --prefix tests/backend_reference ci",
+    "test:reference": "npm --prefix tests/backend_reference test",
     "test:website": "node scripts/run-python-backend.cjs test-web",
-    "check:backend": "node scripts/run-python-backend.cjs check"
+    "check:backend": "node scripts/run-python-backend.cjs check",
+    "inspect:api": "node scripts/run-python-backend.cjs inspect"
   }
 }

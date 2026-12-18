@@ -44,12 +44,15 @@ test('Firebase configuration points exclusively at the retained app and backend'
   for (const relative of [config.firestore.rules, config.firestore.indexes, config.storage.rules]) {
     assert.ok(fs.existsSync(path.join(root, relative)));
   }
-  const backend = readJson('functions/reference_js/package.json');
+  const backend = readJson('tests/backend_reference/package.json');
   assert.equal(config.functions[0].runtime, 'python314');
   assert.equal(fs.existsSync(path.join(root, 'functions/package.json')), false);
   assert.equal(backend.main, undefined);
   assert.equal(backend.dependencies, undefined);
-  assert.ok(config.functions[0].ignore.includes('reference_js'));
+  assert.equal(fs.existsSync(path.join(root, 'functions/reference_js')), false);
+  assert.equal(config.firestore.rules, 'database/firestore.rules');
+  assert.equal(config.firestore.indexes, 'database/firestore.indexes.json');
+  assert.equal(config.storage.rules, 'database/storage.rules');
   assert.ok(config.functions[0].ignore.includes('venv'));
   const requirements = fs.readFileSync(path.join(root, 'functions/requirements.txt'), 'utf8');
   assert.ok(requirements.includes('firebase-functions=='));

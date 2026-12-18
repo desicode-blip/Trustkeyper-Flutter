@@ -1,5 +1,21 @@
 # Handoff Reconciliation
 
+## Python migration structure cleanup (18 December 2026, local branch)
+
+`codex/python-backend` now separates Firebase API handlers, feature domain rules,
+repositories and SDK/provider adapters. Website HTTP/domain/persistence/delivery
+modules are separate too. Access policies and indexes are in `database/`; tests
+and the JavaScript reference corpus are in `tests/`, outside deployable sources.
+Flutter managed-document uploads and account-scoped URL caching have a data
+gateway rather than constructing Storage requests inside a screen.
+
+See [project ownership and debugging](project-structure.md),
+[structure validation](structure-cleanup-validation.md) and
+[the migration release procedure](python-backend-migration.md). This local work
+has not been pushed or deployed. Staging acceptance, the inherited iOS preflight
+failures and actual Mac/provider/release checks remain outstanding. Historical
+deployment and acceptance notes below do not certify the Python runtime.
+
 ## Mac/iOS repository preparation (15 October 2026)
 
 Ajay requested publication to `desicode-blip/Trustkeyper-Flutter` so the same

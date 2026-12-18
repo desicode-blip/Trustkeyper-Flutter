@@ -97,7 +97,7 @@ page), `tkweb_deal.dart` (deal steps).
 
 1. A tenant never sees the door number, full address, owner name/number, keys or
    private notes: not in the message, link, web page or booking. Code:
-   `tk2PublicPayload` (`tk2_link.dart`); rules: `publicOnly()` in `firestore.rules`.
+   `tk2PublicPayload` (`tk2_link.dart`); rules: `publicOnly()` in `database/firestore.rules`.
    A test checks both lists match.
 2. Card heading = society name, else area. Never the broker's own label.
 3. Visit fee ₹0–500 (₹0 = free visit). Only the server function `tk2ConfirmVisit`

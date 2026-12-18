@@ -37,8 +37,9 @@ class _BrokerDeskGateState extends State<BrokerDeskGate> {
       widget.openLink?.call(uri) ?? launchUrl(uri, webOnlyWindowName: '_self');
 
   Future<void> _check() async {
-    if (state != _GateState.checking)
+    if (state != _GateState.checking) {
       setState(() => state = _GateState.checking);
+    }
     try {
       final account = await gateway.read();
       if (!mounted) return;

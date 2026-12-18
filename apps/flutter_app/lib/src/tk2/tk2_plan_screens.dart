@@ -1,11 +1,10 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_colors.dart';
-import 'tk2_cloud.dart';
+import 'data/managed_document_repository.dart';
 import 'tk2_manage.dart';
 import 'tk2_manage_screens.dart';
 import 'tk2_plan.dart';
@@ -1188,7 +1187,7 @@ class _Tk2DocSlotState extends State<Tk2DocSlot> {
     setState(() => busy = true);
     try {
       for (final f in files) {
-        final path = await tk2SaveHouseFile(widget.managedId, f);
+        final path = await managedDocuments.save(widget.managedId, f);
         final m = widget.store.managedHouse(widget.managedId);
         if (m == null) break;
         await widget.store.saveManaged(
@@ -1269,28 +1268,6 @@ class _Tk2DocSlotState extends State<Tk2DocSlot> {
   }
 }
 
-/// Saves a picked file for a managed house and returns where it is.
-Future<String> tk2SaveHouseFile(String managedId, XFile f) async {
-  final uid = Tk2Cloud.uid;
-  if (uid == null) return f.path;
-  final bytes = await f.readAsBytes();
-  final pdf = bytes.length > 4 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46;
-  final png = bytes.length > 4 && bytes[0] == 0x89 && bytes[1] == 0x50;
-  final (type, ext) = pdf ? ('application/pdf', 'pdf') : (png ? ('image/png', 'png') : ('image/jpeg', 'jpg'));
-  // Owner and tenant papers: private to the broker (storage rule tk2/people/{uid}).
-  final path = 'tk2/people/$uid/managed/$managedId/${DateTime.now().millisecondsSinceEpoch}.$ext';
-  await FirebaseStorage.instance.ref(path).putData(bytes, SettableMetadata(contentType: type, cacheControl: 'private, no-store'));
-  return 'cloud:$path';
-}
-
-final _urls = <String, Future<String>>{};
-
-/// A web address for a saved file ('' for a file on this phone).
-Future<String> _url(String path) {
-  if (!path.startsWith('cloud:')) return Future.value('');
-  return _urls.putIfAbsent(path, () => FirebaseStorage.instance.ref(path.substring(6)).getDownloadURL());
-}
-
 class _DocTile extends StatelessWidget {
   const _DocTile({required this.store, required this.managedId, required this.doc});
   final Tk2Store store;
@@ -1298,7 +1275,7 @@ class _DocTile extends StatelessWidget {
   final Tk2HouseDoc doc;
 
   Future<void> _open(BuildContext context) async {
-    final url = await _url(doc.path).catchError((_) => '');
+    final url = await managedDocuments.url(doc.path).catchError((_) => '');
     if (!context.mounted) return;
     if (doc.isPdf && url.isNotEmpty) {
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -1353,7 +1330,7 @@ class _DocTile extends StatelessWidget {
       child: doc.isPdf
           ? const Icon(Icons.picture_as_pdf_outlined, color: AppColors.error)
           : FutureBuilder<String>(
-              future: _url(doc.path).catchError((_) => ''),
+              future: managedDocuments.url(doc.path).catchError((_) => ''),
               builder: (context, snap) {
                 final url = snap.data ?? '';
                 if (url.isEmpty) return const Icon(Icons.image_outlined, color: AppColors.muted);

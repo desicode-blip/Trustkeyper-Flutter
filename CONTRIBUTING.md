@@ -16,7 +16,9 @@ log keys, OTPs, passwords and signing material.
 
 The deployed backend uses Python 3.14, `functions/main.py` and the pinned
 `functions/requirements.txt`. Run `npm run setup:backend` and `npm run test:backend`.
-`functions/reference_js` contains excluded, test-only JavaScript fixtures and
+`tests/backend_reference` contains excluded, test-only JavaScript fixtures and
 the rule-test client dependencies; run `npm run setup:rules` before those tests.
 Flutter dependencies use `apps/flutter_app/pubspec.lock`. Do not reintroduce legacy packages,
 deployment providers or local SQL databases. Keep releases explicit.
+
+Follow [the layer ownership and debugging guide](docs/project-structure.md). Keep SDK queries and file/provider I/O out of domain services and widgets. New trusted mutations belong in a domain service plus its repository/adapter and API module. Database policies/indexes belong in `database/`; tests live outside deployable sources.
