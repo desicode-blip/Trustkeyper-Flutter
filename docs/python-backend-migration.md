@@ -140,9 +140,7 @@ for the inherited iOS preflight failures and unverified release surfaces.
 
 ## Staging release procedure
 
-This branch has not deployed, changed provider settings, sent verification
-messages or moved money. Test-only behavior remains Test-only. Publishing or
-promoting a release is a separate action governed by `AGENTS.md`.
+The staging deployment and its acceptance limits are recorded in [the release receipt](staging-python-release.md). Test-only behavior remains Test-only. Production promotion is a separate action governed by `AGENTS.md`.
 
 1. Recheck the latest staging source, run the complete migration checks and read
    the diff. Confirm the release target is `trustkeyper-app-staging`.

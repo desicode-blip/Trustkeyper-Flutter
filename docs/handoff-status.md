@@ -1,5 +1,9 @@
 # Handoff Reconciliation
 
+## Python staging deployment
+
+All 89 Firebase functions now run Python 3.14 on `trustkeyper-app-staging`; the staging web app and separate Python website API are deployed. See [the verified release receipt](staging-python-release.md) for endpoint checks, Android artifact details, provider settings and remaining acceptance. This supersedes the local-only deployment status in the older migration notes below. Production remains separate.
+
 ## Python migration structure cleanup (18 December 2026, local branch)
 
 `codex/python-backend` now separates Firebase API handlers, feature domain rules,
