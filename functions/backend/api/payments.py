@@ -21,7 +21,7 @@ def payments(request):
         {
             "auth": request.get("auth"),
             "store": RecordRepository(),
-            "provider": razorpayTestProvider(KEY_ID.value(), KEY_SECRET.value()),
+            "provider": razorpayTestProvider(KEY_ID.value, KEY_SECRET.value),
         }
     )
 
@@ -35,7 +35,7 @@ async def webhook(request, response):
             payments(request)["webhook"](
                 request["rawBody"],
                 request["get"]("x-razorpay-signature"),
-                WEBHOOK_SECRET.value(),
+                WEBHOOK_SECRET.value,
                 request["get"]("x-razorpay-event-id"),
             )
         )

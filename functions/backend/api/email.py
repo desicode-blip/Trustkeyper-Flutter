@@ -35,11 +35,11 @@ def otp_service(binding=None, purpose="sign-in"):
             "subjectContext": binding.get("identityContext")
             if binding is not None
             else None,
-            "secret": OTP_SECRET.value(),
+            "secret": OTP_SECRET.value,
             "store": repository,
             "sendMail": createResendEmailSender(
                 {
-                    "apiKey": RESEND_KEY.value(),
+                    "apiKey": RESEND_KEY.value,
                     "from": "TrustKeyper <noreply@trustkeyper.com>",
                 }
             ),
