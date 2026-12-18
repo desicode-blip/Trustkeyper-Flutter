@@ -359,6 +359,7 @@ def test_preflight_health_and_origins(flow):
         .options("/api/contact", headers={"Origin": "https://attacker.invalid"})
         .headers
     )
+    assert flow["client"].get("/health").data == b"ok"
     assert flow["client"].get("/healthz").data == b"ok"
 
 

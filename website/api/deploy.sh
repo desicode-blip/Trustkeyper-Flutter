@@ -27,4 +27,4 @@ gcloud run deploy "$SERVICE" \
   --set-secrets "$secret_bindings"
 
 echo "Deployed. Health check:"
-curl -fsS "$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format 'value(status.url)')/healthz" && echo
+curl -fsS "$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format 'value(status.url)')/health" && echo

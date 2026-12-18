@@ -39,3 +39,5 @@ This setting does not affect the Flutter app's Firebase phone sign-in. Cloud
 deployments still reject memory stores and console delivery. To enable website
 SMS, configure MSG91 credentials/template and select `SMS_PROVIDER=msg91`.
 See [the Python migration guide](../docs/python-backend-migration.md).
+
+Cloud Run health checks use `/health`; `/healthz` remains a local compatibility alias. Google Frontend intercepts reserved paths ending in `z`, so a local `/healthz` success does not verify public cloud routing.

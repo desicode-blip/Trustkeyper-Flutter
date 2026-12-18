@@ -18,7 +18,7 @@ namespaces remain compatible with the staging Flutter clients.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/healthz` | Process health |
+| GET | `/health` (`/healthz` compatibility alias) | Process health; Cloud Run uses `/health` |
 | POST | `/api/otp/send` | Request website phone/email proof |
 | POST | `/api/otp/verify` | Consume a website OTP and obtain a contact token |
 | POST | `/api/contact` | Submit a verified enquiry |

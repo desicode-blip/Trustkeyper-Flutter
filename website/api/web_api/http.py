@@ -56,6 +56,8 @@ def build_http_app(service, config):
         )
         return jsonify({"error": "server_error"}), 500
 
+    # Cloud Run reserves some paths ending in z at its frontend.
+    @app.get("/health")
     @app.get("/healthz")
     def health():
         return "ok"
