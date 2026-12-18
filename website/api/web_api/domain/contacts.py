@@ -35,6 +35,7 @@ TIMINGS = {
 class ContactPolicy:
     secret: str = field(repr=False)
     leads_to: tuple
+    phone_enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,8 @@ class WebsiteContacts:
         channel = value.get("channel")
         if channel not in ("phone", "email"):
             return output({"sent": False, "error": "invalid_channel"}, 400)
+        if channel == "phone" and not config.phone_enabled:
+            return output({"sent": False, "error": "sms_unavailable"}, 503)
         target = clean_target(channel, value.get("target"))
         if target is None:
             return output({"sent": False, "error": "invalid_target"}, 400)

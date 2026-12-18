@@ -142,6 +142,55 @@ def test_invalid_configuration_fails_without_secret_values():
         Config.from_env({"SMS_PROVIDER": "msg91", "STORE": "firestore"}).validate()
 
 
+def test_explicitly_disabled_sms_never_creates_or_delivers_a_challenge(flow):
+    config = replace(flow["config"], sms_provider="disabled")
+    app = create_app(
+        config, flow["store"], flow["sms"], flow["email"], lambda: flow["clock"][0]
+    )
+    response = app.test_client().post(
+        "/api/otp/send", json={"channel": "phone", "target": "9876543210"}
+    )
+    assert response.status_code == 503 and response.json == {
+        "sent": False,
+        "error": "sms_unavailable",
+    }
+    assert flow["store"].otps == {} and flow["sms"].sent == {}
+    email = app.test_client().post(
+        "/api/otp/send", json={"channel": "email", "target": "synthetic@example.test"}
+    )
+    assert email.status_code == 200 and len(flow["email"].sent) == 1
+
+
+def test_cloud_runtime_accepts_explicit_disabled_sms_but_never_console_delivery(
+    monkeypatch,
+):
+    monkeypatch.setenv("K_SERVICE", "synthetic-service")
+    config = Config(
+        secret="x" * 40,
+        store="firestore",
+        project="demo-test",
+        sms_provider="disabled",
+        email_provider="resend",
+        resend_api_key="synthetic-fixture",
+    )
+    config.validate()
+    for invalid in [
+        replace(config, sms_provider="console"),
+        replace(config, email_provider="console"),
+        replace(config, store="memory"),
+    ]:
+        with pytest.raises(ValueError):
+            invalid.validate()
+
+
+def test_unavailable_sms_adapter_fails_without_echoing_code():
+    from web_api.integrations.unavailable import UnavailableSms
+
+    with pytest.raises(RuntimeError) as result:
+        UnavailableSms().send_otp("synthetic-phone", "synthetic-code")
+    assert "synthetic" not in str(result.value)
+
+
 def test_six_digit_sms_and_hash_only_storage(flow):
     assert send(flow).json == {"sent": True}
     code = flow["sms"].sent["9876543210"]

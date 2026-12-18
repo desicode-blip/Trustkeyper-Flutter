@@ -32,4 +32,10 @@ Read `docs/DEVELOPER_GUIDE.md` before deploying anything.
 
 Local `console` providers capture synthetic messages in memory and do not print
 verification codes. Cloud Run requires Firestore and the actual MSG91/Resend
-providers. See [the Python migration guide](../docs/python-backend-migration.md).
+providers. A staging environment without MSG91 can explicitly use
+`SMS_PROVIDER=disabled`: website phone-code requests return `503 sms_unavailable`
+without generating or storing a code; email verification remains available.
+This setting does not affect the Flutter app's Firebase phone sign-in. Cloud
+deployments still reject memory stores and console delivery. To enable website
+SMS, configure MSG91 credentials/template and select `SMS_PROVIDER=msg91`.
+See [the Python migration guide](../docs/python-backend-migration.md).

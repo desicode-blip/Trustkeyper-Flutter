@@ -52,7 +52,7 @@ class Config:
         problems = []
         if len(self.secret) < 32:
             problems.append("TK_SECRET must contain at least 32 characters.")
-        if self.sms_provider not in ("console", "msg91"):
+        if self.sms_provider not in ("console", "msg91", "disabled"):
             problems.append("Unknown SMS_PROVIDER.")
         if self.email_provider not in ("console", "resend"):
             problems.append("Unknown EMAIL_PROVIDER.")
@@ -70,11 +70,11 @@ class Config:
             problems.append("TRUST_PROXY_HOPS must be between zero and three.")
         if os.environ.get("K_SERVICE") and (
             self.store != "firestore"
-            or self.sms_provider != "msg91"
+            or self.sms_provider not in ("msg91", "disabled")
             or self.email_provider != "resend"
         ):
             problems.append(
-                "Cloud Run requires persistent storage and actual delivery providers."
+                "Cloud Run requires persistent storage, actual email delivery and MSG91 or explicitly disabled SMS."
             )
         if problems:
             raise ValueError(" ".join(problems))
