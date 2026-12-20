@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import Flutter
 import Speech
 import FirebaseAuth
@@ -20,6 +21,9 @@ import UIKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TK2Listen") {
       TK2ListenPlugin.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TK2Alert") {
+      TK2AlertPlugin.register(with: registrar)
     }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
   }
@@ -82,6 +86,54 @@ final class FirebaseAuthCallbackPlugin: NSObject, FlutterPlugin, FlutterSceneLif
     options connectionOptions: UIScene.ConnectionOptions?
   ) -> Bool {
     return handleCallbacks(connectionOptions?.urlContexts.map { $0.url } ?? [])
+  }
+}
+
+/// TK2 "new visit" bell. Channel "tk2/alert", method "ring": plays the bell
+/// loudly (also on silent) and vibrates. Returns false when it cannot play.
+final class TK2AlertPlugin: NSObject, FlutterPlugin, AVAudioPlayerDelegate {
+  private let sound: String
+  private var player: AVAudioPlayer?
+
+  init(sound: String) {
+    self.sound = sound
+    super.init()
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let plugin = TK2AlertPlugin(sound: registrar.lookupKey(forAsset: "assets/sounds/new-visit.m4a"))
+    let calls = FlutterMethodChannel(name: "tk2/alert", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(plugin, channel: calls)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "ring" else { result(FlutterMethodNotImplemented); return }
+    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+    let session = AVAudioSession.sharedInstance()
+    // The call assistant is using the microphone: do not ring over the call.
+    if session.category == .playAndRecord { result(true); return }
+    guard let path = Bundle.main.path(forResource: sound, ofType: nil) else { result(false); return }
+    do {
+      try session.setCategory(.playback, mode: .default, options: [.duckOthers])
+      try session.setActive(true)
+      let bell = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+      bell.delegate = self
+      bell.volume = 1
+      player = bell
+      result(bell.play())
+    } catch {
+      result(false)
+    }
+  }
+
+  func audioPlayerDidFinishPlaying(_ finished: AVAudioPlayer, successfully flag: Bool) {
+    guard finished === player else { return }
+    player = nil
+    // Let music that was turned down come back, unless listening has started.
+    let session = AVAudioSession.sharedInstance()
+    if session.category == .playback {
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
   }
 }
 

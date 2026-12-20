@@ -107,6 +107,7 @@ flutter:
     - assets/onboarding/
     - assets/design/
     - assets/agreements/
+    - assets/sounds/
     - assets/fonts/Roboto-OFL.txt
 
   # To add assets to your application, add an assets section, like this:

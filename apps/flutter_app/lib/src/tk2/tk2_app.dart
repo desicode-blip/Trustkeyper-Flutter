@@ -19,6 +19,7 @@ import 'tk2_customer.dart';
 import 'tk2_deal.dart';
 import 'tk2_deal_page.dart';
 import 'tk2_account.dart';
+import 'tk2_alert.dart';
 import 'tk2_designs.dart';
 import 'tk2_invite.dart';
 import 'tk2_token.dart';
@@ -34,7 +35,9 @@ import 'tk2_store.dart';
 import 'tk2_tenants.dart';
 import 'tk2_today.dart';
 import 'tk2_widgets.dart';
+import 'tk2_plan.dart';
 import 'tk2_plan_screens.dart';
+import 'tk2_visits.dart';
 import '../core/widgets/tap_away_keyboard.dart';
 
 /// TrustKeeper 2: the main app's splash, welcome carousel, login look and
@@ -360,6 +363,49 @@ class Tk2Shell extends StatefulWidget {
 class _Tk2ShellState extends State<Tk2Shell> {
   int tab = 0;
   late final account = Tk2AccountGateway(widget.store);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_newVisits);
+    // Booked while the app was closed: already here when Home opens.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _newVisits());
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_newVisits);
+    super.dispose();
+  }
+
+  /// A customer booked: ring loudly and say who, when and where.
+  void _newVisits() {
+    final store = widget.store;
+    if (!mounted || store.newVisits.isEmpty) return;
+    final v = store.newVisits.last;
+    final more = store.newVisits.length - 1;
+    store.newVisits.clear();
+    if (!store.notify.isOn(Tk2Notify.visits)) return;
+    tk2RingNewVisit();
+    final at = DateTime.fromMillisecondsSinceEpoch(v.at);
+    final who = v.customerName.isEmpty ? 'A customer' : v.customerName;
+    final home = store.listing(v.listingId)?.publicTitle ?? '';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 12),
+          content: Text('New visit · $who · ${tk2DayLabel(at)}, ${tk2Time(at)}${home.isEmpty ? '' : ' · $home'}${more > 0 ? ' · and $more more' : ''}'),
+          action: SnackBarAction(
+            label: 'Open',
+            onPressed: () {
+              if (mounted) showTk2Visit(context, store, v);
+            },
+          ),
+        ),
+      );
+  }
 
   /// Profile opens from the photo at the top of Home (not in the bottom bar).
   void _openProfile() => Navigator.of(context).push(

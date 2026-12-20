@@ -280,7 +280,8 @@ class Tk2PlanRow extends StatelessWidget {
   final Tk2PlanItem item;
   final bool showDay;
 
-  Future<void> _open(BuildContext context) async {
+  /// Opens the visit, task, house or payment this row is about.
+  Future<void> open(BuildContext context) async {
     final i = item;
     switch (i.kind) {
       case 'visit':
@@ -372,7 +373,7 @@ class Tk2PlanRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _open(context),
+          onTap: () => open(context),
           child: Container(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
             decoration: BoxDecoration(

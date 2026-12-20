@@ -19,7 +19,7 @@ import 'tk2_widgets.dart';
 /// One thing the agent should do today. Kept as plain data (kind + id) so
 /// the list can be tested without screens.
 class Tk2Task {
-  const Tk2Task({required this.kind, required this.id, required this.tag, required this.name, required this.reason, this.phone = ''});
+  const Tk2Task({required this.kind, required this.id, required this.tag, required this.name, required this.reason, this.phone = '', this.at});
 
   /// visit · deal · managed · followup · onboarding · share · rent · free · details
   final String kind;
@@ -30,6 +30,9 @@ class Tk2Task {
   final String name;
   final String reason;
   final String phone;
+
+  /// Set when it has a time today (visits, own tasks with a time).
+  final DateTime? at;
 }
 
 /// Today's work, most urgent first: visits due, deal steps, tenants to call
@@ -57,6 +60,7 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
             ? "Visit time passed. Type ${v.customerName.isEmpty ? 'the' : "${first(v.customerName)}'s"} visit code to get paid"
             : 'Visit at ${tk2Time(at)}${home.isEmpty ? '' : ' · $home'}',
         phone: v.customerPhone,
+        at: at,
       ),
     );
   }
@@ -79,7 +83,7 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
   for (final t in tk2PlanTasksDue(store, now)) {
     final late = t.date.isBefore(DateTime(now.year, now.month, now.day));
     final when = late ? 'From ${tk2DayLabel(t.date)}' : (t.time.isEmpty ? 'Today' : 'Today at ${tk2Time(t.at)}');
-    out.add(Tk2Task(kind: 'plan', id: t.id, tag: 'My task', name: t.title, reason: t.note.isEmpty ? when : '$when · ${t.note}'));
+    out.add(Tk2Task(kind: 'plan', id: t.id, tag: 'My task', name: t.title, reason: t.note.isEmpty ? when : '$when · ${t.note}', at: late || t.time.isEmpty ? null : t.at));
   }
 
   // 3. Tenants to call back today (or overdue).
@@ -136,8 +140,76 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
   return out;
 }
 
-/// Home's main block: numbered rows with a tag, a name, one line of why,
-/// and Call / Open. Empty: "Nothing to do" with a nudge to share a property.
+/// One line of a day on Home: "4:00 PM  Ravi · 2 BHK in Tower 9".
+class Tk2DayLine {
+  const Tk2DayLine({required this.kind, required this.text, this.at, this.phone = '', this.task, this.item});
+
+  /// visit · task · rent · tenant · house … (picks the color)
+  final String kind;
+  final String text;
+  final DateTime? at;
+  final String phone;
+
+  /// What opens on tap: a task of today, or an item of a coming day.
+  final Tk2Task? task;
+  final Tk2PlanItem? item;
+}
+
+/// The lines of [day] on Home: those with a time first, in order, then the
+/// rest. Today is the Today's work list; a coming day comes from the Plan
+/// calendar plus the tenants to call back that day.
+List<Tk2DayLine> tk2DayLines(Tk2Store store, List<PropertyOnboarding> onboarding, DateTime day, DateTime now) {
+  String join(String a, String b) => [a, b].where((x) => x.trim().isNotEmpty).join(' · ');
+  final lines = <Tk2DayLine>[];
+  if (tk2IsoDay(day) == tk2IsoDay(now)) {
+    for (final t in tk2TodayTasks(store, onboarding, now)) {
+      final visit = t.kind == 'visit' ? store.visits.where((v) => v.id == t.id).firstOrNull : null;
+      final passed = visit != null && t.at!.isBefore(now);
+      lines.add(
+        Tk2DayLine(
+          kind: t.kind,
+          text: join(t.name, visit == null ? (t.kind == 'plan' ? t.reason.replaceFirst(RegExp(r'^Today[^·]*(· )?'), '') : t.reason) : (passed ? 'Type the visit code' : store.listing(visit.listingId)?.publicTitle ?? '')),
+          at: t.at,
+          phone: t.phone,
+          task: t,
+        ),
+      );
+    }
+  } else {
+    for (final i in tk2PlanItems(store, day, day, now: now)) {
+      if (i.done) continue;
+      final visit = store.visits.where((v) => v.id == i.visitId).firstOrNull;
+      lines.add(
+        Tk2DayLine(
+          kind: i.kind,
+          text: join(visit == null ? i.title : (visit.customerName.isEmpty ? visit.customerPhone : visit.customerName), i.detail),
+          at: i.time,
+          phone: visit?.customerPhone ?? '',
+          item: i,
+        ),
+      );
+    }
+    for (final t in store.tenants) {
+      final on = DateTime.tryParse(t.followUp);
+      if (on == null || t.linkWaiting || tk2IsoDay(on) != tk2IsoDay(day)) continue;
+      final why = t.followUpWhy.isEmpty ? 'Call back' : t.followUpWhy;
+      lines.add(
+        Tk2DayLine(
+          kind: 'followup',
+          text: join(t.name, why),
+          phone: t.phone,
+          task: Tk2Task(kind: 'followup', id: t.id, tag: 'Tenant', name: t.name, reason: why, phone: t.phone),
+        ),
+      );
+    }
+  }
+  final timed = [for (final l in lines) if (l.at != null) l]..sort((a, b) => a.at!.compareTo(b.at!));
+  return [...timed, for (final l in lines) if (l.at == null) l];
+}
+
+/// Home's main block: Today's work, open by default and collapsible. It reads
+/// like a phone calendar: the date on the left, one line per visit or task.
+/// The arrow at the bottom moves to the next days; Plan has the full calendar.
 class Tk2TodayWork extends StatefulWidget {
   const Tk2TodayWork({required this.store, super.key});
   final Tk2Store store;
@@ -147,8 +219,12 @@ class Tk2TodayWork extends StatefulWidget {
 }
 
 class _Tk2TodayWorkState extends State<Tk2TodayWork> {
+  static const _first = 6;
+  bool open = true;
   bool all = false;
-  static const _first = 5;
+
+  /// Days ahead of today (0 = today).
+  int ahead = 0;
 
   @override
   void initState() {
@@ -156,8 +232,14 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
     PropertyOnboardingStore.instance.load();
   }
 
-  void _open(BuildContext context, Tk2Task t) {
+  void _open(BuildContext context, Tk2DayLine line) {
     final store = widget.store;
+    final item = line.item;
+    if (item != null) {
+      Tk2PlanRow(store: store, item: item).open(context);
+      return;
+    }
+    final t = line.task!;
     switch (t.kind) {
       case 'visit':
         final v = store.visits.where((v) => v.id == t.id).firstOrNull;
@@ -181,16 +263,18 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
     }
   }
 
-  /// Collapsed by default: one line "Today's work · N". Tap opens the list.
-  bool open = false;
+  void _go(int step) => setState(() {
+    ahead += step;
+    all = false;
+  });
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: PropertyOnboardingStore.instance,
     builder: (context, _) {
-      final tasks = tk2TodayTasks(widget.store, PropertyOnboardingStore.instance.open, DateTime.now());
-      final shown = all ? tasks : tasks.take(_first).toList();
-      final expanded = open && tasks.isNotEmpty;
+      final now = DateTime.now();
+      final onboarding = PropertyOnboardingStore.instance.open;
+      final count = tk2TodayTasks(widget.store, onboarding, now).length;
       return Container(
         decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
         child: Column(
@@ -199,7 +283,7 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
             InkWell(
               key: const ValueKey('today-toggle'),
               borderRadius: BorderRadius.circular(18),
-              onTap: tasks.isEmpty ? null : () => setState(() => open = !open),
+              onTap: () => setState(() => open = !open),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Row(
@@ -212,7 +296,7 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
                           children: [
                             const TextSpan(text: "Today's work", style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.heading)),
                             TextSpan(
-                              text: tasks.isEmpty ? ' · 0 tasks' : ' · ${tasks.length}',
+                              text: count == 0 ? ' · 0 tasks' : ' · $count',
                               style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.primaryDark),
                             ),
                           ],
@@ -220,100 +304,142 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
                         style: const TextStyle(fontSize: 17),
                       ),
                     ),
-                    if (tasks.isNotEmpty) Icon(expanded ? Icons.expand_less : Icons.expand_more, color: AppColors.primaryDark),
+                    Icon(open ? Icons.expand_less : Icons.expand_more, color: AppColors.primaryDark),
                   ],
                 ),
               ),
             ),
-            if (expanded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < shown.length; i++) _row(context, i + 1, shown[i]),
-                    if (tasks.length > _first)
-                      TextButton(
-                        onPressed: () => setState(() => all = !all),
-                        child: Text(all ? 'Show less' : 'Show all ${tasks.length}'),
-                      )
-                    else
-                      const SizedBox(height: 4),
-                  ],
-                ),
-              ),
+            if (open) ..._day(context, onboarding, now),
           ],
         ),
       );
     },
   );
 
-  Widget _row(BuildContext context, int n, Tk2Task t) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => _open(context, t),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+  List<Widget> _day(BuildContext context, List<PropertyOnboarding> onboarding, DateTime now) {
+    DateTime plus(int days) => DateTime(now.year, now.month, now.day + days);
+    String name(int days) => days == 0 ? 'Today' : tk2DayLabel(plus(days));
+    final day = plus(ahead);
+    final lines = tk2DayLines(widget.store, onboarding, day, now);
+    final shown = all ? lines : lines.take(_first).toList();
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 44, child: _date(day, today: ahead == 0)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: AppColors.primaryDark,
-                    child: Text('$n', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Tk2Pill(t.tag, kind: _kind(t.tag)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                t.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: AppColors.heading),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(t.reason, style: const TextStyle(fontSize: 15, height: 21 / 15, color: AppColors.body)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const SizedBox(width: 38),
-                  if (t.phone.isNotEmpty) ...[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => tk2Call(t.phone),
-                        icon: const Icon(Icons.call_outlined, size: 18),
-                        label: const Text('Call'),
+                  if (lines.isEmpty)
+                    Container(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        ahead == 0 ? 'No visits or tasks today' : 'Nothing planned',
+                        style: const TextStyle(fontSize: 15, color: AppColors.muted),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: FilledButton(onPressed: () => _open(context, t), child: const Text('Open')),
-                  ),
+                  for (final l in shown) _line(context, l),
+                  if (lines.length > _first)
+                    TextButton(
+                      onPressed: () => setState(() => all = !all),
+                      child: Text(all ? 'Show less' : 'Show all ${lines.length}'),
+                    ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+        child: Row(
+          children: [
+            if (ahead > 0)
+              TextButton.icon(
+                key: const ValueKey('today-back'),
+                onPressed: () => _go(-1),
+                icon: const Icon(Icons.chevron_left, size: 22),
+                label: Text(name(ahead - 1)),
+              ),
+            const Spacer(),
+            TextButton.icon(
+              key: const ValueKey('today-next'),
+              onPressed: () => _go(1),
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.chevron_right, size: 22),
+              label: Text(name(ahead + 1)),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// Calendar date: "SUN" over the day number; today's is filled.
+  Widget _date(DateTime day, {required bool today}) => Column(
+    children: [
+      Text(
+        tk2DayLabel(day).substring(0, 3).toUpperCase(),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: today ? AppColors.primaryDark : AppColors.muted),
+      ),
+      const SizedBox(height: 2),
+      Container(
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: today ? AppColors.primaryDark : Colors.white),
+        child: Text(
+          '${day.day}',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: today ? Colors.white : AppColors.heading),
+        ),
+      ),
+    ],
+  );
+
+  Widget _line(BuildContext context, Tk2DayLine l) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _open(context, l),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Container(width: 4, color: _color(l.kind)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      if (l.at != null)
+                        TextSpan(
+                          text: '${tk2Time(l.at!)}  ',
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.heading),
+                        ),
+                      TextSpan(text: l.text),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, color: AppColors.body),
+                ),
+              ),
+              if (l.phone.isNotEmpty)
+                IconButton(
+                  tooltip: 'Call',
+                  onPressed: () => tk2Call(l.phone),
+                  icon: const Icon(Icons.call_outlined, size: 19, color: AppColors.primaryDark),
+                )
+              else
+                const SizedBox(width: 10),
             ],
           ),
         ),
@@ -321,13 +447,9 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
     ),
   );
 
-  static String _kind(String tag) => switch (tag) {
-    'Visit' => 'wait',
-    'Deal step' => 'ok',
-    'Tenant' => 'info',
-    'Rent' || 'Repair' => 'need',
-    'Owner payment' || 'Renewal' || 'TDS' => 'wait',
-    'Inspection' || 'My task' => 'info',
-    _ => 'mute',
+  static Color _color(String kind) => switch (kind) {
+    'visit' => AppColors.warning,
+    'deal' || 'rent' || 'fee' => AppColors.success,
+    _ => AppColors.primary,
   };
 }

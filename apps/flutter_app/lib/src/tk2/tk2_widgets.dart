@@ -124,8 +124,10 @@ class Tk2Photo extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = index < listing.photos.length ? listing.photos[index] : null;
     if (listing.sample && path == null) return Tk2ExamplePhoto(height: height, radius: radius);
-    // Web gets picked photos as blob: links; phones get file paths.
-    final file = path == null || kIsWeb ? null : File(path);
+    // Uploaded photos are web addresses everywhere. Just-picked ones are
+    // blob: links on the web and file paths on phones.
+    final online = path != null && (kIsWeb || path.startsWith('http'));
+    final file = path == null || online ? null : File(path);
     Widget fallback() => compact
         ? Container(color: AppColors.primarySoft, alignment: Alignment.center, child: const HomeIcon('house', size: 28))
         : Container(
@@ -156,12 +158,21 @@ class Tk2Photo extends StatelessWidget {
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: path != null && (kIsWeb || file!.existsSync())
+        child: online || (file?.existsSync() ?? false)
             ? Stack(
                 fit: StackFit.expand,
                 children: [
-                  kIsWeb
-                      ? Image.network(path, fit: BoxFit.cover, errorBuilder: (context, error, stack) => fallback())
+                  online
+                      ? Image.network(
+                          path,
+                          fit: BoxFit.cover,
+                          cacheWidth: kIsWeb ? null : 900,
+                          // The photo store does not allow the web app to read
+                          // the bytes (no CORS); an <img> element still shows it.
+                          webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                          loadingBuilder: (context, child, progress) => progress == null ? child : const ColoredBox(color: AppColors.primarySoft),
+                          errorBuilder: (context, error, stack) => fallback(),
+                        )
                       : Image.file(file!, fit: BoxFit.cover, cacheWidth: 900, errorBuilder: (context, error, stack) => fallback()),
                   // Light TrustKeyper watermark on every uploaded photo.
                   IgnorePointer(

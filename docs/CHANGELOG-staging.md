@@ -2063,3 +2063,19 @@ Checks (from the PRs): `flutter test test/tk2` 100 passed; functions `npm test` 
 
 AGENT RECORD – Change 113
 needs: `tk2Preview` redeploy on staging if not done after `d850e7c`; next TestFlight build
+
+## Change 114 – Photos show again, Today's work day by day, loud bell for a new visit, paper upload locked
+Date: 2026-12-20 · Branch: `claude/project-thread-uf9pfo`
+
+Asked by Aman after testing build 47.
+
+Behaviour
+- Uploaded photos show on the property page and Home card. The phone treated the photo's web address as a file on the phone (`Tk2Photo`).
+- Tenant link (web app): the photo bucket sends no CORS header, so the browser could not read the photo. The page now falls back to an `<img>` element, which needs none. Needs a website publish.
+- Add new property: "Upload sale deed" and "Upload old rent agreement" are greyed with a lock and "Coming soon". Set `_papersOpen` to true in `broker_property_screen.dart` to open them. The main app shares this screen.
+- Home "Today's work" is open by default and collapsible: date on the left, one line per visit or task, timed ones first. The arrow at the bottom goes to the next day, and back. The Plan tab is unchanged.
+- New visit: a loud bell (also on silent), a vibration and a banner with "Open", while the app is open or when it is next opened. Off with Profile → Notifications → Visits. Android uses the system alert sound.
+
+Not done: a notification while the app is closed. It needs push on the `com.trustkeyper.tk2` app ID, an APNs key in the staging Firebase project, the phone's token saved for TK2 brokers, and a server function on new `tk2Visits`.
+
+Files: `lib/src/tk2/tk2_widgets.dart`, `tk2_today.dart`, `tk2_plan_screens.dart`, `tk2_store.dart`, `tk2_app.dart`, `tk2_alert.dart`, `ios/Runner/AppDelegate.swift`, `assets/sounds/new-visit.m4a`, `lib/src/features/broker/presentation/broker_property_screen.dart`.

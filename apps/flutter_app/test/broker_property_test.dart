@@ -211,13 +211,11 @@ void main() {
         expect(find.text('Add details myself'), findsOneWidget);
         expect(find.text('Upload sale deed'), findsOneWidget);
         expect(find.text('Upload old rent agreement'), findsOneWidget);
+        // Reading papers is locked for now: a tap does nothing.
+        expect(find.byIcon(Icons.lock_outline), findsNWidgets(2));
         await tapVisible(tester, find.text('Upload sale deed'));
         await tapVisible(tester, find.text('Next'));
-        expect(find.text('Reading a sale deed is coming soon'), findsOneWidget);
-        await tapVisible(
-          tester,
-          find.descendant(of: find.byType(BottomSheet), matching: find.text('Add details myself')),
-        );
+        expect(find.byType(BottomSheet), findsNothing);
         // 3. The usual details.
         expect(find.text('Tell us about the property.'), findsNothing);
         if (width == 440) {

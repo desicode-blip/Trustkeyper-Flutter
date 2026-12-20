@@ -484,6 +484,10 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
     ],
   );
 
+  /// Sale deed and old rent agreement are locked for now (Aman, 20 Dec 2026).
+  /// Set to true to open them again.
+  static const _papersOpen = false;
+
   /// Step: add details yourself (main way), or from a sale deed / old rent agreement.
   Widget _howToAdd() {
     Widget option(
@@ -492,6 +496,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
       String title,
       String sub, {
       bool recommended = false,
+      bool locked = false,
     }) {
       final on = addWay == value;
       return Padding(
@@ -508,10 +513,12 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
           child: InkWell(
             key: ValueKey('add-way-$value'),
             borderRadius: BorderRadius.circular(20),
-            onTap: () => setState(() {
-              addWay = value;
-              error = null;
-            }),
+            onTap: locked
+                ? null
+                : () => setState(() {
+                    addWay = value;
+                    error = null;
+                  }),
             child: Padding(
               padding: EdgeInsets.all(recommended ? 18 : 16),
               child: Row(
@@ -528,7 +535,9 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
                     child: Icon(
                       icon,
                       size: recommended ? 26 : 22,
-                      color: recommended ? Colors.white : AppColors.primaryDark,
+                      color: recommended
+                          ? Colors.white
+                          : (locked ? AppColors.muted : AppColors.primaryDark),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -544,7 +553,9 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
                                 style: TextStyle(
                                   fontSize: recommended ? 18 : 17,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.heading,
+                                  color: locked
+                                      ? AppColors.muted
+                                      : AppColors.heading,
                                 ),
                               ),
                             ),
@@ -585,7 +596,9 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
                   ),
                   const SizedBox(width: 8),
                   Icon(
-                    on
+                    locked
+                        ? Icons.lock_outline
+                        : on
                         ? Icons.radio_button_checked
                         : Icons.radio_button_unchecked,
                     color: on ? AppColors.primary : AppColors.muted,
@@ -623,13 +636,15 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
           'saleDeed',
           Icons.description_outlined,
           'Upload sale deed',
-          'We fill the details from it. You check them.',
+          _papersOpen ? 'We fill the details from it. You check them.' : 'Coming soon',
+          locked: !_papersOpen,
         ),
         option(
           'oldAgreement',
           Icons.history_edu_outlined,
           'Upload old rent agreement',
-          'We fill the details from it. You check them.',
+          _papersOpen ? 'We fill the details from it. You check them.' : 'Coming soon',
+          locked: !_papersOpen,
         ),
       ],
     );

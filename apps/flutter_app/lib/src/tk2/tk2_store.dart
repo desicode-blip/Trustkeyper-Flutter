@@ -1229,7 +1229,11 @@ class Tk2Store extends ChangeNotifier {
   }
 
   /// Backend → this device: visits (broker: theirs; tenant web: own).
-  void applyVisits(List<Tk2Visit> visits) {
+  void applyVisits(List<Tk2Visit> visits, {DateTime? now}) {
+    // Booked in the last day and not on this phone yet: tell the broker.
+    final since = (now ?? DateTime.now()).subtract(const Duration(days: 1)).millisecondsSinceEpoch;
+    final had = {for (final v in _visits) v.id};
+    newVisits.addAll([for (final v in visits) if (v.upcoming && !had.contains(v.id) && v.createdAt >= since) v]);
     // The tenant's code may arrive a moment after the visit: keep the one we have.
     final codes = {for (final v in _visits) v.id: v.code};
     _visits
@@ -1237,6 +1241,9 @@ class Tk2Store extends ChangeNotifier {
       ..addAll([for (final v in visits) v.code.isEmpty && (codes[v.id] ?? '').isNotEmpty ? v._copy(code: codes[v.id]) : v]);
     _save();
   }
+
+  /// Visits customers just booked, until the broker app rings for them.
+  final List<Tk2Visit> newVisits = [];
 
   /// After upload: photo files become web addresses.
   void replacePhotos(String id, List<String> photos) {
