@@ -51,11 +51,20 @@ Map<String, Object?> tk2PublicPayload(Tk2Listing l, String brokerName, [String b
 /// Property link for WhatsApp. With the backend on: a short link to the
 /// listing, .../p/ID (plus /number when sent to one tenant, so the web
 /// login is filled with their number). Demo build: the public details ride
-/// in the link (#p-…), which can't be short.
+/// in the link (#p-…), which can't be short. Every link made also carries its
+/// own mark (?s=…, see [tk2ShareMark]), so a home sent again can be booked again.
 String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '', String toName = '', String toPhone = '']) {
-  if (!Tk2Cloud.on) return '$tk2WebApp#p-${tk2Pack({...tk2PublicPayload(l, brokerName, brokerPhone), ...tk2ForWhom(toName, toPhone)})}';
+  final mark = '?s=${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+  if (!Tk2Cloud.on) return '$tk2WebApp$mark#p-${tk2Pack({...tk2PublicPayload(l, brokerName, brokerPhone), ...tk2ForWhom(toName, toPhone)})}';
   final phone = tk2ShortPhone(toPhone);
-  return '${Tk2Cloud.webUrl}p/${l.id}${phone.isEmpty ? '' : '/$phone'}';
+  return '${Tk2Cloud.webUrl}p/${l.id}${phone.isEmpty ? '' : '/$phone'}$mark';
+}
+
+/// When the opened link was made (ms), from its ?s= mark. 0 for links made
+/// before marks existed, or a mark that is not one.
+int tk2ShareMark(Uri link) {
+  final s = link.queryParameters['s'] ?? '';
+  return RegExp(r'^[0-9a-z]{6,10}$').hasMatch(s) ? int.parse(s, radix: 36) : 0;
 }
 
 /// A phone number in a few letters (digits as one base-36 number): "9876543210" → "4jc8lii".

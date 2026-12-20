@@ -44,7 +44,8 @@ class TkwProperty extends StatelessWidget {
     listenable: TkwSession.instance,
     builder: (context, _) {
       final trip = TkwSession.instance.trips[listingId];
-      final step = trip?['step'] as int?;
+      // Sent again with a new link: book a new visit, whatever happened before.
+      final step = TkwSession.instance.bookAgain(listingId) ? null : trip?['step'] as int?;
       final current = Tk2Store.instance.dealFor(listingId);
       final deal = !Tk2Cloud.on || current != null && TkwSession.instance.signedIn && TkwSession.instance.roleIn(current) == DealRole.tenant ? current : null;
       return Tk2CustomerPage(
@@ -127,7 +128,7 @@ class _TkwPayState extends State<TkwPay> {
       });
       return;
     }
-    s.trips[widget.listingId] = {'step': 0, 'visitId': visit.id, 'bookedAt': DateTime.now().millisecondsSinceEpoch};
+    s.trips[widget.listingId] = {'step': 0, 'visitId': visit.id, 'bookedAt': DateTime.now().millisecondsSinceEpoch, if (s.openedLink > 0) 'link': s.openedLink};
     await s.save();
     if (!mounted) return;
     final nav = Navigator.of(context);
@@ -554,6 +555,16 @@ class _TkwStepState extends State<TkwStep> {
           ),
         ),
         const SizedBox(height: 18),
+        // Booked from an earlier link to the same home and still to come.
+        for (final other in store.visits)
+          if (other.listingId == widget.listingId && other.id != v.id && other.upcoming && other.at > DateTime.now().millisecondsSinceEpoch)
+            OnbRow(
+              key: ValueKey('other-visit-${other.id}'),
+              icon: Icons.event_outlined,
+              title: 'Also booked: ${tk2Day(DateTime.fromMillisecondsSinceEpoch(other.at))}, ${tk2Time(DateTime.fromMillisecondsSinceEpoch(other.at))}',
+              subtitle: other.code.isEmpty ? null : 'Visit code ${other.code}',
+              chevron: false,
+            ),
         // 6. Good to know
         const Text(
           'Good to know',

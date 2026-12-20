@@ -27,6 +27,19 @@ class TkwSession extends ChangeNotifier {
   String hintName = '';
   String hintContact = '';
 
+  /// When the link that was opened was made (see tk2ShareMark). Not saved.
+  int openedLink = 0;
+
+  /// The broker sent this home again after the visit this browser knows:
+  /// the new link books a new visit. The link already booked with (or an
+  /// older one) still opens that visit.
+  bool bookAgain(String listingId) {
+    final trip = trips[listingId];
+    if (trip == null || openedLink == 0) return false;
+    final known = trip['link'] as int? ?? 0;
+    return openedLink > (known > 0 ? known : trip['bookedAt'] as int? ?? 0);
+  }
+
   /// Takes the 'yn'/'yc' fields of a link payload (see tk2ForWhom).
   void hintFrom(Map<String, dynamic> j) {
     final n = j['yn'], c = j['yc'];

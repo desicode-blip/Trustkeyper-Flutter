@@ -2079,3 +2079,16 @@ Behaviour
 Not done: a notification while the app is closed. It needs push on the `com.trustkeyper.tk2` app ID, an APNs key in the staging Firebase project, the phone's token saved for TK2 brokers, and a server function on new `tk2Visits`.
 
 Files: `lib/src/tk2/tk2_widgets.dart`, `tk2_today.dart`, `tk2_plan_screens.dart`, `tk2_store.dart`, `tk2_app.dart`, `tk2_alert.dart`, `ios/Runner/AppDelegate.swift`, `assets/sounds/new-visit.m4a`, `lib/src/features/broker/presentation/broker_property_screen.dart`.
+
+## Change 115 – Every link sent books a new visit; warning before sending a visited home again
+Date: 2026-12-20 · Branch: `claude/project-thread-uf9pfo`
+
+Asked by Aman after testing build 49.
+
+Behaviour
+- The tenant page kept one visit per home, so a second link to the same home opened the old visit. Every link made by the broker app now carries its own mark (`?s=<time made>`). A link newer than the one last booked with shows "Book a visit" again. The same link, an older one or one without a mark still opens the known visit. A home whose deal has started still shows "See your move-in".
+- The visit page also lists other visits to the same home that are still to come, with their codes.
+- Broker: sending a home to a person (same last 10 digits) who already has visits to it first asks "Send again?", with how many, the dates and whether they came. "No" stops, "Yes, send" goes on. Cancelled visits don't count. Sharing without picking a person can't be checked.
+- No change to rules or functions. The tenant side needs a website publish; links with a mark also open on the site published before it.
+
+Files: `lib/src/tk2/tk2_link.dart`, `tk2_send.dart`, `lib/src/tkweb/tkweb_session.dart`, `tkweb_tenant.dart`, `lib/main_tk2_web.dart`. Tests: `test/tk2/tk2_send_again_test.dart`.

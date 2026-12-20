@@ -17,6 +17,7 @@ Future<void> main() async {
   // then switch URL handling off: the app moves between screens on its own.
   // Short property links (/p/ID) stand for the server link #l-ID.
   final fragment = Uri.base.fragment.isEmpty ? tk2ShortPathFragment(Uri.base.path) ?? '' : Uri.base.fragment;
+  TkwSession.instance.openedLink = tk2ShareMark(Uri.base);
   setUrlStrategy(null);
   WidgetsFlutterBinding.ensureInitialized();
   // Backend on only when built with tk2_cloud.json (docs/TRUSTKEEPER2-BACKEND.md).

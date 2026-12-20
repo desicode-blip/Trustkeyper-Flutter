@@ -4,6 +4,7 @@ import '../core/theme/app_colors.dart';
 import 'tk2_invite.dart';
 import 'tk2_store.dart';
 import 'tk2_tenant.dart';
+import 'tk2_widgets.dart';
 
 typedef Tk2To = ({String name, String phone, String email});
 
@@ -72,6 +73,7 @@ Future<void> showTk2Share(BuildContext context, Tk2Store store, Tk2Listing l) as
 Future<bool> tk2SendHomes(BuildContext context, Tk2Store store, List<Tk2Listing> homes, Tk2To to) async {
   if (homes.isEmpty) return false;
   if (!await tk2ReadyToShare(context, store, homes) || !context.mounted) return false;
+  if (!await tk2SureToSendAgain(context, store, homes, to) || !context.mounted) return false;
   final first = to.name.trim().split(' ').first;
   final via = await tk2PickVia(context, title: 'Send to ${first.isEmpty ? to.phone : first}', phone: to.phone, email: to.email);
   if (via == null || !context.mounted) return false;
@@ -106,6 +108,73 @@ Future<bool> tk2SendHomes(BuildContext context, Tk2Store store, List<Tk2Listing>
     );
   }
   return true;
+}
+
+/// Visits this person already has to [listingId], newest first. Cancelled ones don't count.
+List<Tk2Visit> tk2EarlierVisits(Tk2Store store, String listingId, String phone) {
+  // Last 10 digits: the same number with or without its country code.
+  String key(String p) {
+    final d = p.replaceAll(RegExp(r'\D'), '');
+    return d.length > 10 ? d.substring(d.length - 10) : d;
+  }
+
+  final who = key(phone);
+  if (who.length < 6) return const [];
+  const counts = {VisitStatus.booked, VisitStatus.done, VisitStatus.noShow};
+  return [
+    for (final v in store.visits)
+      if (v.listingId == listingId && counts.contains(v.status) && key(v.customerPhone) == who) v,
+  ]..sort((a, b) => b.at.compareTo(a.at));
+}
+
+/// Small warning when the person already has visits to a home being sent
+/// again: how many, on which dates. True to send (also when there are none).
+Future<bool> tk2SureToSendAgain(BuildContext context, Tk2Store store, List<Tk2Listing> homes, Tk2To to) async {
+  final before = [
+    for (final l in homes)
+      if (tk2EarlierVisits(store, l.id, to.phone) case final seen when seen.isNotEmpty) (home: l, visits: seen),
+  ];
+  if (before.isEmpty) return true;
+  final name = to.name.trim().isEmpty ? to.phone : to.name.trim().split(' ').first;
+  String line(Tk2Visit v) {
+    final at = DateTime.fromMillisecondsSinceEpoch(v.at);
+    final how = switch (v.status) {
+      VisitStatus.done => 'visited',
+      VisitStatus.noShow => 'did not come',
+      _ => at.isAfter(DateTime.now()) ? 'booked, still to come' : 'booked',
+    };
+    return '• ${tk2Day(at, now: DateTime(2000))} ${at.year}, ${tk2Time(at)} – $how';
+  }
+
+  String block(({Tk2Listing home, List<Tk2Visit> visits}) b) {
+    final n = b.visits.length;
+    return [
+      if (homes.length == 1) '$name already has $n ${n == 1 ? 'visit' : 'visits'} for this property:' else '${b.home.publicTitle}: $n ${n == 1 ? 'visit' : 'visits'}',
+      for (final v in b.visits.take(5)) line(v),
+      if (n > 5) '• and ${n - 5} more',
+    ].join('\n');
+  }
+
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      key: const ValueKey('send-again'),
+      scrollable: true,
+      title: const Text('Send again?'),
+      content: Text(
+        [
+          if (homes.length > 1) '$name already has visits for:',
+          for (final b in before) block(b),
+          'The new link lets $name book a new visit. Are you sure?',
+        ].join('\n\n'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('No')),
+        TextButton(key: const ValueKey('send-again-yes'), onPressed: () => Navigator.pop(d, true), child: const Text('Yes, send')),
+      ],
+    ),
+  );
+  return sure ?? false;
 }
 
 /// A link only works for the tenant when the house is active and saved on

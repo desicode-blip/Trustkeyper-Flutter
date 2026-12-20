@@ -63,7 +63,7 @@ void main() {
       await b.load();
       expect(b.brokerName, 'Suresh');
       expect(b.listings.single.name, 'Flat 1');
-      expect(b.shareText(b.listings.single), contains('$tk2WebApp#p-'));
+      expect(b.shareText(b.listings.single), matches(RegExp(r'https://trustkeyper-tk2-staging\.web\.app/\?s=[0-9a-z]+#p-')));
     });
 
     test('share text hides door and owner; no visit fee in the message', () async {
