@@ -207,7 +207,8 @@ List<Tk2DayLine> tk2DayLines(Tk2Store store, List<PropertyOnboarding> onboarding
   return [...timed, for (final l in lines) if (l.at == null) l];
 }
 
-/// Home's main block: Today's work, open by default and collapsible. It reads
+/// Home's main block: Today's work, open when there are tasks, collapsed when
+/// there are none; tapping the heading opens or closes it. It reads
 /// like a phone calendar: the date on the left, one line per visit or task.
 /// The arrow at the bottom moves to the next days; Plan has the full calendar.
 class Tk2TodayWork extends StatefulWidget {
@@ -220,8 +221,12 @@ class Tk2TodayWork extends StatefulWidget {
 
 class _Tk2TodayWorkState extends State<Tk2TodayWork> {
   static const _first = 6;
-  bool open = true;
   bool all = false;
+
+  /// What the broker chose by tapping the heading; null = by itself (open with
+  /// tasks, collapsed with none). Forgotten when tasks appear or run out.
+  bool? _chosen;
+  bool? _hadTasks;
 
   /// Days ahead of today (0 = today).
   int ahead = 0;
@@ -275,6 +280,12 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
       final now = DateTime.now();
       final onboarding = PropertyOnboardingStore.instance.open;
       final count = tk2TodayTasks(widget.store, onboarding, now).length;
+      if (_hadTasks != count > 0) {
+        _hadTasks = count > 0;
+        _chosen = null;
+        ahead = 0;
+      }
+      final open = _chosen ?? count > 0;
       return Container(
         decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
         child: Column(
@@ -283,7 +294,7 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
             InkWell(
               key: const ValueKey('today-toggle'),
               borderRadius: BorderRadius.circular(18),
-              onTap: () => setState(() => open = !open),
+              onTap: () => setState(() => _chosen = !open),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Row(
@@ -326,22 +337,18 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(width: 44, child: _date(day, today: ahead == 0)),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
                 children: [
                   if (lines.isEmpty)
-                    Container(
-                      constraints: const BoxConstraints(minHeight: 52),
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        ahead == 0 ? 'No visits or tasks today' : 'Nothing planned',
-                        style: const TextStyle(fontSize: 15, color: AppColors.muted),
-                      ),
+                    Text(
+                      ahead == 0 ? 'No visits or tasks today' : 'Nothing planned',
+                      style: const TextStyle(fontSize: 15, color: AppColors.muted),
                     ),
                   for (final l in shown) _line(context, l),
                   if (lines.length > _first)
@@ -380,68 +387,72 @@ class _Tk2TodayWorkState extends State<Tk2TodayWork> {
     ];
   }
 
-  /// Calendar date: "SUN" over the day number; today's is filled.
-  Widget _date(DateTime day, {required bool today}) => Column(
-    children: [
-      Text(
-        tk2DayLabel(day).substring(0, 3).toUpperCase(),
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: today ? AppColors.primaryDark : AppColors.muted),
-      ),
-      const SizedBox(height: 2),
-      Container(
-        width: 36,
-        height: 36,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: today ? AppColors.primaryDark : Colors.white),
-        child: Text(
-          '${day.day}',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: today ? Colors.white : AppColors.heading),
-        ),
-      ),
-    ],
-  );
-
-  Widget _line(BuildContext context, Tk2DayLine l) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _open(context, l),
-        child: SizedBox(
-          height: 44,
-          child: Row(
-            children: [
-              Container(width: 4, color: _color(l.kind)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      if (l.at != null)
-                        TextSpan(
-                          text: '${tk2Time(l.at!)}  ',
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.heading),
-                        ),
-                      TextSpan(text: l.text),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, color: AppColors.body),
-                ),
-              ),
-              if (l.phone.isNotEmpty)
-                IconButton(
-                  tooltip: 'Call',
-                  onPressed: () => tk2Call(l.phone),
-                  icon: const Icon(Icons.call_outlined, size: 19, color: AppColors.primaryDark),
-                )
-              else
-                const SizedBox(width: 10),
-            ],
+  /// Calendar date: weekday, day number, month. The weekday and month are the
+  /// same height, so the number sits level with the middle of the lines.
+  Widget _date(DateTime day, {required bool today}) {
+    final label = tk2DayLabel(day).toUpperCase(); // "SUN 20 DEC"
+    Widget small(String text) => Text(
+      text,
+      style: TextStyle(fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w600, color: today ? AppColors.primaryDark : AppColors.muted),
+    );
+    return Column(
+      spacing: 2,
+      children: [
+        small(label.split(' ').first),
+        Container(
+          key: const ValueKey('today-date'),
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: today ? AppColors.primaryDark : Colors.white),
+          child: Text(
+            '${day.day}',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: today ? Colors.white : AppColors.heading),
           ),
+        ),
+        small(label.split(' ').last),
+      ],
+    );
+  }
+
+  Widget _line(BuildContext context, Tk2DayLine l) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(12),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => _open(context, l),
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            Container(width: 4, color: _color(l.kind)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (l.at != null)
+                      TextSpan(
+                        text: '${tk2Time(l.at!)}  ',
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.heading),
+                      ),
+                    TextSpan(text: l.text),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15, color: AppColors.body),
+              ),
+            ),
+            if (l.phone.isNotEmpty)
+              IconButton(
+                tooltip: 'Call',
+                onPressed: () => tk2Call(l.phone),
+                icon: const Icon(Icons.call_outlined, size: 19, color: AppColors.primaryDark),
+              )
+            else
+              const SizedBox(width: 10),
+          ],
         ),
       ),
     ),

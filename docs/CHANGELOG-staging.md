@@ -2073,7 +2073,7 @@ Behaviour
 - Uploaded photos show on the property page and Home card. The phone treated the photo's web address as a file on the phone (`Tk2Photo`).
 - Tenant link (web app): the photo bucket sends no CORS header, so the browser could not read the photo. The page now falls back to an `<img>` element, which needs none. Needs a website publish.
 - Add new property: "Upload sale deed" and "Upload old rent agreement" are greyed with a lock and "Coming soon". Set `_papersOpen` to true in `broker_property_screen.dart` to open them. The main app shares this screen.
-- Home "Today's work" is open by default and collapsible: date on the left, one line per visit or task, timed ones first. The arrow at the bottom goes to the next day, and back. The Plan tab is unchanged.
+- Home "Today's work" is open when there are tasks and collapsed at 0 tasks; the heading opens or closes it. Date on the left, level with its lines, one line per visit or task, timed ones first. The arrow at the bottom goes to the next day, and back. The Plan tab is unchanged.
 - New visit: a loud bell (also on silent), a vibration and a banner with "Open", while the app is open or when it is next opened. Off with Profile → Notifications → Visits. Android uses the system alert sound.
 
 Not done: a notification while the app is closed. It needs push on the `com.trustkeyper.tk2` app ID, an APNs key in the staging Firebase project, the phone's token saved for TK2 brokers, and a server function on new `tk2Visits`.

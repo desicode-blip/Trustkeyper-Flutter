@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trustkeyper/src/tk2/tk2_app.dart';
+import 'package:trustkeyper/src/tk2/tk2_manage.dart';
 import 'package:trustkeyper/src/tk2/tk2_plan.dart';
 import 'package:trustkeyper/src/tk2/tk2_plan_screens.dart';
 import 'package:trustkeyper/src/tk2/tk2_store.dart';
@@ -70,7 +71,7 @@ void main() {
     expect(store.newVisits, isEmpty);
   });
 
-  testWidgets('Home: open by default, arrow moves days, new visit rings', (tester) async {
+  testWidgets('Home: collapsed with no tasks, open with tasks, arrow moves days, new visit rings', (tester) async {
     tester.view.physicalSize = const Size(1800, 2868);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -83,7 +84,13 @@ void main() {
 
     final now = DateTime.now();
     final tomorrow = DateTime(now.year, now.month, now.day + 1, 11, 30);
-    expect(find.text('No visits or tasks today'), findsOneWidget);
+    // Nothing to do: collapsed. A tap opens it, date level with its text.
+    final toggle = find.byKey(const ValueKey('today-toggle'));
+    final date = find.byKey(const ValueKey('today-date'));
+    expect(date, findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(date).dy, moreOrLessEquals(tester.getCenter(find.text('No visits or tasks today')).dy, epsilon: 0.6));
     expect(find.byKey(const ValueKey('today-back')), findsNothing);
     expect(rings, isEmpty);
 
@@ -102,9 +109,18 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('No visits or tasks today'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('today-toggle')));
+    await tester.tap(toggle);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byKey(const ValueKey('today-next')), findsNothing);
+    expect(date, findsNothing);
+
+    // A task for today opens it again; done, it collapses again.
+    final task = await store.savePlanTask(Tk2PlanTask(id: '', title: 'Get keys', day: tk2IsoDay(now)));
+    await tester.pump(const Duration(seconds: 1));
+    expect(date, findsOneWidget);
+    expect(tester.getCenter(date).dy, moreOrLessEquals(tester.getCenter(find.textContaining('Get keys', findRichText: true)).dy, epsilon: 0.6));
+    await store.savePlanTask(task.copyWith(done: true));
+    await tester.pump(const Duration(seconds: 1));
+    expect(date, findsNothing);
 
     // Turned off in Profile → Notifications: no ring.
     await store.saveNotify(store.notify.turn(Tk2Notify.visits, false));
