@@ -1,12 +1,38 @@
 # TrustKeeper 2 (TK2) – handoff for Ajay
 
-Updated: 14 Dec 2026 · Branch: `staging` (never `main`; main = production) · Firebase: `trustkeyper-app-staging` only
+Updated: 21 Dec 2026 · Branch: `staging` (never `main`; main = production) · Firebase: `trustkeyper-app-staging` only
 
 **Read this first.** It explains what the app is, how it works inside, what each
 person (broker, owner, tenant) sees, what changed in the last two weeks, what is
 already running on the staging server, and what the backend still needs.
 Older notes go deeper on single topics; they are listed at the end. Where an older
 note disagrees with this one, this one is newer.
+
+---
+
+## 0. New since your 18 Dec staging version (21 Dec 2026)
+
+Dart and Swift only. **No change to Firestore rules, Storage rules, functions, indexes or
+stored data, so there is no backend deploy to do.** Details: `CHANGELOG-staging.md`, Changes 114 and 115.
+
+| What | How it works now | Where |
+| --- | --- | --- |
+| Photos were blank on the property page, Home card and tenant link | The app opened uploaded photos (https) as files on the phone. On the web, the photo bucket sends no CORS header, so the page now falls back to a plain `<img>` | `tk2_widgets.dart` (`Tk2Photo`) |
+| Every link sent books a new visit | Each property link carries when it was made: `/p/<id>/<phone>?s=<base36 ms>`. A link newer than the one last booked with shows "Book a visit" again; the same or an older link, or one without `s`, opens the known visit. `tk2Trips` has one new key inside `answers`: `link` | `tk2_link.dart` (`tk2ShareMark`), `tkweb_session.dart` (`bookAgain`), `tkweb_tenant.dart` |
+| Warning before sending a visited home again | "Send again?" with the number of visits and dates. Matches the last 10 digits of the phone; cancelled visits don't count | `tk2_send.dart` (`tk2SureToSendAgain`) |
+| Home, Today's work | Collapsed at 0 tasks, open with tasks, one line per visit, arrow to the next days | `tk2_today.dart` |
+| New visit rings | Loud bell, vibration and a banner, only while the app is open or when it is next opened | `tk2_alert.dart`, `ios/Runner/AppDelegate.swift` |
+| "Upload sale deed" and "Upload old rent agreement" | Locked, "Coming soon". Open them with `_papersOpen`. The main app shares this screen | `broker_property_screen.dart` |
+
+**Running now:** iPhone build 50 on Aman's phone (installed from the Mac, not TestFlight). The tenant
+website `trustkeyper-tk2-staging.web.app` was published on 21 Dec from this version. No Android build was made.
+
+**Please keep in mind**
+- `tk2Preview` leaves the query out of `og:url`. The link itself still works; keep `?s=` if you change link handling.
+- A bell while the app is closed is not built. It needs push on the `com.trustkeyper.tk2` app ID, an APNs key in
+  Firebase, saved phone tokens and a function on new `tk2Visits`. Aman has not asked for it yet.
+- Tests: all 114 in `test/tk2` pass. The full suite still has about 40 failures in older main-app tests
+  (account, broker documents, design layout); your 18 Dec version had them too.
 
 ---
 
