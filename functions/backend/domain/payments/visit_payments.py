@@ -422,10 +422,14 @@ class VisitPaymentService:
                 "currency": "INR",
                 "name": "TrustKeyper",
                 "description": "Visit fee · TEST MODE",
+                # Sandbox contact data must not expose customer identities to
+                # other test integrations on the shared merchant account.
                 "prefill": {
-                    "name": payment["customerName"],
-                    "contact": payment["customerPhone"],
+                    "name": "TrustKeyper Test Customer",
+                    "contact": "9000090000",
+                    "email": "test@example.invalid",
                 },
+                "readonly": {"name": True, "contact": True, "email": True},
             }
         return result
 
@@ -597,6 +601,8 @@ class VisitPaymentService:
             if not payment_id:
                 return {"received": True, "ignored": True}  # Other rent integration.
             identifier(payment_id, "payment")
+            if not record(await self.store.read(f"tk2VisitPayments/{payment_id}")):
+                return {"received": True, "ignored": True}
             await self._bind_order(payment_id, order)
         else:
             payment_id = mapped["paymentId"]
