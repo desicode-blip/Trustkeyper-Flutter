@@ -7,6 +7,8 @@ import '../core/theme/app_colors.dart';
 import '../core/widgets/app_brand.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import '../features/broker/data/private_documents.dart';
+import 'tk2_cloud.dart';
 import 'tk2_designs.dart';
 import 'tk2_store.dart';
 import 'tk2_widgets.dart';
@@ -264,7 +266,7 @@ class _Tk2BookVisitState extends State<Tk2BookVisit> {
     if (name.text.trim().length < 2) return setState(() => error = 'Type your name');
     if (digits.length != 10) return setState(() => error = 'Type your 10 digit phone number');
     FocusScope.of(context).unfocus();
-    final paid = l.visitFee == 0
+    final paid = Tk2Cloud.on || l.visitFee == 0
         ? true
         : await showModalBottomSheet<bool>(
             context: context,
@@ -300,10 +302,19 @@ class _Tk2BookVisitState extends State<Tk2BookVisit> {
           );
     if (paid != true || !mounted) return;
     setState(() => paying = true);
-    await Future<void>.delayed(const Duration(milliseconds: 700));
-    final visit = await widget.store.bookVisit(listingId: l.id, name: name.text, phone: '+91 $digits', at: at!);
-    if (!mounted) return;
-    context.pushReplacement('/booked/${visit.id}');
+    try {
+      final visit = await widget.store.bookVisit(listingId: l.id, name: name.text, phone: '+91 $digits', at: at!);
+      await widget.store.acknowledgeVisitPayment(l.id, visit.id);
+      if (!mounted) return;
+      context.pushReplacement('/booked/${visit.id}');
+    } catch (failure) {
+      if (mounted) {
+        setState(() {
+          paying = false;
+          error = failure is DocumentFailure ? failure.message : 'Check payment status before paying again.';
+        });
+      }
+    }
   }
 
   Widget _line(String a, String b, {bool bold = false}) => Padding(

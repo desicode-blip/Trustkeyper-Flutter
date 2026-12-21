@@ -282,11 +282,32 @@ class _VisitSheetState extends State<_VisitSheet> {
             Align(
               alignment: Alignment.centerLeft,
               child: switch (v.feeStatus) {
+                'pilot' => const Tk2Pill('Pilot booking · no payment verified'),
                 'released' => Tk2Pill('${Tk2Store.money(v.fee)} is yours', kind: 'ok', icon: Icons.check),
-                'refunded' => Tk2Pill('${Tk2Store.money(v.customerRefund)} refunded to customer'),
+                'refunded' => Tk2Pill('${v.paymentMode == 'test' ? Tk2Store.moneyPaise(v.refundAmountPaise) : Tk2Store.money(v.customerRefund)} refunded${v.paymentMode == 'test' ? ' · test' : ' to customer'}'),
+                'refundPending' => const Tk2Pill('Refund pending · test', kind: 'wait'),
+                'refundReview' => const Tk2Pill('Refund needs support review', kind: 'need'),
                 'half' => Tk2Pill('${Tk2Store.money(v.brokerShare)} is yours · did not come', kind: 'ok', icon: Icons.check),
                 'kept' => const Tk2Pill('Customer cancelled'),
                 _ => Tk2Pill('${Tk2Store.money(v.fee)} held · yours after the visit', kind: 'wait', icon: Icons.lock_clock_outlined),
+              },
+            ),
+            if (v.paymentMode == 'test' || v.paymentMode == 'pilot') Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(v.paymentMode == 'test' ? 'Razorpay test payment. Broker allocations are test records; no bank payout has been sent.' : 'Pilot booking: no gateway payment is verified.', style: const TextStyle(color: AppColors.muted)),
+            ),
+            if (v.refundStatus == 'pending') TextButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: const Text('Check refund status'),
+              onPressed: () async {
+                try {
+                  await widget.store.closeVisit(v.id, v.status);
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                  _toast('Refund status updated. Reopen the visit to see it.');
+                } catch (_) {
+                  _toast('Refund is not confirmed yet. Check again later.');
+                }
               },
             ),
             const SizedBox(height: 18),

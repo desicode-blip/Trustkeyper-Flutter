@@ -7,6 +7,8 @@ import 'tk2_cloud.dart';
 import 'tk2_deal.dart';
 import 'tk2_link.dart';
 import 'tk2_store.dart';
+import 'data/firebase_visit_payments.dart';
+import 'data/visit_payment_repository.dart';
 
 /// Keeps [Tk2Store] in step with Firestore when the backend is on.
 /// Screens never call this: the store does, after it saves on the device, so
@@ -19,6 +21,7 @@ import 'tk2_store.dart';
 class Tk2Sync {
   Tk2Sync(this.store);
   final Tk2Store store;
+  late final VisitPaymentRepository visitPayments = firebaseVisitPayments();
 
   FirebaseFirestore get _db => Tk2Cloud.db;
   String get _uid => Tk2Cloud.uid ?? '';
@@ -117,6 +120,7 @@ class Tk2Sync {
       visits.add(Tk2Visit.fromJson({
         ...j,
         'id': d.id,
+        'paymentMode': j['paymentMode'] ?? 'pilot',
         'code': code,
         'createdAt': Tk2Cloud.millis(j['createdAt']),
         'at': Tk2Cloud.millis(j['at']),
@@ -382,8 +386,14 @@ class Tk2Sync {
     return !text.startsWith('+') && digits.length == 10 ? '+91$digits' : '+$digits';
   }
 
-  Future<void> visitStatus(String id, String status) =>
-      _db.doc('tk2Visits/$id').update({'status': status, 'updatedAt': FieldValue.serverTimestamp()});
+  Future<void> visitStatus(String id, String status) async {
+    final visit = (await _db.doc('tk2Visits/$id').get()).data();
+    if (visit?['paymentVersion'] == 1) {
+      await visitPayments.cancel(id, status);
+    } else {
+      await _db.doc('tk2Visits/$id').update({'status': status, 'updatedAt': FieldValue.serverTimestamp()});
+    }
+  }
 
   Future<String> gatePass(String visitId, String path) async {
     final url = await Tk2Cloud.uploadGatePass(visitId, path);
@@ -582,27 +592,10 @@ class Tk2Sync {
     }
   }, 'playbook $society');
 
-  /// Tenant books: the visit, then its code (only the tenant can read it).
-  /// Payment is still a test (see docs).
-  Future<void> bookVisit(Tk2Visit v) async {
-    final ref = _db.doc('tk2Visits/${v.id}');
-    final phone = Tk2Cloud.auth.currentUser?.phoneNumber;
-    if (phone == null) throw StateError('A verified phone is required to book');
-    final batch = _db.batch();
-    batch.set(ref, {
-      'listingId': v.listingId,
-      'brokerUid': brokerOf[v.listingId] ?? '',
-      'customerUid': _uid,
-      'customerName': v.customerName,
-      'customerPhone': phone,
-      'at': v.at,
-      'fee': v.fee,
-      'status': v.status,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    batch.set(ref.collection('secret').doc('code'), {'code': v.code});
-    await batch.commit();
-  }
+  Future<Tk2Visit> bookVisit({required String listingId, required String name, required DateTime at}) =>
+      visitPayments.pay(listingId: listingId, name: name, at: at);
+
+  Future<Tk2Visit> recoverVisitPayment(String listingId) => visitPayments.recover(listingId);
 
   /// Tenant journeys kept by the web session.
   void session(Map<String, Map<String, dynamic>> trips) {

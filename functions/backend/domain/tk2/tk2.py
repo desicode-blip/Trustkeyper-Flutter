@@ -1,6 +1,7 @@
 """Python port of tk2.js; callable/data contracts preserved."""
 
 from backend.shared.compat import *
+from backend.domain.payments.visit_payments import completion_fields
 
 
 class Tk2Error(DomainError):
@@ -192,6 +193,7 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
                     visitPath,
                     obj(
                         {"status": "done"},
+                        completion_fields(visit),
                         {"doneAt": nowMs},
                         {"failedCodes": 0},
                         {"codeLockUntil": 0},

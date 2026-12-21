@@ -51,8 +51,9 @@ def test_all_original_endpoint_names_and_trigger_kinds_are_preserved():
         for name, value in vars(main).items()
         if hasattr(value, "__firebase_endpoint__")
     }
-    assert set(actual) == {item["name"] for item in expected}
-    assert len(actual) == 89
+    from backend.api.visit_payments import ENDPOINTS as visit_endpoints
+    assert set(actual) == {item["name"] for item in expected} | set(visit_endpoints)
+    assert len(actual) == 89 + len(visit_endpoints)
     for item in expected:
         endpoint = actual[item["name"]]
         assert endpoint.entryPoint == item["name"]

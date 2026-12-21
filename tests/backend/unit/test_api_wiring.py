@@ -18,7 +18,8 @@ def test_original_manifest_resource_settings_and_action_routes():
         (Path(__file__).parent / "fixtures/staging-manifest.json").read_text()
     )["functions"]
     registered = endpoints()
-    assert set(registered) == set(baseline)
+    from backend.api.visit_payments import ENDPOINTS as visit_endpoints
+    assert set(registered) == set(baseline) | set(visit_endpoints)
     for name, expected in baseline.items():
         actual = getattr(main, name).__firebase_endpoint__
         for key in (

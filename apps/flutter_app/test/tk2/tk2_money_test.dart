@@ -70,6 +70,34 @@ void main() {
     expect(totals.coming, 0);
   });
 
+  test('gateway test allocations and pilot records never become received bank money', () async {
+    final store = await fresh();
+    store.applyVisits([
+      const Tk2Visit(id: 'test', listingId: 'sample', customerName: 'Test Tenant', customerPhone: '',
+        at: 1, fee: 137, code: '', status: VisitStatus.done, paymentMode: 'test', paymentStatus: 'captured'),
+      const Tk2Visit(id: 'pilot', listingId: 'sample', customerName: 'Pilot Tenant', customerPhone: '',
+        at: 1, fee: 137, code: '', status: VisitStatus.done, paymentMode: 'pilot'),
+    ]);
+    final ledger = tk2Ledger(store);
+    expect(ledger.map((entry) => entry.state), containsAll(['test', 'unverified']));
+    expect(tk2MoneyTotals(store, ledger, DateTime.now()).received, 0);
+    expect(store.releasedTotal, 0);
+  });
+
+  test('gateway refund details retain paise and pending-provider status', () async {
+    final store = await fresh();
+    store.applyVisits([
+      const Tk2Visit(id: 'refund', listingId: 'sample', customerName: 'Test Tenant', customerPhone: '',
+        at: 1, fee: 137, code: '', status: VisitStatus.customerCancelled, paymentMode: 'test',
+        paymentStatus: 'captured', refundStatus: 'pending', refundAmountPaise: 13426),
+    ]);
+    final entry = tk2Ledger(store).single;
+    expect(entry.state, 'refund_pending');
+    expect(entry.split, contains(('Refund pending', 13426)));
+    expect(entry.money(13426), '₹134.26');
+    expect(entry.note, contains('pending'));
+  });
+
   test('notifications: booking and code reminder; read one, read all, turn a kind off', () async {
     final store = await fresh();
     final v = await store.bookVisit(listingId: 'sample', name: 'Ravi', phone: '', at: DateTime.now().subtract(const Duration(hours: 2)));

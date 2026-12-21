@@ -13,6 +13,7 @@ from backend.api import (
     repairs,
     tenancy,
     tk2,
+    visit_payments,
 )
 
 MODULES = (
@@ -28,6 +29,7 @@ MODULES = (
     repairs,
     tenancy,
     tk2,
+    visit_payments,
 )
 
 

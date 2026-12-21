@@ -531,36 +531,27 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
     }
 
-    // Paid visit. The tenant books it; the broker cancels / marks "did not come"
-    // or adds the gate pass; "visit done" is only set by tk2ConfirmVisit.
+    // Payment intents, capture reservations and rate limits are server-owned.
+    match /tk2VisitPayments/{id} { allow read, write: if false; }
+    match /tk2VisitOrders/{id} { allow read, write: if false; }
+    match /tk2VisitCaptures/{id} { allow read, write: if false; }
+    match /tk2VisitRefunds/{id} { allow read, write: if false; }
+    match /tk2VisitPaymentLimits/{id} { allow read, write: if false; }
+
+    // New visits (including free visits) and private codes are server-created.
+    // Legacy pilot status changes remain available without financial proof.
     match /tk2Visits/{id} {
-      function listingDoc() {
-        return get(/databases/$(database)/documents/tk2Listings/$(request.resource.data.listingId)).data;
-      }
       function onlyStatus(to) {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
           && resource.data.status == 'booked' && request.resource.data.status in to;
       }
-      function visitCode() {
-        return getAfter(/databases/$(database)/documents/tk2Visits/$(id)/secret/code).data.code;
-      }
       allow get: if signedIn() && tk2Uid() in [resource.data.brokerUid, resource.data.customerUid];
       allow list: if signedIn() && (resource.data.brokerUid == tk2Uid() || resource.data.customerUid == tk2Uid());
-      allow create: if signedIn() && request.resource.data.customerUid == tk2Uid()
-        && request.resource.data.status == 'booked'
-        && request.resource.data.brokerUid == listingDoc().brokerUid
-        && listingDoc().get('active', true) == true
-        && request.resource.data.fee == listingDoc().fee
-        && request.resource.data.at is int
-        && verifiedPhoneProof(request.auth.token.get('phone_number', ''))
-        && request.resource.data.customerPhone == request.auth.token.phone_number
-        && request.resource.data.createdAt == request.time
-        && visitCode().matches('^[0-9]{4}$')
-        && request.resource.data.keys().hasOnly(['listingId', 'brokerUid', 'customerUid', 'customerName', 'customerPhone', 'at', 'fee', 'status', 'createdAt', 'updatedAt']);
+      allow create: if false;
       allow update: if signedIn() && (
-        resource.data.brokerUid == tk2Uid() && (onlyStatus(['cancelled', 'noShow'])
+        resource.data.brokerUid == tk2Uid() && ((resource.data.get('paymentVersion', 0) != 1 && onlyStatus(['cancelled', 'noShow']))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gatePass', 'updatedAt']))
-        || resource.data.customerUid == tk2Uid() && (
+        || resource.data.customerUid == tk2Uid() && resource.data.get('paymentVersion', 0) != 1 && (
           onlyStatus(['customerCancelled']) && request.time < resource.data.createdAt + duration.value(5, 'm')
           || onlyStatus(['customerCancelledLate']) && request.time >= resource.data.createdAt + duration.value(5, 'm')));
       allow delete: if false;
@@ -568,8 +559,7 @@ service cloud.firestore {
       // The 4-digit visit code: only the tenant sees it; the broker types it in
       // and tk2ConfirmVisit checks it on the server.
       match /secret/code {
-        allow create: if signedIn() && getAfter(/databases/$(database)/documents/tk2Visits/$(id)).data.customerUid == tk2Uid()
-          && request.resource.data.keys().hasOnly(['code']) && request.resource.data.code.matches('^[0-9]{4}$');
+        allow create: if false;
         allow get: if signedIn() && get(/databases/$(database)/documents/tk2Visits/$(id)).data.customerUid == tk2Uid();
         allow update, delete, list: if false;
       }

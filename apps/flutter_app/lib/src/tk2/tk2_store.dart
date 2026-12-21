@@ -271,8 +271,11 @@ class Tk2Listing {
     final soonest = now.add(visitLead);
     if (soonest.isAfter(start)) {
       // Round up to the next 5 minutes so the wheel starts on a tidy time.
-      final m = (soonest.minute + 4) ~/ 5 * 5;
-      start = DateTime(soonest.year, soonest.month, soonest.day, soonest.hour).add(Duration(minutes: m));
+      const step = 5 * 60 * 1000;
+      start = DateTime.fromMillisecondsSinceEpoch(
+        (soonest.millisecondsSinceEpoch + step - 1) ~/ step * step,
+        isUtc: soonest.isUtc,
+      );
     }
     return start.isAfter(end) ? null : start;
   }
@@ -515,6 +518,10 @@ class Tk2Visit {
     this.gatePass = '',
     this.customerUid = '',
     this.changedAt = 0,
+    this.paymentMode = 'demo',
+    this.paymentStatus = 'simulated',
+    this.refundStatus = 'not_required',
+    this.refundAmountPaise = 0,
   });
 
   final String id;
@@ -540,6 +547,10 @@ class Tk2Visit {
 
   /// When the status last changed (ms); 0 = never (still booked, or older data).
   final int changedAt;
+  final String paymentMode;
+  final String paymentStatus;
+  final String refundStatus;
+  final int refundAmountPaise;
 
   /// When the visit ended (done, cancelled…), for payments and notifications.
   int get endedAt => changedAt > 0 ? changedAt : (status == VisitStatus.done || status == VisitStatus.noShow ? at : createdAt);
@@ -547,7 +558,7 @@ class Tk2Visit {
   bool get upcoming => status == VisitStatus.booked;
 
   /// held · released · half (customer did not come) · refunded · kept (late cancel)
-  String get feeStatus => switch (status) {
+  String get feeStatus => paymentMode == 'pilot' ? 'pilot' : refundStatus == 'pending' ? 'refundPending' : refundStatus == 'failed' ? 'refundReview' : switch (status) {
     VisitStatus.done => 'released',
     VisitStatus.noShow => 'half',
     VisitStatus.customerCancelledLate => 'kept',
@@ -603,6 +614,10 @@ class Tk2Visit {
     gatePass: gatePass ?? this.gatePass,
     customerUid: customerUid,
     changedAt: changedAt ?? this.changedAt,
+    paymentMode: paymentMode,
+    paymentStatus: paymentStatus,
+    refundStatus: refundStatus,
+    refundAmountPaise: refundAmountPaise,
   );
 
   Map<String, Object?> toJson() => {
@@ -618,6 +633,10 @@ class Tk2Visit {
     'gatePass': gatePass,
     'customerUid': customerUid,
     'changedAt': changedAt,
+    'paymentMode': paymentMode,
+    'paymentStatus': paymentStatus,
+    'refundStatus': refundStatus,
+    'refundAmountPaise': refundAmountPaise,
   };
 
   factory Tk2Visit.fromJson(Map<String, dynamic> json) => Tk2Visit(
@@ -633,6 +652,10 @@ class Tk2Visit {
     gatePass: json['gatePass'] as String? ?? '',
     customerUid: json['customerUid'] as String? ?? '',
     changedAt: (json['changedAt'] as num?)?.toInt() ?? 0,
+    paymentMode: json['paymentMode'] as String? ?? 'demo',
+    paymentStatus: json['paymentStatus'] as String? ?? 'simulated',
+    refundStatus: json['refundStatus'] as String? ?? 'not_required',
+    refundAmountPaise: (json['refundAmountPaise'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -735,8 +758,9 @@ class Tk2Store extends ChangeNotifier {
 
   List<Tk2Visit> get upcoming => _visits.where((v) => v.upcoming).toList()..sort((a, b) => a.at.compareTo(b.at));
   List<Tk2Visit> get past => _visits.where((v) => !v.upcoming).toList()..sort((a, b) => b.at.compareTo(a.at));
-  int get heldTotal => _visits.where((v) => v.feeStatus == 'held').fold(0, (sum, v) => sum + v.fee);
-  int get releasedTotal => _visits.fold(0, (sum, v) => sum + v.brokerShare);
+  // Cloud test allocations and unverified pilot records are not bank receipts.
+  int get heldTotal => _visits.where((v) => v.paymentMode == 'demo' && v.feeStatus == 'held').fold(0, (sum, v) => sum + v.fee);
+  int get releasedTotal => _visits.where((v) => v.paymentMode == 'demo').fold(0, (sum, v) => sum + v.brokerShare);
 
   Tk2Listing? listing(String id) {
     for (final l in _listings) {
@@ -1487,8 +1511,11 @@ class Tk2Store extends ChangeNotifier {
     await _save();
   }
 
-  /// Customer books a visit and pays (payment is pretend in this build).
+  /// Cloud bookings are created only by a server-verified capture (or free fee).
   Future<Tk2Visit> bookVisit({required String listingId, required String name, required String phone, required DateTime at}) async {
+    if (sync != null) {
+      return _rememberVisit(await sync!.bookVisit(listingId: listingId, name: name, at: at));
+    }
     final listing = this.listing(listingId);
     final visit = Tk2Visit(
       id: _id('v'),
@@ -1500,11 +1527,25 @@ class Tk2Store extends ChangeNotifier {
       code: Random.secure().nextInt(10000).toString().padLeft(4, '0'),
       createdAt: DateTime.now().millisecondsSinceEpoch,
     );
-    await sync?.bookVisit(visit);
     if (!_visits.any((current) => current.id == visit.id)) _visits.add(visit);
     await _save();
     return visit;
   }
+
+  Future<Tk2Visit> _rememberVisit(Tk2Visit visit) async {
+    _visits.removeWhere((v) => v.id == visit.id);
+    _visits.add(visit);
+    await _save();
+    return visit;
+  }
+
+  Future<Tk2Visit> recoverVisitPayment(String listingId) async {
+    if (sync == null) throw StateError('Online payments are unavailable in demo mode');
+    return _rememberVisit(await sync!.recoverVisitPayment(listingId));
+  }
+
+  Future<void> acknowledgeVisitPayment(String listingId, String visitId) async => sync?.visitPayments.acknowledge(listingId, visitId);
+  Future<void> abandonVisitPayment(String listingId) async => sync?.visitPayments.abandon(listingId);
 
   /// Broker confirms the visit with the customer's code → fee released.
   /// Returns null when done, or why not: 'wrong' code, or 'window' (more than
@@ -1604,6 +1645,12 @@ class Tk2Store extends ChangeNotifier {
     }
     if (rest.isNotEmpty) parts.insert(0, rest);
     return '₹${parts.join(',')},$last3';
+  }
+
+  static String moneyPaise(int value) {
+    if (value < 0) return '-${moneyPaise(-value)}';
+    final whole = money(value ~/ 100);
+    return value % 100 == 0 ? whole : '$whole.${(value % 100).toString().padLeft(2, '0')}';
   }
 }
 

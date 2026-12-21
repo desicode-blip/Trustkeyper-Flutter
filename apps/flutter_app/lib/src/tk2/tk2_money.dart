@@ -29,6 +29,7 @@ class Tk2Txn {
     required this.steps,
     this.visitId,
     this.dealId,
+    this.amountsInPaise = false,
   });
 
   final String id;
@@ -50,6 +51,8 @@ class Tk2Txn {
   /// What happened, in order: label and time (null = not yet).
   final List<(String, int?)> steps;
   final String? visitId, dealId;
+  final bool amountsInPaise;
+  String money(int value) => amountsInPaise ? Tk2Store.moneyPaise(value) : Tk2Store.money(value);
 
   static const kinds = {
     'visit': 'Visit fee',
@@ -69,6 +72,11 @@ class Tk2Txn {
     'received' => 'Received',
     'held' => yours > 0 ? 'On hold' : 'Held safe',
     'refunded' => 'Refunded',
+    'test' => 'Test allocation',
+    'test_hold' => 'Test capture · held',
+    'refund_pending' => 'Refund pending · test',
+    'refund_review' => 'Refund needs review',
+    'unverified' => 'Pilot · no payment proof',
     _ => kind == 'fee' || kind == 'visit' ? 'To TrustKeyper' : 'To the owner',
   };
 
@@ -113,6 +121,7 @@ Tk2MoneyTotals tk2MoneyTotals(Tk2Store store, List<Tk2Txn> all, DateTime now) {
 String _house(Tk2Store store, String listingId) => store.listing(listingId)?.publicTitle ?? 'A property';
 
 Tk2Txn _visit(Tk2Store store, Tk2Visit v) {
+  if (v.paymentMode == 'test' || v.paymentMode == 'pilot') return _gatewayVisit(store, v);
   final name = v.customerName.isEmpty ? 'The customer' : v.customerName;
   final paid = ('Paid by $name', v.fee);
   final ended = v.endedAt;
@@ -157,6 +166,39 @@ Tk2Txn _visit(Tk2Store store, Tk2Visit v) {
         ('Visit', state == 'received' || v.at < DateTime.now().millisecondsSinceEpoch ? v.at : null),
       last,
     ],
+    visitId: v.id,
+  );
+}
+
+Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
+  final name = v.customerName.isEmpty ? 'Customer' : v.customerName;
+  final pilot = v.paymentMode == 'pilot';
+  final state = pilot ? 'unverified' : switch (v.refundStatus) {
+    'pending' => 'refund_pending',
+    'failed' => 'refund_review',
+    'processed' => 'refunded',
+    _ => v.upcoming ? 'test_hold' : 'test',
+  };
+  final amount = v.fee * 100;
+  final allocation = switch (v.status) {
+    VisitStatus.done => amount,
+    VisitStatus.noShow => amount ~/ 2,
+    _ => 0,
+  };
+  return Tk2Txn(
+    id: 'v:${v.id}', kind: 'visit', at: v.upcoming ? v.createdAt : v.endedAt,
+    title: 'Visit fee · $name', from: name, house: _house(store, v.listingId),
+    paid: amount, yours: 0, state: state, amountsInPaise: true,
+    note: pilot ? 'Historical pilot booking. No gateway capture, refund or payout is verified.'
+        : '${v.upcoming ? 'Razorpay test capture confirmed; visit fee held in the test ledger.' : 'Visit ended. Test broker allocation: ${Tk2Store.moneyPaise(allocation)}.'} '
+          'No real bank payout is made. Refund status: ${v.refundStatus.replaceAll('_', ' ')}.',
+    split: [
+      (pilot ? 'Unverified pilot amount' : 'Test capture', amount),
+      if (allocation > 0) ('Broker test allocation · not a payout', allocation),
+      if (v.refundAmountPaise > 0) ('Refund ${v.refundStatus}', v.refundAmountPaise),
+      if (v.refundAmountPaise > 0 && amount != v.refundAmountPaise) ('Platform retention · test', amount - v.refundAmountPaise),
+    ],
+    steps: [(pilot ? 'Pilot booked' : 'Test capture', v.createdAt), ('Visit', v.upcoming ? null : v.endedAt)],
     visitId: v.id,
   );
 }
@@ -648,7 +690,7 @@ class Tk2TxnRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${txn.state == 'received' ? '+' : ''}${Tk2Store.money(txn.shown)}',
+                  '${txn.state == 'received' ? '+' : ''}${txn.money(txn.shown)}',
                   style: TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w700,
@@ -697,7 +739,7 @@ class Tk2TxnDetail extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                '${x.state == 'received' ? '+' : ''}${Tk2Store.money(x.shown)}',
+                '${x.state == 'received' ? '+' : ''}${x.money(x.shown)}',
                 style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: x.state == 'received' ? AppColors.success : AppColors.heading),
               ),
               const SizedBox(height: 6),
@@ -721,10 +763,10 @@ class Tk2TxnDetail extends StatelessWidget {
         OnbCard(
           child: Column(
             children: [
-              if (byPayer) _SplitRow(paidLine.$1, Tk2Store.money(paidLine.$2), strong: true, last: rest.isEmpty),
+              if (byPayer) _SplitRow(paidLine.$1, x.money(paidLine.$2), strong: true, last: rest.isEmpty),
               for (var i = 0; i < rest.length; i++)
-                _SplitRow(rest[i].$1, _signed(rest[i].$2), mine: rest[i].$1.toLowerCase().contains('yours'), last: byPayer && i == rest.length - 1),
-              if (!byPayer) _SplitRow('Total paid', Tk2Store.money(x.paid), strong: true, last: true),
+                _SplitRow(rest[i].$1, x.amountsInPaise ? x.money(rest[i].$2) : _signed(rest[i].$2), mine: rest[i].$1.toLowerCase().contains('yours'), last: byPayer && i == rest.length - 1),
+              if (!byPayer) _SplitRow(x.amountsInPaise ? 'Test amount' : 'Total paid', x.money(x.paid), strong: true, last: true),
             ],
           ),
         ),

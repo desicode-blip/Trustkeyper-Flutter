@@ -8,6 +8,7 @@ from backend.api.presenters.tk2_preview import (
 )
 from backend.api.transport import onCall, onRequest
 from backend.domain.tk2.tk2 import createTk2Service, Tk2Error
+from backend.domain.payments.visit_payments import VisitPaymentError
 from backend.infrastructure.files.tk2_files import createTk2FileFinalizer
 from backend.infrastructure.firebase.storage import getStorage
 from backend.infrastructure.hosting import HostedAppShell
@@ -30,7 +31,7 @@ async def confirm_visit(request):
 
     return await execute(
         operation,
-        (Tk2Error,),
+        (Tk2Error, VisitPaymentError),
         "The visit could not be confirmed. Try again.",
         label="visit.confirm",
     )

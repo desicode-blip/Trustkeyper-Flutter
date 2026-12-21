@@ -110,26 +110,38 @@ class _TkwPayState extends State<TkwPay> {
   bool paying = false;
   String? error;
 
-  Future<void> _pay() async {
+  Future<void> _pay({bool recover = false}) async {
     setState(() {
       paying = true;
       error = null;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 900));
     final s = TkwSession.instance;
     final Tk2Visit visit;
     try {
-      visit = await Tk2Store.instance.bookVisit(listingId: widget.listingId, name: s.name, phone: s.contact, at: widget.at);
-    } catch (_) {
+      visit = recover
+          ? await Tk2Store.instance.recoverVisitPayment(widget.listingId)
+          : await Tk2Store.instance.bookVisit(listingId: widget.listingId, name: s.name, phone: s.contact, at: widget.at);
+    } catch (failure) {
       if (!mounted) return;
       setState(() {
         paying = false;
-        error = 'We could not book this visit. Sign in with your phone number and try again.';
+        error = failure is DocumentFailure ? failure.message : 'The booking is not confirmed. Check payment status before paying again.';
       });
       return;
     }
     s.trips[widget.listingId] = {'step': 0, 'visitId': visit.id, 'bookedAt': DateTime.now().millisecondsSinceEpoch, if (s.openedLink > 0) 'link': s.openedLink};
-    await s.save();
+    try {
+      await s.save();
+      await Tk2Store.instance.acknowledgeVisitPayment(widget.listingId, visit.id);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          paying = false;
+          error = 'Your booking exists, but could not be saved on this device. Check payment status to reopen it.';
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     final nav = Navigator.of(context);
     nav.popUntil((r) => r.isFirst);
@@ -145,11 +157,30 @@ class _TkwPayState extends State<TkwPay> {
       onBack: () => Navigator.of(context).maybePop(),
       footer: [
         PrimaryButton(
-          label: Tk2Cloud.on ? 'Book test visit' : l.visitFee == 0 ? 'Book visit' : 'Pay ${Tk2Store.money(l.visitFee)}',
+          label: l.visitFee == 0 ? 'Book free visit' : 'Pay ${Tk2Store.money(l.visitFee)}${Tk2Cloud.on ? ' · test' : ''}',
           icon: Icons.lock_outline,
           iconBeforeLabel: true,
           loading: paying,
-          onPressed: paying ? null : _pay,
+          onPressed: paying ? null : () => _pay(),
+        ),
+        if (Tk2Cloud.on) TextButton.icon(
+          onPressed: paying ? null : () => _pay(recover: true),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Check payment status'),
+        ),
+        if (Tk2Cloud.on && error != null) TextButton(
+          onPressed: paying ? null : () async {
+            setState(() => paying = true);
+            try {
+              await Tk2Store.instance.abandonVisitPayment(widget.listingId);
+              if (mounted) setState(() => error = 'Pending checkout cancelled. Any late capture will be refunded in full. You can choose another visit time.');
+            } catch (failure) {
+              if (mounted) setState(() => error = failure is DocumentFailure ? failure.message : 'Could not cancel checkout. Check payment status.');
+            } finally {
+              if (mounted) setState(() => paying = false);
+            }
+          },
+          child: const Text('Cancel pending checkout'),
         ),
       ],
       children: [
@@ -181,14 +212,14 @@ class _TkwPayState extends State<TkwPay> {
         const SizedBox(height: 22),
         const Text('Good to know', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading)),
         const SizedBox(height: 6),
-        if (!Tk2Cloud.on) ...[
-          _rule(Icons.verified_user_outlined, 'Your payment is safe with us.'),
-          _rule(Icons.replay, 'If the broker or owner cancels, you get a full refund. If you cancel, there is no refund.'),
+        ...[
+          _rule(Icons.verified_user_outlined, Tk2Cloud.on ? 'Secure Razorpay test checkout. Your visit is booked only after the server confirms capture.' : 'Your payment is safe with us.'),
+          _rule(Icons.replay, 'If the broker cancels, the full visit fee is requested back. A refund is complete only when the provider confirms it.'),
           _rule(Icons.timer_outlined, 'Changed your mind? Cancel within 5 minutes for a full refund, minus a 2% platform fee.'),
         ],
         _rule(Icons.directions_walk, 'Please be on time. The agent waits 15 minutes, then the visit counts as cancelled.'),
         const SizedBox(height: 12),
-        OnbBanner(Tk2Cloud.on ? 'Staging pilot: no money is collected.' : 'Demo build: test payment. No money moves.', kind: 'wait', icon: Icons.science_outlined),
+        OnbBanner(Tk2Cloud.on ? 'RAZORPAY TEST MODE · Use test payment details. No real money or broker payout moves.' : 'Demo build: test payment. No money moves.', kind: 'wait', icon: Icons.science_outlined),
         if (error != null) OnbBanner(error!, kind: 'need', icon: Icons.error_outline),
       ],
     );
@@ -412,11 +443,24 @@ class _TkwStepState extends State<TkwStep> {
           OnbCentered(
             icon: Icons.event_busy_outlined,
             title: 'Visit cancelled',
-            message: Tk2Cloud.on ? 'This staging booking has ended.' : refund > 0
+            message: Tk2Cloud.on ? (v?.paymentMode == 'test'
+                ? 'This test booking has ended. Refund: ${v!.refundStatus.replaceAll('_', ' ')}${v.refundAmountPaise > 0 ? ' · ${Tk2Store.moneyPaise(v.refundAmountPaise)}' : ''}. No real money moves.'
+                : 'This staging booking has ended.') : refund > 0
                 ? '${Tk2Store.money(refund)} comes back to you in 3–5 days.'
                 : 'The visit fee is not refunded, as it was more than 5 minutes after booking.',
           ),
           const SizedBox(height: 24),
+          if (Tk2Cloud.on && v?.refundStatus == 'pending') OnbSecondaryButton(
+            label: 'Check refund status',
+            onPressed: () async {
+              try {
+                await Tk2Store.instance.closeVisit(v!.id, v.status);
+                if (mounted) setState(() {});
+              } catch (_) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Refund is not confirmed yet. Check again later.')));
+              }
+            },
+          ),
           OnbSecondaryButton(
             label: 'Book another time',
             onPressed: () async {

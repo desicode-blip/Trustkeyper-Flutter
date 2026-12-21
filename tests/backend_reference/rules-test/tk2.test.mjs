@@ -94,7 +94,7 @@ test('owner invite: a forwarded link cannot be opened or claimed with a differen
   await assertSucceeds(updateDoc(doc(db('phone-owner', phoneProof), phoneInvite), { ownerUid: 'phone-owner' }));
 });
 
-test('visit: tenant books at the listed fee; broker cannot mark it done or read the code', async () => {
+test('visit: clients cannot create a booking/code or forge a gateway capture', async () => {
   const tenant = db('tenant', phoneProof);
   const visit = { listingId: 'l1', brokerUid: 'broker', customerUid: 'tenant', customerName: 'Ravi', customerPhone: phone,
     at: Date.now() + 86400000, fee: 150, status: 'booked', createdAt: serverTimestamp() };
@@ -112,7 +112,13 @@ test('visit: tenant books at the listed fee; broker cannot mark it done or read 
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'tk2Listings/off'), { ...pub, id: 'off', active: false }));
   await assertFails(book(tenant, 'offv', { listingId: 'off' }));
   await assertFails(setDoc(doc(tenant, 'tk2Visits/no-code'), visit));
-  await assertSucceeds(book(tenant, 'v1'));
+  await assertFails(book(tenant, 'v1'));
+  await assertFails(book(tenant, 'free', { fee: 0, paymentStatus: 'free' }));
+  await assertFails(book(tenant, 'paid', { paymentVersion: 1, paymentStatus: 'captured' }));
+  await env.withSecurityRulesDisabled(async c => {
+    await setDoc(doc(c.firestore(), 'tk2Visits/v1'), { ...visit, createdAt: Timestamp.now() });
+    await setDoc(doc(c.firestore(), 'tk2Visits/v1/secret/code'), { code: '4821' });
+  });
   await assertFails(getDoc(doc(db('broker'), 'tk2Visits/v1/secret/code')));
   await assertSucceeds(getDoc(doc(db('tenant'), 'tk2Visits/v1/secret/code')));
   await assertSucceeds(getDoc(doc(db('broker'), 'tk2Visits/v1')));
@@ -127,6 +133,28 @@ test('visit: tenant books at the listed fee; broker cannot mark it done or read 
   await assertFails(updateDoc(doc(db('tenant'), 'tk2Visits/old'), { status: 'customerCancelled' }));
   await assertSucceeds(updateDoc(doc(db('tenant'), 'tk2Visits/old'), { status: 'customerCancelledLate' }));
   await assertFails(deleteDoc(doc(db('broker'), 'tk2Visits/old')));
+});
+
+test('gateway visits reserve all money/status changes for Python; gate passes stay editable', async () => {
+  await env.withSecurityRulesDisabled(async c => {
+    await setDoc(doc(c.firestore(), 'tk2Visits/gateway'), { listingId: 'l1', brokerUid: 'broker', customerUid: 'tenant',
+      status: 'booked', fee: 137, paymentVersion: 1, paymentStatus: 'captured', refundStatus: 'not_required', createdAt: Timestamp.now() });
+    for (const collection of ['tk2VisitPayments', 'tk2VisitOrders', 'tk2VisitCaptures', 'tk2VisitRefunds', 'tk2VisitPaymentLimits']) {
+      await setDoc(doc(c.firestore(), `${collection}/private`), { customerUid: 'tenant', state: 'captured' });
+    }
+  });
+  for (const uid of ['tenant', 'broker', 'stranger']) {
+    const client = db(uid, phoneProof);
+    for (const fields of [{ status: 'cancelled' }, { status: 'noShow' }, { status: 'customerCancelled' },
+      { paymentStatus: 'failed' }, { refundStatus: 'processed' }, { brokerEntitlementPaise: 13700 }]) {
+      await assertFails(updateDoc(doc(client, 'tk2Visits/gateway'), fields));
+    }
+    for (const collection of ['tk2VisitPayments', 'tk2VisitOrders', 'tk2VisitCaptures', 'tk2VisitRefunds', 'tk2VisitPaymentLimits']) {
+      await assertFails(getDoc(doc(client, `${collection}/private`)));
+      await assertFails(setDoc(doc(client, `${collection}/forged`), { state: 'captured' }));
+    }
+  }
+  await assertSucceeds(updateDoc(doc(db('broker'), 'tk2Visits/gateway'), { gatePass: 'tk2/visits/gateway/pass.pdf' }));
 });
 
 test('tenant journey: the tenant writes their own; the broker of the house reads it', async () => {

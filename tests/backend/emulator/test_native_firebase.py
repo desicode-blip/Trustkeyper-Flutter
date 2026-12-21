@@ -66,6 +66,70 @@ def test_native_transaction_and_query_round_trip():
     run(operation())
 
 
+def test_visit_payment_capture_and_refund_round_trip_with_native_transactions():
+    from backend.domain.payments.visit_payments import VisitPaymentService
+    from backend.infrastructure.repositories.records import RecordRepository
+    from backend.infrastructure.firebase.runtime import run
+    from unit.test_visit_payments import Provider
+
+    suffix = uuid.uuid4().hex
+    now = int(time.time() * 1000)
+    auth = {
+        "uid": "tenant_" + suffix,
+        "token": {
+            "phone_number": "+919000000123",
+            "firebase": {"sign_in_provider": "phone"},
+        },
+    }
+    broker = {**auth, "uid": "broker_" + suffix}
+
+    async def operation():
+        repository = RecordRepository()
+
+        async def seed(tx):
+            tx.set(
+                f"tk2Listings/{suffix}",
+                {
+                    "brokerUid": broker["uid"],
+                    "active": True,
+                    "fee": 137,
+                    "vf": 0,
+                    "vt": 23,
+                },
+            )
+
+        await repository.transaction(seed)
+        provider = Provider()
+        service = VisitPaymentService(
+            repository, provider, now=lambda: now, code=lambda: "4821"
+        )
+        result = await service.begin(
+            auth,
+            {
+                "requestId": suffix,
+                "listingId": suffix,
+                "name": "Synthetic Tenant",
+                "at": now + 86_400_000,
+            },
+        )
+        provider.capture(result)
+        recovered = await service.status(auth, {"paymentId": result["id"]})
+        assert (
+            recovered["visit"]["paymentStatus"] == "captured"
+            and recovered["visit"]["code"] == "4821"
+        )
+        cancelled = await service.cancel(
+            broker, {"visitId": result["id"], "status": "cancelled"}
+        )
+        assert (
+            cancelled["visit"]["refundStatus"] == "processed"
+            and cancelled["visit"]["refundAmountPaise"] == 13700
+        )
+        assert provider.created == 1 and provider.refund_posts == 1
+
+    run(operation())
+
+
 def test_extracted_repository_round_trip_keeps_query_order_and_update_timestamps():
     from backend.infrastructure.firebase.firestore import Timestamp
     from backend.infrastructure.firebase.runtime import run
@@ -78,12 +142,14 @@ def test_extracted_repository_round_trip_keeps_query_order_and_update_timestamps
         async def seed(transaction):
             transaction.set(f"{path}/first", {"createdAtMs": 1, "status": "pending"})
             transaction.set(f"{path}/second", {"createdAtMs": 2, "status": "pending"})
+
         await repository.transaction(seed)
 
         async def update(transaction):
             rows = await transaction.list(path, 2)
             assert [row["id"] for row in rows] == ["second", "first"]
             transaction.update(f"{path}/first", {"status": "reviewed"})
+
         await repository.transaction(update)
         record = await repository.read(f"{path}/first")
         assert record["status"] == "reviewed"
