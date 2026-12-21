@@ -395,6 +395,8 @@ async def test_private_code_confirmation_records_entitlement_without_claiming_pa
         visit["brokerEntitlementPaise"] == 13700
         and visit["settlementStatus"] == "test_only"
     )
+    with pytest.raises(VisitPaymentError):
+        completion_fields({"paymentVersion": 1, "paymentStatus": "ready"})
 
 
 async def test_webhook_for_another_integration_with_a_similar_note_is_ignored(env):
@@ -408,8 +410,6 @@ async def test_webhook_for_another_integration_with_a_similar_note_is_ignored(en
     signature = hmac.new(b"fixture", raw, hashlib.sha256).hexdigest()
     assert (await env.service.webhook(raw, signature, "fixture"))["ignored"] is True
     assert not any(p.startswith("tk2Visits/") for p in env.store.rows)
-    with pytest.raises(VisitPaymentError):
-        completion_fields({"paymentVersion": 1, "paymentStatus": "ready"})
 
 
 @pytest.mark.parametrize(

@@ -4,8 +4,8 @@ The complete project is on the [`staging` branch](https://github.com/desicode-bl
 
 ## APK and web testing
 
-- [Download the signed Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-python-2.0.0-47-fbad2f7/TrustKeyper-staging-2.0.0%2B47.apk) — TrustKeyper 2.0.0+47, 83.1 MiB.
-- [Release assets, checksum and test notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-python-2.0.0-47-fbad2f7). APK source is `fbad2f7`; later commits add documentation only.
+- [Download the signed Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-6ccddc1/TrustKeyper-staging-2.0.0%2B48.apk) — TrustKeyper 2.0.0+48, 83.3 MiB.
+- [Release assets, checksum and test notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-6ccddc1). APK/backend implementation source is `6ccddc1`; later publication changes do not change that implementation.
 - [Owner/tenant staging web app](https://trustkeyper-tk2-staging.web.app/).
 - [Website API health](https://tk-web-api-882743913919.asia-south1.run.app/health).
 
@@ -35,8 +35,8 @@ Use the shared `tk2` scheme and broker entrypoint `lib/main_tk2.dart`. Fetch the
 
 ## Deployed backend and limits
 
-Firebase project: `trustkeyper-app-staging`, region `asia-south1`. All 89 existing functions are active on Python 3.14. The separate website API is Python/Flask on Cloud Run. Seven required indexes are ready. Live TK2 rules were retained after comparison; do not overwrite the full live staging rules with repository non-TK2 policy.
+Firebase project: `trustkeyper-app-staging`, region `asia-south1`. All 95 functions are active on Python 3.14. The separate website API is Python/Flask on Cloud Run. Seven required indexes are ready. Visit-payment rules are deployed while unrelated live policy is retained; do not overwrite the full live staging rules with repository non-TK2 policy.
 
-App phone OTP uses Firebase with its existing allow-by-default country configuration. Website email OTP works; website SMS is explicitly disabled until MSG91 is configured. Razorpay remains test-only. Merchant-side automatic test webhook acceptance and the planned visit-fee gateway/payout work are not certified by this deployment. Real-money launch requires Aman's business/compliance sign-off.
+App phone OTP uses Firebase with its existing allow-by-default country configuration. Website email OTP works; website SMS is explicitly disabled until MSG91 is configured. Razorpay visit-fee capture, automatic webhook booking and full refund were verified against the actual test provider with synthetic staging records. Test receipt recovery and idempotent refund retry passed. Broker/owner bank payouts and live money require provider/beneficiary readiness and Aman's business/compliance sign-off.
 
-See [the verified release receipt](staging-python-release.md), [project structure/debugging](project-structure.md) and [product coverage](product-requirements-coverage.md). Production has not been promoted.
+Use different verified phone accounts for broker and tenant. Add a staging property, share its tenant link, choose a visit at least one hour ahead and use Razorpay **test** netbanking → Axis → Success. The private visit code appears only after server capture. Check payment/refund status after an interrupted checkout. Gateway contact fields are synthetic in test mode; the tenant's verified identity stays in Firebase. See [the payment release receipt](visit-payments-release.md), [project structure/debugging](project-structure.md) and [product coverage](product-requirements-coverage.md). Production has not been promoted.

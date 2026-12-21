@@ -1,5 +1,18 @@
 # Handoff Reconciliation
 
+## Visit-payment staging release — version 48
+
+The latest staging changes are included in the payment release. Version
+2.0.0+48 implements server-priced Razorpay test orders/captures, webhook/status
+recovery, server-created visits/codes, exact-paise refunds and test-only broker
+entitlements. All 95 Python functions and the staging web app are deployed.
+An actual ₹137 sandbox capture automatically created the visit through the
+dedicated provider webhook; the full ₹137 refund processed, and the eight
+synthetic staging records were removed. Provider receipt recovery and exact
+refund retry passed. The signed staging APK is 2.0.0+48. See
+[the release receipt](visit-payments-release.md) and [payment implementation](visit-payments.md).
+Route payouts/live money and physical-device/iOS acceptance remain separate work.
+
 ## Python staging deployment
 
 All 89 Firebase functions now run Python 3.14 on `trustkeyper-app-staging`; the staging web app and separate Python website API are deployed. See [the verified release receipt](staging-python-release.md) for endpoint checks, Android artifact details, provider settings and remaining acceptance. This supersedes the local-only deployment status in the older migration notes below. Production remains separate.

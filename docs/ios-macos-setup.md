@@ -1,5 +1,9 @@
 # Run the same TrustKeyper app on your Mac and iPhone
 
+For the current version 48 staging release, use the shared `tk2` scheme and
+`trustkeyper-app-staging` configuration in [Aman's staging setup](staging-access.md).
+The default production configuration described below is a separate target.
+
 ## What is shared
 
 Android and iOS build the same `apps/flutter_app/lib` screens, theme, fonts,
@@ -9,7 +13,7 @@ An existing verified account reaches the same UID/records on either platform.
 Do not register a new Firebase project or replace its checked-in client config.
 Native permission prompts, camera/file pickers and keyboards follow their OS.
 
-This repository prepares version **2.0.0+47**. The older signed Android build 46
+This repository prepares version **2.0.0+48**. The older signed Android build 46
 is not proof of acceptance for these iOS changes. Actual iOS compilation,
 signing and physical-device acceptance require a Mac/iPhone; Windows cannot
 certify them. Current product limitations remain in

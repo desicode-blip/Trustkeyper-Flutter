@@ -2,9 +2,9 @@
 
 ## Staging testing
 
-The complete Python migration is on the `staging` branch.
-[Download the signed TrustKeyper Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-python-2.0.0-47-fbad2f7/TrustKeyper-staging-2.0.0%2B47.apk) or open
-[the staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-python-2.0.0-47-fbad2f7) for its checksum and testing notes.
+The complete Python backend and Razorpay visit-fee test integration are on `staging`.
+[Download the signed TrustKeyper Android APK 2.0.0+48](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-6ccddc1/TrustKeyper-staging-2.0.0%2B48.apk) or open
+[the staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-6ccddc1) for its checksum and testing notes.
 The [staging web app](https://trustkeyper-tk2-staging.web.app/) is deployed.
 See [Aman's staging handoff](docs/staging-access.md) for source checkout, backend status and Mac setup.
 
@@ -14,13 +14,13 @@ Clone `https://github.com/desicode-blip/Trustkeyper-Flutter.git`, install the
 pinned Flutter 3.38.6, Xcode 26.2+ and Ruby 3.2+/Bundler, then run:
 
 ```bash
-bash scripts/bootstrap-macos.sh
+bash scripts/bootstrap-macos.sh tk2
 open apps/flutter_app/ios/Runner.xcworkspace
 ```
 
-Select your Apple signing team, then run `flutter run -d YOUR_DEVICE_ID` from
-`apps/flutter_app`. Follow [the complete Mac/iOS guide](docs/ios-macos-setup.md),
-including the one-time APNs configuration. Version 2.0.0+47 uses the same Dart
+Select the shared `tk2` scheme and your Apple signing team. Follow
+[the complete Mac/iOS guide](docs/ios-macos-setup.md), including the staging
+Firebase plist and one-time APNs configuration. Version 2.0.0+48 uses the same Dart
 screens, fonts, workflows and Firebase backend as Android. Native build/device
 acceptance is still required; Windows cannot certify an iPhone build.
 
