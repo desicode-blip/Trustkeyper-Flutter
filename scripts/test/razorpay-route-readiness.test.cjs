@@ -1,0 +1,125 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { inspect, options, stagingCredentials, PROJECT, VISIT_WEBHOOK, VISIT_EVENTS } = require('../verify-razorpay-route-test.cjs');
+const credentials = { keyId: 'rzp_test_SyntheticOnly', keySecret: 'synthetic-secret-not-a-real-key' };
+const capabilityArguments = [`--project=${PROJECT}`, '--capabilities-only'];
+const destinationArguments = [`--project=${PROJECT}`, '--linked-account=acc_SyntheticOwner', '--product=acc_prd_SyntheticOwner'];
+
+function fixture({ hooks, status = 200, readiness, body } = {}) {
+  const calls = [];
+  const dependencies = {
+    loadCredentials: async () => credentials,
+    fetcher: async (url, request) => {
+      calls.push({ url, request });
+      return { ok: status === 200, status, json: async () => body ?? (url.includes('/webhooks') ? {
+        items: hooks ?? [{ url: VISIT_WEBHOOK, active: true, events: Object.fromEntries(VISIT_EVENTS.map(name => [name, true])),
+          secret: 'synthetic-provider-secret', contact: 'private-contact-not-for-output' }],
+      } : { entity: 'collection', items: [{ recipient: 'acc_Unrelated', notes: { private: 'do-not-print' } }] }) };
+    },
+    routeProvider: () => ({ readiness: async (...args) => {
+      calls.push({ method: 'readiness', args });
+      return readiness ?? { accountId: 'acc_SyntheticOwner', productId: 'acc_prd_SyntheticOwner', mode: 'test', activationStatus: 'activated', ready: true, bank: 'do-not-print' };
+    } }),
+  };
+  return { calls, dependencies };
+}
+
+test('production, malformed, duplicate and ambiguous arguments stop before any credential access', async () => {
+  let credentialReads = 0;
+  for (const args of [[], ['--project=trustkeyper', '--capabilities-only'], [...capabilityArguments, '--project=trustkeyper'],
+    [...capabilityArguments, '--linked-account=acc_X'], [...destinationArguments, '--capabilities-only'],
+    [`--project=${PROJECT}`, '--linked-account=../unsafe', '--product=acc_prd_X'],
+    [...capabilityArguments, '--live'], [...capabilityArguments, '--capabilities-only'],
+    [`--project=${PROJECT}`, '--linked-account=acc_X']]) {
+    await assert.rejects(inspect(args, { loadCredentials: () => { credentialReads++; } }));
+  }
+  assert.equal(credentialReads, 0);
+  assert.equal(options(capabilityArguments).project, PROJECT);
+});
+
+test('live or malformed credentials stop before any provider request', async () => {
+  const { dependencies, calls } = fixture();
+  for (const value of [{ ...credentials, keyId: 'rzp_live_SyntheticOnly' }, { ...credentials, keySecret: '' }]) {
+    await assert.rejects(inspect(capabilityArguments, { ...dependencies, loadCredentials: async () => value }));
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('capability check uses bounded GETs only and excludes all unrelated provider data', async () => {
+  const { dependencies, calls } = fixture();
+  const result = await inspect(capabilityArguments, dependencies);
+  assert.equal(result.checksPassed, true);
+  assert.equal(result.destination.assessed, false);
+  assert.equal(result.liveReadinessAssessed, false);
+  assert.equal(result.applicationPayoutWorkflowAssessed, false);
+  assert.equal(calls.length, 2);
+  for (const { url, request } of calls) {
+    assert.ok(url.startsWith('https://api.razorpay.com/v1/'));
+    assert.equal(request.method, 'GET');
+    assert.equal(request.body, undefined);
+    assert.ok(request.signal instanceof AbortSignal);
+  }
+  assert.doesNotMatch(JSON.stringify(result), /SyntheticOnly|synthetic-secret|provider-secret|private-contact|acc_Unrelated|do-not-print/);
+});
+
+test('approved account pair uses only provider readiness and whitelists its response', async () => {
+  const { dependencies, calls } = fixture();
+  const result = await inspect(destinationArguments, dependencies);
+  assert.equal(result.destination.ready, true);
+  assert.equal(result.checksPassed, true);
+  assert.deepEqual(calls[2], { method: 'readiness', args: ['acc_SyntheticOwner', 'acc_prd_SyntheticOwner'] });
+  assert.doesNotMatch(JSON.stringify(result), /do-not-print/);
+});
+
+test('mismatched, unactivated or live destination response never passes', async () => {
+  for (const change of [{ accountId: 'acc_Other' }, { productId: 'acc_prd_Other' }, { mode: 'live' }, { ready: false },
+    { activationStatus: 'needs_clarification' }, { activationStatus: undefined }]) {
+    const { dependencies } = fixture({ readiness: { accountId: 'acc_SyntheticOwner', productId: 'acc_prd_SyntheticOwner',
+      mode: 'test', activationStatus: 'activated', ready: true, ...change } });
+    assert.equal((await inspect(destinationArguments, dependencies)).checksPassed, false);
+  }
+});
+
+test('missing, disabled, duplicate or incomplete staging webhook never passes', async () => {
+  for (const hooks of [[], [{ url: VISIT_WEBHOOK, active: false, events: VISIT_EVENTS }],
+    [{ url: VISIT_WEBHOOK, active: true, events: ['payment.captured'] }],
+    [1, 2].map(() => ({ url: VISIT_WEBHOOK, active: true, events: VISIT_EVENTS })),
+    [{ url: 'https://example.invalid/unrelated', active: true, events: VISIT_EVENTS }]]) {
+    const { dependencies } = fixture({ hooks });
+    assert.equal((await inspect(capabilityArguments, dependencies)).checksPassed, false);
+  }
+});
+
+test('array webhook events and integer active state are accepted', async () => {
+  const { dependencies } = fixture({ hooks: [{ url: VISIT_WEBHOOK, active: 1, events: VISIT_EVENTS }] });
+  assert.equal((await inspect(capabilityArguments, dependencies)).checksPassed, true);
+});
+
+test('denied, malformed and network responses cannot be reported as ready', async () => {
+  for (const value of [{ status: 403 }, { body: {} }, { body: { entity: 'collection', items: 'bad' } }]) {
+    const { dependencies } = fixture(value);
+    assert.equal((await inspect(capabilityArguments, dependencies)).checksPassed, false);
+  }
+  const result = await inspect(capabilityArguments, { loadCredentials: async () => credentials,
+    fetcher: async () => { throw new Error('private-authentication-details'); } });
+  assert.equal(result.checksPassed, false);
+  assert.doesNotMatch(JSON.stringify(result), /private-authentication/);
+});
+
+test('Secret Manager reads are confined to the staging TEST pair', async () => {
+  const calls = [];
+  const auth = { getAllAccounts: () => [{ user: { email: 'ajay@trustkeyper.com' }, tokens: { refresh_token: 'synthetic-refresh' } }],
+    getAccessToken: async () => ({ access_token: 'synthetic-access' }) };
+  const actual = await stagingCredentials({ auth, fetcher: async (url, request) => {
+    calls.push({ url, request });
+    const value = url.includes('TEST_KEY_ID/') ? credentials.keyId : credentials.keySecret;
+    return { ok: true, json: async () => ({ payload: { data: Buffer.from(value).toString('base64') } }) };
+  } });
+  assert.deepEqual(actual, credentials);
+  assert.equal(calls.length, 2);
+  for (const { url, request } of calls) {
+    assert.match(url, /^https:\/\/secretmanager.googleapis.com\/v1\/projects\/trustkeyper-app-staging\/secrets\/RAZORPAY_TEST_KEY_(ID|SECRET)\/versions\/latest:access$/);
+    assert.equal(request.method, 'GET');
+    assert.equal(request.body, undefined);
+  }
+});

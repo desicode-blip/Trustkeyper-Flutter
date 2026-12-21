@@ -4,6 +4,11 @@ Having working Razorpay checkout keys does not by itself confirm Route access
 or activated beneficiary accounts. We have selected Route; account capability
 has not yet been checked against actual linked-account identifiers.
 
+Current audit and Aman checklist: [Live payment/payout readiness](razorpay-live-readiness.md).
+On 21 December 2026 the staging Test transfer-list API and dedicated visit
+capture/refund webhook passed read-only checks. No approved owner/broker
+Linked Account/product pair or correct Live merchant was verified.
+
 1. Log in to the TrustKeyper merchant account at
    [Razorpay Dashboard](https://dashboard.razorpay.com/).
 2. Select Test Mode. Keep this work separate from Live Mode and real money.
@@ -21,6 +26,10 @@ has not yet been checked against actual linked-account identifiers.
 
    Support may require merchant/KYC/compliance review. Do not assume a toggle
    overrides those requirements or authorise real transfers just to test access.
+   Razorpay currently publishes additional turnover and payer/payee declaration
+   conditions for Route. Obtain the merchant-specific decision rather than
+   assuming working Test keys establish eligibility. See the official
+   [Route prerequisites and eligibility](https://razorpay.com/docs/payments/route).
 5. If existing Test linked accounts are available, open an owner and a broker
    account and copy their Account IDs beginning `acc_`. Share those IDs or a
    redacted screenshot of the Route/Accounts page, not bank details or API secrets.
@@ -29,6 +38,11 @@ has not yet been checked against actual linked-account identifiers.
    provider-supported test setup; don't enter invented Live KYC details or
    accept terms on a real beneficiary's behalf without the proper authority.
    We need verified identities/mappings before wiring app transfers.
+   Use bank destinations for sandbox onboarding: current provider documentation
+   says VPA Linked Accounts cannot be created with Test keys. Live VPA
+   settlements require separate enablement/name matching and are immediate;
+   the bank hold schedule must not be assumed to apply to UPI. See
+   [VPA settlement requirements](https://razorpay.com/docs/payments/route/linked-account/vpa-settlements).
 
 An activated matching Route configuration and usable Linked Account must be
 verified before funds are transferred. This is different from choosing Route

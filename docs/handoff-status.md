@@ -1,5 +1,14 @@
 # Handoff Reconciliation
 
+## Live payment/payout readiness — 21 December 2026
+
+Live launch remains blocked by unconfirmed merchant/Route approval, verified
+beneficiaries and business rules, plus missing application allocation/transfer/
+settlement/recovery orchestration. The corrected read-only checker uses staging
+Test secrets only; the transfer-list API and visit capture/refund webhook passed
+on 21 December. No Live credentials, provider settings, payouts or production
+deployment changed. See [the exact Aman checklist and engineering handoff](razorpay-live-readiness.md).
+
 ## Visit-payment staging release — version 48
 
 The latest staging changes are included in the payment release. Version

@@ -6,7 +6,7 @@ bank verification, or live funds readiness. Existing checkout remains TEST.
 
 ## Implemented foundation
 
-- `functions/razorpay-route-test-provider.js` supports read-only linked account
+- `functions/backend/infrastructure/payments/razorpay_route_test_provider.py` supports read-only linked account
   and product checks, payment transfer lookup, transfer lookup, explicitly held
   INR transfers and settlement-hold changes. It rejects Live keys.
 - A destination is ready only when its matching Route product is activated and
@@ -15,8 +15,11 @@ bank verification, or live funds readiness. Existing checkout remains TEST.
 - A processed transfer is not a settled bank credit. The transfer must also have
   a matching processed recipient settlement. Partial/full reversals remain
   distinct from bank settlement and tenant refunds.
-- `scripts/verify-razorpay-route-test.cjs` reads the existing Firebase Test secrets
-  privately and checks a specified Linked Account/product without provider writes.
+- `scripts/verify-razorpay-route-test.cjs` reads **only staging** Firebase Test
+  secrets privately. It checks transfer API access and the dedicated visit
+  capture/refund webhook, plus a specified Linked Account/product when supplied.
+  It does not assess merchant Live activation, beneficiary ownership, the rent
+  webhook, application payout orchestration or production release readiness.
 - Broker earnings now require explicit `recipientUid` and `kind: brokerage`.
   Being a participant in an owner's payout is not a broker earning.
 
@@ -62,9 +65,18 @@ ineligible for automatic release.
 
 ## Read-only readiness command
 
-`node scripts/verify-razorpay-route-test.cjs --project=trustkeyper --linked-account=acc_ACTUAL_TEST_ID --product=acc_prd_ACTUAL_TEST_ID`
+```sh
+node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --capabilities-only
+node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --linked-account=acc_ACTUAL_TEST_ID --product=acc_prd_ACTUAL_TEST_ID
+```
 
 Use actual identifiers, not the placeholders. No secret keys belong in chat.
+The old `--project=trustkeyper` command is deliberately rejected before any
+credential access. If Firebase CLI is not resolvable locally/globally, set
+`TRUSTKEYPER_FIREBASE_TOOLS_DIR` to its installation directory. The second
+command also needs the Python backend environment (`npm run setup:backend`).
+
+See [the current Live launch blockers and exact Aman handoff](razorpay-live-readiness.md).
 
 Official references: [Route integration](https://razorpay.com/docs/payments/route/integration-guide),
 [Linked Account lookup](https://razorpay.com/docs/api/payments/route/fetch-with-id),
