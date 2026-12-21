@@ -4,8 +4,8 @@ The complete project is on the [`staging` branch](https://github.com/desicode-bl
 
 ## APK and web testing
 
-- [Download the signed Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-6ccddc1/TrustKeyper-staging-2.0.0%2B48.apk) — TrustKeyper 2.0.0+48, 83.3 MiB.
-- [Release assets, checksum and test notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-6ccddc1). APK/backend implementation source is `6ccddc1`; later publication changes do not change that implementation.
+- [Download the signed Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-9a1ba8c/TrustKeyper-staging-2.0.0%2B48.apk) — TrustKeyper 2.0.0+48, 83.3 MiB.
+- [Release assets, checksum and test notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-9a1ba8c). APK source is `9a1ba8c`; backend implementation source is `6ccddc1`; later publication changes do not change that implementation.
 - [Owner/tenant staging web app](https://trustkeyper-tk2-staging.web.app/).
 - [Website API health](https://tk-web-api-882743913919.asia-south1.run.app/health).
 

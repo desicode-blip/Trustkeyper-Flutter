@@ -1,6 +1,6 @@
 # Visit-payment staging release — TrustKeyper 2.0.0+48
 
-Application/backend implementation source: `6ccddc1`. This release includes the
+Application source: `9a1ba8c`; backend implementation source: `6ccddc1`. This release includes the
 four newer staging changes through `8379875` and the visit-payment integration.
 Later publication changes do not change that implementation. The target is
 **trustkeyper-app-staging**, region **asia-south1**. Production has not been
@@ -45,12 +45,12 @@ transfer/refund reconciliation need review before live-money launch.
 
 ## Signed Android APK
 
-[Download TrustKeyper 2.0.0+48](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-6ccddc1/TrustKeyper-staging-2.0.0%2B48.apk)
-— [release/checksum/testing notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-6ccddc1).
+[Download TrustKeyper 2.0.0+48](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-9a1ba8c/TrustKeyper-staging-2.0.0%2B48.apk)
+— [release/checksum/testing notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-9a1ba8c).
 
 - Package: `com.trustkeyper.mobile`; application label: **TrustKeyper**.
 - Version: **2.0.0+48**; 87,326,118 bytes (83.3 MiB).
-- SHA-256: `602882240011fa154504f596016573a48b254edd24743ed2e11788437f9aa357`.
+- SHA-256: `83fcc950fc86b0269db89b965f448480e74b4504334e7c9f79b07b7d36b41e0d`.
 - Existing upload signature, manifest identity/version and 16 KiB ZIP page alignment verified.
 - Signing material stays outside the repository; provider secrets stay in Secret Manager.
 

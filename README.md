@@ -3,8 +3,8 @@
 ## Staging testing
 
 The complete Python backend and Razorpay visit-fee test integration are on `staging`.
-[Download the signed TrustKeyper Android APK 2.0.0+48](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-6ccddc1/TrustKeyper-staging-2.0.0%2B48.apk) or open
-[the staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-6ccddc1) for its checksum and testing notes.
+[Download the signed TrustKeyper Android APK 2.0.0+48](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-9a1ba8c/TrustKeyper-staging-2.0.0%2B48.apk) or open
+[the staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-9a1ba8c) for its checksum and testing notes.
 The [staging web app](https://trustkeyper-tk2-staging.web.app/) is deployed.
 See [Aman's staging handoff](docs/staging-access.md) for source checkout, backend status and Mac setup.
 

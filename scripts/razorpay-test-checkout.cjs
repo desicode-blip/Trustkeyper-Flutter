@@ -33,7 +33,7 @@ async function completeTestCheckout({ keyId, orderId, amountPaise, playwrightPat
     await frame.getByText('Netbanking', { exact: true }).click();
     phase = 'opening TEST bank';
     const bankWindow = page.context().waitForEvent('page', { timeout: 20000 }).catch(() => null);
-    await frame.getByRole('button', { name: /^Axis\s/ }).first().click();
+    await frame.getByText(/Axis/i).first().click();
     const bank = await bankWindow;
     assert.ok(bank, 'Expected the gateway TEST bank window.');
     await bank.waitForURL(/^https:/, { timeout: 20000 });
