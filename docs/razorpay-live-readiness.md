@@ -115,10 +115,12 @@ exceed available funds after charges, explicit reserves/funding are needed.
 Changing who bears a charge requires an approved contract/invoice, not a UI
 subtraction or taking it from a refundable deposit.
 
-## Engineering work still required
+## Live engineering and acceptance still required
 
-This is substantive application work; replacing `rzp_test_` with `rzp_live_`
-would leave it incomplete and unsafe.
+The Test implementation now covers the allocation, reservation, transfer,
+refund and scheduled reconciliation mechanisms below. Live still requires the
+authoritative business/provider inputs and reviewed production implementation;
+replacing `rzp_test_` with `rzp_live_` is not a release procedure.
 
 1. **Beneficiaries:** server-owned identity/contract-to-provider bindings, current
    provider verification, approved revisions and audited bank-change workflow.
@@ -153,21 +155,29 @@ would leave it incomplete and unsafe.
 
 Current implementation evidence:
 
-- `functions/backend/infrastructure/payments/razorpay_route_test_provider.py`:
-  Test-only provider methods, no deployed payout callable/worker.
-- `functions/backend/domain/payments/visit_payments.py`: capture/refund and
-  Test-only broker entitlement; `completion_fields` writes `test_only`.
-- `functions/backend/api/visit_payments.py`: staging/demo project guard.
-- `apps/flutter_app/lib/src/tk2/data/visit_payment_repository.dart`: explicitly
-  rejects non-Test checkout configuration.
+- `functions/backend/api/finance.py`: sixteen Test finance callables, a signed
+  webhook and a private five-minute scheduled worker, deployed to staging.
+- `functions/backend/domain/payments/finance/`: explicit contract pricing,
+  exact allocations, durable operation claims, release gates, private views,
+  component refunds/reversals and review handling. Fully refunded provider
+  payments remain terminal; external refund identity is checked separately
+  from its amount, including while a legitimate refund is in progress.
+- `functions/backend/infrastructure/payments/finance_test_provider.py`: native
+  Test-only provider transport. Composite onboarding returned 403; explicit
+  expiring legacy Test fixtures do not certify a real bank beneficiary.
+- `functions/backend/domain/payments/visit_payments.py` and `tk2/tk2.py` enqueue
+  earned Test visits atomically; real tenancy/key release is not authorized.
+- `apps/flutter_app/lib/src/features/payments/`: shared Test UI and data gateway;
+  backend/client project and key-mode guards both remain enforced.
 - `functions/backend/domain/payments/rent_payments.py`: existing Test invoice
   path; it does not complete the new verified beneficiary/allocation workflow.
-- `database/firestore.rules`: existing protected payment records. Any new
-  financial collections need server-only write/read policies and emulator tests
-  before they are introduced.
+- `database/firestore.rules`: eighteen server-only financial originals and two
+  private projection paths. Rules and native Firestore transaction tests pass;
+  staging received only an additive policy preserving its unrelated rules.
 - `docs/razorpay-route-integration.md`,
   `docs/product-requirements-coverage.md`: prior approved requirements and open
-  acceptance, not evidence that bank payout processing already exists.
+  acceptance, not evidence of Live bank credit. See [the new Test release
+  receipt](test-finance-release.md) for actual provider verification.
 
 Keep domain money rules under `functions/backend/domain/payments`, provider
 HTTP/SDK code under `functions/backend/infrastructure/payments`, thin Firebase

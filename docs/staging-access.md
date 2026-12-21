@@ -4,9 +4,10 @@ The complete project is on the [`staging` branch](https://github.com/desicode-bl
 
 ## APK and web testing
 
-- [Download the signed Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-9a1ba8c/TrustKeyper-staging-2.0.0%2B48.apk) — TrustKeyper 2.0.0+48, 83.3 MiB.
-- [Release assets, checksum and test notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-9a1ba8c). APK source is `9a1ba8c`; backend implementation source is `6ccddc1`; later publication changes do not change that implementation.
+- [Download the signed Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-finance-2.0.0-49-ca90cbe/TrustKeyper-staging-2.0.0%2B49.apk) — TrustKeyper 2.0.0+49, 83.5 MiB.
+- [Release assets, checksum and test notes](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-finance-2.0.0-49-ca90cbe). APK Flutter source is `8f61bef`; final backend source is `ca90cbe`, with identical Flutter inputs. See [the verified finance release receipt](test-finance-release.md).
 - [Owner/tenant staging web app](https://trustkeyper-tk2-staging.web.app/).
+- [Test payments and payouts](https://trustkeyper-tk2-staging.web.app/#payments). Copy your app identity here for reviewed Test access; no client can self-grant finance permissions.
 - [Website API health](https://tk-web-api-882743913919.asia-south1.run.app/health).
 
 Use a test device or Android profile: the APK uses the existing `com.trustkeyper.mobile` app identity. The APK is a release build signed with the existing upload certificate. Its staging target, signature and ZIP alignment were checked.
