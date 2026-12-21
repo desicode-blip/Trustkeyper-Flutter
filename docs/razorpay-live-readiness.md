@@ -1,7 +1,7 @@
 # TrustKeyper live payments and owner/broker payouts
 
-Audit: 21 December 2026. Source baseline: staging
-`f5e4b4c62880904fd96d1377f466cb96cd9e4d38`.
+Audit and dashboard follow-up: 21 December 2026. Source baseline: staging
+`65f525f6641027a099c8090f1424f52c9efb5ab7`.
 **Live launch is blocked.** Checkout success in Test mode does not complete
 beneficiary onboarding, payment allocation, bank settlement or compliance.
 This file is a launch handoff, not approval to create credentials, activate a
@@ -14,21 +14,29 @@ product, submit KYC, transfer money or deploy production.
 | Visit-fee checkout | Deployed staging TEST capture, webhook-created visit and full refund were verified in [release 48](visit-payments-release.md). |
 | Test transfer API | Read-only `GET /v1/transfers?count=1&skip=0` returned HTTP 200 on 21 December. This establishes read access in that sandbox, not Live transfer capability or ownership of any existing beneficiary. |
 | Visit webhook | One enabled staging configuration with `payment.captured`, `order.paid`, `refund.created`, `refund.processed`, `refund.failed`; read-only configuration lookup HTTP 200. No configuration changed in this audit. This is not a Route settlement webhook or rent acceptance test. |
-| Beneficiaries | No approved owner/broker `acc_` + matching `acc_prd_` pair was supplied or verified in this audit. Saved app bank/UPI preferences do not establish a Route beneficiary. |
-| Live merchant | Browser is at account selection; the TrustKeyper legal entity/merchant has not been confirmed. No Live key was retrieved, created, rotated or installed. |
-| Contract pricing | No merchant-specific agreed PG/Route fee schedule was established from the repository or the reviewed connected work-mail search. Do not apply advertised/example rates as the account's contract. |
+| Rent webhook | Added the missing dedicated **TEST** subscription to the deployed staging `razorpayTestWebhook`: `payment.captured`, `order.paid`, `payment.failed`. Registration and enabled events verified; unsigned request rejected with HTTP 400 and signed no-op event accepted with HTTP 200. A genuine rent-payment delivery/capture through this handler is still unverified. Other subscriptions were retained. |
+| Beneficiaries | Route dashboard has seven linked accounts: four show Activated and three show Contact Support. Two explicitly labelled Test owner/broker candidates were fetched with staging TEST credentials: HTTP 200, matching IDs, `type=route`, `status=created`. Engineering has their private references. No real app-identity binding, matching product activation or current bank/name verification was established. Saved app bank/UPI preferences do not establish a Route beneficiary. |
+| Live merchant | **Verified:** legal business Paravent, customer-facing brand Trustkeyper, merchant activated 22 July 2026 with Complete account access. `https://trustkeyper.com/` is Approved. The Live public key and masked secret are Active; no Live secret was revealed, created, rotated or installed. No new merchant account or KYC restart is needed based on this evidence. |
+| Live webhook | The sole existing Live subscription targets a separate application. There is no dedicated TrustKeyper Live subscription in the inspected list. The other application's integration was not changed. |
+| Live credential storage | Read-only Secret Manager metadata for the existing `trustkeyper` project lists only the three `RAZORPAY_TEST_*` secrets, with no further results page. No Live credential values were accessed. This inspection does not select or approve a production deployment target. |
+| Contract pricing | No merchant-specific agreed PG/Route fee schedule was established from the inspected settings, onboarding support history, repository or reviewed connected work-mail search. Do not apply advertised/example rates as the account's contract. |
 | End-to-end payouts | Missing application orchestration; see the implementation work below. No automatic broker or owner payout entry point exists. |
 | Production | No production application, rules, secrets, provider settings or money changed during this audit. Staging remains Test-only. |
 
 The former checker read secrets from `trustkeyper`. It now rejects that target
 before authentication and is limited to `trustkeyper-app-staging`. It accepts a
 capability-only audit when beneficiary IDs are unavailable and returns only
-allowlisted status fields. Nine mocked tests exercise environment/mode gates,
-GET-only requests, missing/duplicate webhooks, destination mismatch and redaction.
+allowlisted status fields. Eleven mocked tests exercise environment/mode gates,
+GET-only requests, both webhook configurations, account-only lookup boundaries,
+destination mismatch and redaction. Account/product lookup reuses the Python
+provider through a private local pipe; its full personal fields never appear
+in the checker report.
 
 ```sh
 node --test scripts/test/razorpay-route-readiness.test.cjs
 node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --capabilities-only
+# An existing dashboard account can be checked before product IDs are available:
+node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --account-only --linked-account=acc_ACTUAL_ID
 # Run separately for each approved bank-destination TEST owner/broker:
 node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --linked-account=acc_ACTUAL_ID --product=acc_prd_ACTUAL_ID
 ```
@@ -37,6 +45,12 @@ The audit does not enumerate linked accounts using the undocumented collection
 endpoint `GET /v2/accounts`: that request returned 404, which does **not** mean
 that there are no accounts or that Route is disabled. Use actual dashboard IDs.
 `--capabilities-only` passing never certifies an owner/broker destination.
+`--account-only` passing confirms only that the configured Test credentials can
+fetch the specified Route reference. It explicitly returns `ready: false` and
+leaves product activation, bank verification and app identity binding unassessed.
+Do not infer Live payout eligibility from synthetic account labels or the
+dashboard Activated badge. Linked Accounts can be shared across provider modes;
+the badge does not verify this app's contractual recipient or release gates.
 The Python backend environment is required for the account/product check; if
 CLI resolution needs an explicit installation path, use
 `TRUSTKEYPER_FIREBASE_TOOLS_DIR`. No private values belong in command arguments.
@@ -50,10 +64,10 @@ through Razorpay's secure onboarding, not source control or chat.
 
 | Deliverable | Exact information/evidence needed | Why it blocks launch |
 | --- | --- | --- |
-| Correct merchant | Confirm legal entity/trading name, merchant ID, authorized account owner and the account to select in the open dashboard. Confirm it is authorized to collect TrustKeyper rent, deposits, consultancy/visit fees and brokerage, including any overseas-tenant payment use case. | The existing sandbox is not proof that the right Live merchant or use case is approved. |
-| Live activation | Merchant owner completes the provider-requested business/KYC and settlement-account steps; provide dashboard activation outcome and unresolved requirements. Confirm the actual production app/domain is approved. | A Test key does not establish Live acceptance or settlement access. |
-| Route eligibility | Provider approval/reference for this merchant and the owner/broker payer-payee use case; the requested financial evidence and truthful payer-payee declaration. Ask Razorpay whether both owner rent and broker/visit-fee payouts are covered. | Provider product enablement is separate from PG activation. The public Route eligibility page currently specifies domestic turnover **over ₹40 lakh** or export turnover **over ₹5 lakh**, plus payer-payee transparency evidence; merchant-specific applicability/acceptance must be confirmed by Razorpay. Do not manufacture documents or assume qualification. |
-| First owner and broker | At least one consenting owner and one broker, their exact TrustKeyper app identities and contract/property roles, completed provider onboarding and bank/name verification; actual Linked Account and Route product IDs. Establish authority/verification procedure for subsequent accounts and bank changes. | No transfer can be bound to client-editable bank/UPI preferences or to an unrelated account discovered in a shared sandbox. Bank details remain with the provider/private records. |
+| Merchant/activation | **Already verified in the dashboard:** Paravent / Trustkeyper, activated with Complete access and the TrustKeyper website approved. Aman only needs to confirm any changed legal/business scope and the intended production app/domain if it differs from the approved website. | Do not ask Aman to recreate this merchant or repeat completed KYC. Account activation is distinct from business sign-off for the new money flow. |
+| Route eligibility/use case | Route is accessible and existing linked accounts are present. Confirm the merchant's provider approval/declaration covers our rent, deposit, broker and visit-fee flow, including intended overseas-tenant payment methods; supply an existing approval reference rather than requesting activation from scratch. | The public Route eligibility page currently specifies domestic turnover **over ₹40 lakh** or export turnover **over ₹5 lakh**, plus payer-payee transparency evidence. Do not infer approval for long-term deposit custody from an enabled menu or manufacture declarations. |
+| First real owner and broker | Identify at least one consenting real owner and broker, their exact TrustKeyper app identities and contract/property roles, and completed provider bank/name verification. Engineering will capture and privately verify the correct provider account/product references from onboarding. Establish authority/verification procedure for later accounts and bank changes. | Existing Test candidate IDs have been found; Aman need not hunt for undisplayed product IDs. Their Test labels/legacy activation cannot authorize Live funds or a client-editable bank preference. Bank details remain with the provider/private records. |
+| Existing Live credential source | Have the authorized merchant owner identify the approved private source/file or existing secure-store reference for the original active Live key secret. Do not paste its value in chat. Installing it into the reviewed production target is a separate approved operation. | The dashboard masks the existing secret, and the inspected Firebase inventory contains Test secrets only. Do not regenerate or rotate a shared merchant key just to recover it: another application has an active Live integration on this account. |
 | Destination and coverage | Bank settlement for initial sandbox tests; approve bank-only initial launch or separately request provider VPA capability. Confirm Indian INR destinations versus any intended foreign beneficiaries. | Bank holds and immediate VPA settlement differ. Global SMS/OTP does not activate international payment methods or foreign-bank payouts. |
 | Owner contract | Exact fee percentage **and calculation base**, GST-inclusive/exclusive treatment, effective contract revision, explicit co-owner percentages/amounts and approved repair deductions. Confirm target payout date, cutoff, bank holidays and failed-settlement procedure. | Historical requirements say a 5–20% contractual fee and the 7th payout; 5% is not a global default, and equal co-owner splits cannot be inferred. |
 | Brokerage and visit fees | Who pays brokerage (owner/tenant/split), how it is collected, total and each payer's share, when earned/released, cancellation/no-show treatment, and how provider fees reduce or do not reduce the broker entitlement. Confirm signed-original and move-in gates. | The current first tenant invoice is rent + deposit + maintenance, with no brokerage. A funding source is required; the security deposit cannot silently fund brokerage. Visit-fee Test entitlements are not bank transfers. |
@@ -164,16 +178,19 @@ activation flag should bypass missing business rules or ledger implementation.
 ## Message for Aman (draft only)
 
 > Aman, TrustKeyper's staging visit-payment capture/refund is verified in
-> Razorpay Test mode. Live collection and broker/owner bank payouts are not
-> launched. Please provide: (1) the correct merchant/legal entity and Live KYC
-> status; (2) Razorpay's Route approval for our rent, deposit, broker and visit
-> fee use cases, with the eligibility declaration/evidence they request;
-> (3) your actual negotiated PG + Route + tax/other applicable fee schedule;
-> (4) one consenting owner and broker onboarded securely with verified bank
-> destinations, app identities and Linked Account/product IDs; (5) exact owner
-> fee/base and co-owner splits, brokerage payer/collection source, payout dates,
-> cancellation/refund rules, provider-fee payer and deposit custody decision;
-> (6) named finance approvers, reserve/recovery policy and written money-flow
+> Razorpay Test mode. We verified that Paravent is the legal business behind
+> the Trustkeyper brand, the account is activated, the website is approved and
+> Route has existing linked accounts. The missing staging rent webhook is now
+> registered. Live collection and broker/owner bank payouts are not launched.
+> Please provide: (1) confirmation the existing Route approval covers our rent,
+> deposit, broker and visit-fee use cases; (2) the actual negotiated PG + Route +
+> tax/other applicable fee schedule; (3) the approved private source for the
+> original active Live secret, without regenerating shared keys or sending values
+> in chat; (4) one consenting real owner and broker
+> with approved app identities/contract roles and secure verified bank onboarding;
+> (5) exact owner fee/base and co-owner splits, brokerage payer/collection source,
+> payout dates, cancellation/refund rules, provider-fee payer and deposit custody
+> decision; (6) named finance approvers, reserve/recovery policy and written money-flow
 > sign-off. Please use Razorpay/private company channels for KYC, bank details
 > and credentials. We will finish the allocation, transfer, settlement and
 > recovery workflow in staging, demonstrate it, and seek a separate controlled

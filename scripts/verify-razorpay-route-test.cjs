@@ -5,14 +5,16 @@ const os = require('node:os');
 const PROJECT = 'trustkeyper-app-staging';
 const VISIT_WEBHOOK = `https://asia-south1-${PROJECT}.cloudfunctions.net/tk2RazorpayTestWebhook`;
 const VISIT_EVENTS = ['payment.captured', 'order.paid', 'refund.created', 'refund.processed', 'refund.failed'];
+const RENT_WEBHOOK = `https://asia-south1-${PROJECT}.cloudfunctions.net/razorpayTestWebhook`;
+const RENT_EVENTS = ['payment.captured', 'order.paid', 'payment.failed'];
 
 function options(argv) {
   const values = {};
   for (const argument of argv) {
     const match = /^(--project|--linked-account|--product)=(.+)$/.exec(argument);
     const name = match?.[1] ?? argument;
-    if ((!match && name !== '--capabilities-only') || name in values) {
-      throw new Error('Use one explicit staging project and either --capabilities-only or a Linked Account/product pair.');
+    if ((!match && !['--capabilities-only', '--account-only'].includes(name)) || name in values) {
+      throw new Error('Use one explicit staging project and one supported read-only check mode.');
     }
     values[name] = match?.[2] ?? true;
   }
@@ -20,11 +22,14 @@ function options(argv) {
   const accountId = values['--linked-account'];
   const productId = values['--product'];
   const capabilitiesOnly = values['--capabilities-only'] === true;
-  if (capabilitiesOnly ? accountId || productId :
-    !/^acc_[A-Za-z0-9]{1,64}$/.test(accountId ?? '') || !/^acc_prd_[A-Za-z0-9]{1,64}$/.test(productId ?? '')) {
-    throw new Error('Choose --capabilities-only, or supply the actual TEST Linked Account and matching Route product IDs.');
+  const accountOnly = values['--account-only'] === true;
+  const validAccount = /^acc_[A-Za-z0-9]{1,64}$/.test(accountId ?? '');
+  const invalid = capabilitiesOnly ? accountId || productId || accountOnly : accountOnly ? !validAccount || productId :
+    !validAccount || !/^acc_prd_[A-Za-z0-9]{1,64}$/.test(productId ?? '');
+  if (invalid) {
+    throw new Error('Choose capabilities-only, account-only with an account ID, or the actual TEST account/product pair.');
   }
-  return { project: PROJECT, accountId, productId, capabilitiesOnly };
+  return { project: PROJECT, accountId, productId, capabilitiesOnly, accountOnly };
 }
 
 function deploymentAuth() {
@@ -84,14 +89,23 @@ async function inspect(argv, { loadCredentials = stagingCredentials, fetcher = f
   const [transfers, webhooks] = await Promise.all([get('/v1/transfers?count=1&skip=0'), get('/v1/webhooks')]);
   const transferApiReadable = transfers.value?.entity === 'collection' && Array.isArray(transfers.value?.items);
   const hooks = Array.isArray(webhooks.value?.items) ? webhooks.value.items : [];
-  const matches = hooks.filter(hook => hook.url === VISIT_WEBHOOK);
-  const hook = matches.length === 1 ? matches[0] : null;
-  const events = Array.isArray(hook?.events) ? hook.events :
-    Object.entries(hook?.events ?? {}).filter(([, enabled]) => enabled === true || enabled === 1).map(([name]) => name);
-  const missingEvents = VISIT_EVENTS.filter(name => !events.includes(name));
-  const webhookReady = matches.length === 1 && (hook.active === true || hook.active === 1) && missingEvents.length === 0;
+  function webhook(url, requiredEvents) {
+    const matches = hooks.filter(hook => hook.url === url);
+    const hook = matches.length === 1 ? matches[0] : null;
+    const events = Array.isArray(hook?.events) ? hook.events :
+      Object.entries(hook?.events ?? {}).filter(([, enabled]) => enabled === true || enabled === 1).map(([name]) => name);
+    const missingEvents = requiredEvents.filter(name => !events.includes(name));
+    const ready = matches.length === 1 && (hook.active === true || hook.active === 1) && missingEvents.length === 0;
+    return { http: webhooks.http, matchingConfigurations: matches.length, ready, missingEvents };
+  }
+  const visitWebhook = webhook(VISIT_WEBHOOK, VISIT_EVENTS);
+  const rentWebhook = webhook(RENT_WEBHOOK, RENT_EVENTS);
   let destination;
-  if (!config.capabilitiesOnly) {
+  if (config.accountOnly) {
+    const value = await routeProvider(credentials).linkedAccount(config.accountId);
+    destination = { accountId: config.accountId, accountMatched: value.id === config.accountId && value.type === 'route',
+      productActivationAssessed: false, bankVerificationAssessed: false, appIdentityBindingAssessed: false, ready: false };
+  } else if (!config.capabilitiesOnly) {
     const value = await routeProvider(credentials).readiness(config.accountId, config.productId);
     // Whitelist even the Python response. Do not print bank/KYC/provider error fields.
     const activationStatuses = ['activated', 'requested', 'under_review', 'needs_clarification', 'suspended'];
@@ -101,18 +115,20 @@ async function inspect(argv, { loadCredentials = stagingCredentials, fetcher = f
         value.accountId === config.accountId && value.productId === config.productId };
   }
   return {
-    project: PROJECT, mode: 'test', readOnly: true, scope: 'test_provider_checks_only',
+    project: PROJECT, mode: 'test', readOnly: true,
+    scope: config.accountOnly ? 'test_account_lookup_only' : 'test_provider_checks_only',
     checkedAt: new Date().toISOString(),
     transferApi: { http: transfers.http, readable: transferApiReadable },
-    visitWebhook: { http: webhooks.http, matchingConfigurations: matches.length, ready: webhookReady, missingEvents },
+    visitWebhook, rentWebhook,
     destination: destination ?? { assessed: false, reason: 'Actual approved Linked Account/product IDs required.' },
-    checksPassed: transferApiReadable && webhookReady && (config.capabilitiesOnly || destination.ready),
+    checksPassed: transferApiReadable && visitWebhook.ready && rentWebhook.ready &&
+      (config.capabilitiesOnly || (config.accountOnly ? destination.accountMatched : destination.ready)),
     liveReadinessAssessed: false,
     applicationPayoutWorkflowAssessed: false,
   };
 }
 
-module.exports = { options, inspect, stagingCredentials, PROJECT, VISIT_WEBHOOK, VISIT_EVENTS };
+module.exports = { options, inspect, stagingCredentials, PROJECT, VISIT_WEBHOOK, VISIT_EVENTS, RENT_WEBHOOK, RENT_EVENTS };
 if (require.main === module) {
   inspect(process.argv.slice(2)).then(result => {
     process.stdout.write(`${JSON.stringify(result)}\n`);
@@ -120,7 +136,7 @@ if (require.main === module) {
     if (!result.checksPassed) process.exitCode = 1;
   }).catch(() => {
     // No exception text: SDK/auth/provider errors can contain credentials or personal data.
-    process.stderr.write(`Route check stopped. Use --project=${PROJECT} with --capabilities-only or --linked-account=acc_ID --product=acc_prd_ID. Check private TEST credential access and provider permissions.\n`);
+    process.stderr.write(`Route check stopped. Use --project=${PROJECT} with --capabilities-only, --account-only --linked-account=acc_ID, or --linked-account=acc_ID --product=acc_prd_ID. Check private TEST credential access and provider permissions.\n`);
     process.exitCode = 1;
   });
 }

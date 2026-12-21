@@ -1,13 +1,16 @@
 # Check or enable Razorpay Route for TrustKeyper
 
-Having working Razorpay checkout keys does not by itself confirm Route access
-or activated beneficiary accounts. We have selected Route; account capability
-has not yet been checked against actual linked-account identifiers.
+Having working Razorpay checkout keys does not by itself confirm beneficiary
+bank verification or approval of the new money flow. Route is selected and
+accessible; matching product/bank readiness and app bindings remain unverified.
 
 Current audit and Aman checklist: [Live payment/payout readiness](razorpay-live-readiness.md).
-On 21 December 2026 the staging Test transfer-list API and dedicated visit
-capture/refund webhook passed read-only checks. No approved owner/broker
-Linked Account/product pair or correct Live merchant was verified.
+On 21 December 2026 the dashboard verified Paravent / Trustkeyper, activated
+merchant access, the approved TrustKeyper website, and existing linked accounts.
+Staging Test credentials can fetch two Test-labelled owner/broker references.
+Both dedicated Test webhook configurations pass; the missing rent subscription
+was registered and its deployed handler's signature checks pass. Product/bank
+readiness, real app identity bindings and complete payout processing remain open.
 
 1. Log in to the TrustKeyper merchant account at
    [Razorpay Dashboard](https://dashboard.razorpay.com/).

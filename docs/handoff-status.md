@@ -2,12 +2,15 @@
 
 ## Live payment/payout readiness — 21 December 2026
 
-Live launch remains blocked by unconfirmed merchant/Route approval, verified
-beneficiaries and business rules, plus missing application allocation/transfer/
-settlement/recovery orchestration. The corrected read-only checker uses staging
-Test secrets only; the transfer-list API and visit capture/refund webhook passed
-on 21 December. No Live credentials, provider settings, payouts or production
-deployment changed. See [the exact Aman checklist and engineering handoff](razorpay-live-readiness.md).
+The dashboard now verifies the activated Paravent / Trustkeyper merchant, the
+approved TrustKeyper website and accessible Route accounts. Two Test owner/broker
+references match the staging Test credentials. The missing staging rent webhook
+was registered; both Test webhook configurations and the rent handler's signed/
+unsigned checks pass. Real rent-event delivery remains unverified. Live launch
+still requires approved use-case/business rules, verified real beneficiaries and
+application allocation/transfer/settlement/recovery orchestration. No Live
+credentials/settings, payouts or production deployment changed. See
+[the exact Aman checklist and engineering handoff](razorpay-live-readiness.md).
 
 ## Visit-payment staging release — version 48
 

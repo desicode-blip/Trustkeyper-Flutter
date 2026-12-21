@@ -16,10 +16,12 @@ bank verification, or live funds readiness. Existing checkout remains TEST.
   a matching processed recipient settlement. Partial/full reversals remain
   distinct from bank settlement and tenant refunds.
 - `scripts/verify-razorpay-route-test.cjs` reads **only staging** Firebase Test
-  secrets privately. It checks transfer API access and the dedicated visit
-  capture/refund webhook, plus a specified Linked Account/product when supplied.
-  It does not assess merchant Live activation, beneficiary ownership, the rent
-  webhook, application payout orchestration or production release readiness.
+  secrets privately. It checks transfer API access and the dedicated visit and
+  rent webhook configurations, plus a specified Linked Account/product when
+  supplied. `--account-only` checks an existing account without inventing a
+  missing product reference; it never marks that destination ready. It does not
+  assess Live activation, beneficiary ownership, actual webhook delivery,
+  application payout orchestration or production release readiness.
 - Broker earnings now require explicit `recipientUid` and `kind: brokerage`.
   Being a participant in an owner's payout is not a broker earning.
 
@@ -67,6 +69,7 @@ ineligible for automatic release.
 
 ```sh
 node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --capabilities-only
+node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --account-only --linked-account=acc_ACTUAL_TEST_ID
 node scripts/verify-razorpay-route-test.cjs --project=trustkeyper-app-staging --linked-account=acc_ACTUAL_TEST_ID --product=acc_prd_ACTUAL_TEST_ID
 ```
 

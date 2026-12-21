@@ -1,5 +1,13 @@
 # Python staging release
 
+Later provider setup: on 21 December 2026 the missing dedicated staging Test
+rent webhook subscription was registered and its deployed signature handling
+verified (unsigned HTTP 400, signed ignored event HTTP 200). This supersedes the
+registration blocker in the historical release-47 notes below, but does not
+establish real rent-payment delivery/capture or Live payout readiness. See
+[the current payment setup](razorpay-live-readiness.md) and
+[the newer visit-payment release](visit-payments-release.md).
+
 APK application source: `fbad2f7`. Complete project source is published on `staging`; the APK and checksum are attached to the [staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-python-2.0.0-47-fbad2f7). Verification: `2026-12-18T15:45:05.542Z`. This release targets **trustkeyper-app-staging**. Production was not promoted or deployed.
 
 | Component | Verified result |

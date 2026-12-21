@@ -26,6 +26,7 @@ async def execute(value):
     allowed = {
         "checkout": {"createOrder", "findOrders", "orderPayments", "payment"},
         "route": {
+            "linkedAccount",
             "readiness",
             "createHeldTransfers",
             "transfers",
