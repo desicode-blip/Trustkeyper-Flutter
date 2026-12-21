@@ -93,7 +93,11 @@ class Invoices:
                 order = await self.provider.create_order(invoice)
                 await self.save_order(invoice, order)
             except Exception:
-                await self.change("Invoices", invoice["id"], {"status": "order_unknown"})
+                async def uncertain(tx):
+                    latest = record(await tx.get(path("Invoices", invoice["id"])))
+                    if latest.get("status") == "creating_order":
+                        tx.update(path("Invoices", invoice["id"]), {"status": "order_unknown", "updatedAtMs": self.now()})
+                await self.store.transaction(uncertain)
         else:
             current = await self.read("Invoices", invoice["id"])
             if current["status"] in ("creating_order", "order_unknown"):
@@ -142,7 +146,7 @@ class Invoices:
     async def capture(self, invoice_id, payment):
         invoice = await self.read("Invoices", invoice_id)
         require(payment.get("order_id") == invoice.get("orderId") and payment.get("amount") == invoice["amountPaise"]
-                and payment.get("currency") == "INR" and payment.get("status") == "captured" and payment.get("captured") is True,
+                and payment.get("currency") == "INR" and payment.get("status") in ("captured", "refunded") and payment.get("captured") is True,
                 "Captured payment does not match the invoice.")
         payment_id = reference(payment.get("id"))
         if invoice.get("gatewayPaymentId") and invoice["gatewayPaymentId"] != payment_id:
@@ -151,10 +155,15 @@ class Invoices:
             return
         fee, tax = money(payment.get("fee", 0)), money(payment.get("tax", 0))
         require(tax <= fee, "Provider fee/tax totals need review.")
-        require(payment.get("amount_refunded", 0) == invoice.get("refundedPaise", 0), "An externally refunded payment needs review.")
         async def save(tx):
             current = record(await tx.get(path("Invoices", invoice_id)))
             claim = record(await tx.get(path("Captures", payment_id)))
+            active = record(await tx.get(path("Refunds", current["activeRefundId"]))) if current.get("activeRefundId") else {}
+            maximum_refunded = current.get("refundedPaise", 0) + active.get("amountPaise", 0)
+            require(money(payment.get("amount_refunded", 0)) <= maximum_refunded,
+                    "An externally refunded payment needs review.")
+            require(payment.get("status") != "refunded" or (current.get("gatewayPaymentId") == payment_id and
+                    maximum_refunded == current["amountPaise"]), "Refunded captures cannot create a new payable invoice.")
             require(not claim or claim.get("invoiceId") == invoice_id, "Payment is assigned to another invoice.")
             require(not current.get("gatewayPaymentId") or current["gatewayPaymentId"] == payment_id, "A second capture needs review.")
             tx.update(path("Invoices", invoice_id), {"gatewayPaymentId": payment_id, "status": "refunded" if current["status"] == "refunded" else "captured",
@@ -169,22 +178,35 @@ class Invoices:
         if not invoice.get("orderId"):
             return
         if not invoice.get("gatewayPaymentId"):
-            captures = [row for row in await self.provider.order_payments(invoice["orderId"]) if row.get("status") == "captured" and row.get("captured") is True]
+            captures = [row for row in await self.provider.order_payments(invoice["orderId"]) if row.get("status") in ("captured", "refunded") and row.get("captured") is True]
             if len(captures) > 1:
                 await self.review(invoice_id, "multiple_captures")
             elif captures:
                 await self.capture(invoice_id, captures[0])
         else:
             captures = [row for row in await self.provider.order_payments(invoice["orderId"])
-                        if row.get("status") == "captured" and row.get("captured") is True]
+                        if row.get("status") in ("captured", "refunded") and row.get("captured") is True]
             if len(captures) != 1 or captures[0].get("id") != invoice["gatewayPaymentId"]:
                 await self.review(invoice_id, "multiple_captures" if len(captures) > 1 else "capture_changed")
                 return
             actual = await self.provider.payment(invoice["gatewayPaymentId"])
-            expected = invoice.get("refundedPaise", 0)
-            refund = await self.read("Refunds", invoice["activeRefundId"]) if invoice.get("activeRefundId") else {}
-            possible = expected + (refund.get("amountPaise", 0) if refund.get("state") != "processed" else 0)
-            if actual.get("amount_refunded", 0) not in (expected, possible):
+            for provider_refund in await self.provider.refunds(invoice["gatewayPaymentId"]):
+                if provider_refund.get("status") == "failed":
+                    continue
+                receipt = provider_refund.get("receipt", "")
+                owned = await self.read("Refunds", receipt[3:]) if isinstance(receipt, str) and receipt.startswith("fr_") and len(receipt) == 35 and all(ch in "0123456789abcdef" for ch in receipt[3:]) else {}
+                if (not owned or owned.get("invoiceId") != invoice_id or owned.get("amountPaise") != provider_refund.get("amount")
+                        or (owned.get("providerId") and owned["providerId"] != provider_refund.get("id"))):
+                    await self.review(invoice_id, "external_refund")
+                    return
+            async def refund_snapshot(tx):
+                latest = record(await tx.get(path("Invoices", invoice_id)))
+                active = record(await tx.get(path("Refunds", latest["activeRefundId"]))) if latest.get("activeRefundId") else {}
+                return latest.get("refundedPaise", 0) + active.get("amountPaise", 0)
+            possible = await self.store.transaction(refund_snapshot)
+            # A provider GET can lag a concurrently finalized refund. Lower values
+            # cannot increase an entitlement; unexplained higher values freeze it.
+            if money(actual.get("amount_refunded", 0)) > possible:
                 await self.review(invoice_id, "external_refund")
-            if actual.get("status") != "captured" or actual.get("order_id") != invoice["orderId"] or actual.get("amount") != invoice["amountPaise"]:
+            if actual.get("id") != invoice["gatewayPaymentId"] or actual.get("status") not in ("captured", "refunded") or actual.get("captured") is not True or actual.get("currency") != "INR" or actual.get("order_id") != invoice["orderId"] or actual.get("amount") != invoice["amountPaise"]:
                 await self.review(invoice_id, "capture_changed")

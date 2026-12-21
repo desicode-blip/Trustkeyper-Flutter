@@ -66,6 +66,10 @@ class Refunds:
             return
         invoice = await self.read("Invoices", refund["invoiceId"])
         require(invoice.get("activeRefundId") == refund_id, "Refund lock does not match.")
+        if invoice.get("review") and refund.get("providerId"):
+            await self.save_refund(refund_id, await self.provider.refund_record(refund["providerId"]))
+            return  # Finish an existing provider credit, but create no new money movement.
+        require(not invoice.get("review"), "Finance review blocks new refund or reversal writes.")
         for line_id in invoice.get("transferIds", []):
             line = await self.read("Transfers", line_id)
             desired_reversed = refund["targetLineReversals"].get(line_id, 0)

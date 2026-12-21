@@ -179,6 +179,8 @@ class Provider:
                 "entity": "refund", "payment_id": payment_id, "amount": amount, "currency": "INR", "receipt": operation, "status": state}
             if state != "failed":
                 self.payments[payment_id]["amount_refunded"] += amount
+                if self.payments[payment_id]["amount_refunded"] == self.payments[payment_id]["amount"]:
+                    self.payments[payment_id]["status"] = 'refunded'
         return self.outcome("refund", self.customer_refunds[operation])
 
     async def refunds(self, payment_id):
@@ -606,3 +608,44 @@ async def test_earned_visit_is_atomically_queued_and_imported_for_broker_payout(
     await env.store.transaction(stage)
     await env.service.process_due()
     assert env.provider.posts['transfer'] == 1
+
+
+async def test_actual_provider_refunded_status_is_terminal_and_not_a_changed_capture(env):
+    value = await invoice(env)
+    await env.service.request_refund(ADMIN, {'invoiceId': value['id'], 'requestId': 'actual_refunded',
+        'reason': 'Provider refunded status regression', 'components': {str(i): line['amountPaise'] for i, line in enumerate(value['lines'])}})
+    assert (await env.provider.payment(value['gatewayPaymentId']))['status'] == 'refunded'
+    await env.service.sync_payment(value['id'])
+    await env.service.capture(value['id'], await env.provider.payment(value['gatewayPaymentId']))
+    current = await env.service.read('Invoices', value['id'])
+    assert current['status'] == 'refunded' and not current['review']
+    assert env.provider.posts['transfer'] == 0
+
+
+async def test_stale_provider_get_cannot_flag_a_concurrently_processed_refund(env):
+    value = await invoice(env)
+    stale = await env.provider.payment(value['gatewayPaymentId'])
+    await env.service.request_refund(ADMIN, {'invoiceId': value['id'], 'requestId': 'stale_snapshot',
+        'reason': 'Concurrent provider snapshot regression', 'components': {str(i): line['amountPaise'] for i, line in enumerate(value['lines'])}})
+    async def stale_payment(_):
+        return stale
+    env.provider.payment = stale_payment
+    await env.service.sync_payment(value['id'])
+    current = await env.service.read('Invoices', value['id'])
+    assert current['status'] == 'refunded' and not current['review']
+
+
+async def test_external_refund_matching_an_active_budget_is_not_mistaken_for_our_refund(env):
+    value = await invoice(env)
+    refund_id = digest(['synthetic_pending_operation'])
+    env.store.rows['tk2FinanceRefunds/' + refund_id] = {'id': refund_id, 'invoiceId': value['id'],
+        'mode': 'test', 'state': 'reserved', 'amountPaise': 10000}
+    env.store.rows['tk2FinanceInvoices/' + value['id']]['activeRefundId'] = refund_id
+    env.provider.payments[value['gatewayPaymentId']]['amount_refunded'] = 10000
+    env.provider.customer_refunds['external'] = {'id': 'rfnd_External', 'payment_id': value['gatewayPaymentId'],
+        'receipt': 'external_dashboard_refund', 'amount': 10000, 'currency': 'INR', 'status': 'processed'}
+    await env.service.sync_payment(value['id'])
+    assert (await env.service.read('Invoices', value['id']))['review'] == 'external_refund'
+    with pytest.raises(FinanceError):
+        await env.service.run_refund(refund_id)
+    assert env.provider.posts['refund'] == 0 and env.provider.posts['reversal'] == 0
