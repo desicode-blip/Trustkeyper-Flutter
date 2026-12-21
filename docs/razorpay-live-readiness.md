@@ -20,7 +20,7 @@ product, submit KYC, transfer money or deploy production.
 | Live webhook | The sole existing Live subscription targets a separate application. There is no dedicated TrustKeyper Live subscription in the inspected list. The other application's integration was not changed. |
 | Live credential storage | Read-only Secret Manager metadata for the existing `trustkeyper` project lists only the three `RAZORPAY_TEST_*` secrets, with no further results page. No Live credential values were accessed. This inspection does not select or approve a production deployment target. |
 | Contract pricing | No merchant-specific agreed PG/Route fee schedule was established from the inspected settings, onboarding support history, repository or reviewed connected work-mail search. Do not apply advertised/example rates as the account's contract. |
-| End-to-end payouts | Missing application orchestration; see the implementation work below. No automatic broker or owner payout entry point exists. |
+| End-to-end payouts | Staging Test orchestration is now implemented: [design and recovery](test-finance.md), [current deployment/acceptance receipt](test-finance-release.md). Live release and real bank settlement remain blocked. |
 | Production | No production application, rules, secrets, provider settings or money changed during this audit. Staging remains Test-only. |
 
 The former checker read secrets from `trustkeyper`. It now rejects that target
@@ -175,7 +175,10 @@ entry points under `functions/backend/api`, access policies under `database`,
 and Flutter payment UI/data gateways under `apps/flutter_app`. No account
 activation flag should bypass missing business rules or ledger implementation.
 
-## Message for Aman (draft only)
+## Message for Aman (draft only, superseded)
+
+Use the current [exact Aman handoff](aman-payment-handoff.md). The historical
+audit draft below predates the new staging Test implementation.
 
 > Aman, TrustKeyper's staging visit-payment capture/refund is verified in
 > Razorpay Test mode. We verified that Paravent is the legal business behind

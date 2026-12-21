@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from backend.domain.accounts.verified_phone import verifiedPhone
+from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
 from backend.shared.compat import DomainError
 
 
@@ -516,6 +517,7 @@ class VisitPaymentService:
                 "settlementStatus": "test_only" if entitlement else "not_due",
             }
             tx.update(path, fields)
+            enqueue_earned_visit(tx, visit_id, {**visit, **fields}, now)
             return {**visit, **fields}
 
         visit = await self.store.transaction(cancel)

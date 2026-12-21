@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import dataclass, field
-from firebase_functions import firestore_fn, https_fn
+from firebase_functions import firestore_fn, https_fn, scheduler_fn
 from backend.shared.compat import Buffer, _clean_json, resolve
 from backend.infrastructure.firebase.runtime import run
 from backend.shared.diagnostics import request_scope
@@ -101,6 +101,12 @@ class HttpResponse:
 
 def bind_export(name, endpoint):
     settings = _options(endpoint.settings)
+    if endpoint.kind == "schedule":
+        settings.pop("invoker", None)  # Scheduled work retains authenticated IAM invocation.
+        def scheduled(event):
+            return run(endpoint.handler(event))
+        scheduled.__name__ = name
+        return scheduler_fn.on_schedule(schedule=endpoint.settings["schedule"], **settings)(scheduled)
     if endpoint.kind == "callable":
 
         def execute(request):

@@ -10,6 +10,7 @@ import '../features/account/presentation/account_screens.dart';
 import '../features/auth/presentation/approved_auth_widgets.dart';
 import '../features/auth/presentation/auth_screens.dart';
 import '../features/broker/data/broker_repository.dart';
+import '../features/payments/presentation/finance_screen.dart';
 import '../features/broker/presentation/approved_broker_home.dart';
 import '../features/broker/presentation/broker_property_screen.dart';
 import '../features/broker/presentation/onboarding_widgets.dart' show OnbOwnerMessages, onbDefaultVia;
@@ -431,6 +432,12 @@ class _Tk2ShellState extends State<Tk2Shell> {
               bankSubtitle: Tk2Payout.of(store.account).summary,
               onBank: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2PayoutScreen(store: store))),
               extraRows: [
+                if (Tk2Cloud.on) (
+                  icon: 'money',
+                  title: 'Test payments & payouts',
+                  subtitle: 'Invoices, held transfers and refunds · no real money',
+                  onTap: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => const FinanceScreen())),
+                ),
                 (
                   icon: 'bell',
                   title: 'Reminders',

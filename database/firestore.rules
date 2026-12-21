@@ -629,6 +629,47 @@ service cloud.firestore {
       allow delete, list: if false;
     }
 
+    function financeProjectionReader(uid) {
+      let token = request.auth.token;
+      return signedIn() && request.auth.uid == uid
+        && token.get('phone_number', '').matches('^[+][1-9][0-9]{7,14}$')
+        && (token.firebase.sign_in_provider == 'phone'
+          || (token.firebase.sign_in_provider == 'custom'
+            && token.get('trustkeyper_email_otp', false) == true
+            && token.get('email_verified', false) == true
+            && token.get('email', '') != ''
+            && token.get('trustkeyper_verified_phone', '') == token.phone_number))
+        && (!exists(/databases/$(database)/documents/users/$(uid)) || currentUser().get('paused', false) != true);
+    }
+
+    // Financial originals, operator grants and provider references are server-only.
+    match /tk2FinanceOperators/{id} { allow read, write: if false; }
+    match /tk2FinanceConfig/{id} { allow read, write: if false; }
+    match /tk2FinanceContracts/{id} { allow read, write: if false; }
+    match /tk2FinanceInvoices/{id} { allow read, write: if false; }
+    match /tk2FinanceFirstPayments/{id} { allow read, write: if false; }
+    match /tk2FinanceCharges/{id} { allow read, write: if false; }
+    match /tk2FinanceOrders/{id} { allow read, write: if false; }
+    match /tk2FinanceCaptures/{id} { allow read, write: if false; }
+    match /tk2FinanceBeneficiaries/{id} { allow read, write: if false; }
+    match /tk2FinanceBeneficiaryClaims/{id} { allow read, write: if false; }
+    match /tk2FinanceTransfers/{id} { allow read, write: if false; }
+    match /tk2FinanceTransferClaims/{id} { allow read, write: if false; }
+    match /tk2FinanceRefunds/{id} { allow read, write: if false; }
+    match /tk2FinanceRefundClaims/{id} { allow read, write: if false; }
+    match /tk2FinanceReversals/{id} { allow read, write: if false; }
+    match /tk2FinanceAudit/{id} { allow read, write: if false; }
+    match /tk2FinanceTreasury/{id} { allow read, write: if false; }
+    match /tk2FinanceQueue/{id} { allow read, write: if false; }
+    match /tk2FinanceViews/{uid}/invoices/{id} {
+      allow read: if signedIn() && financeProjectionReader(uid);
+      allow write: if false;
+    }
+    match /tk2FinanceContractViews/{uid}/contracts/{id} {
+      allow read: if signedIn() && financeProjectionReader(uid);
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

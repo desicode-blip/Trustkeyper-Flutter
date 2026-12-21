@@ -2,6 +2,7 @@
 
 from backend.shared.compat import *
 from backend.domain.payments.visit_payments import completion_fields
+from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
 
 
 class Tk2Error(DomainError):
@@ -199,6 +200,7 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
                         {"codeLockUntil": 0},
                     ),
                 )
+                enqueue_earned_visit(tx, visitId, {**visit, **completion_fields(visit), "status": "done"}, nowMs)
             else:
                 if truth(binary("===", result, "wrong")):
                     failedCodes = (

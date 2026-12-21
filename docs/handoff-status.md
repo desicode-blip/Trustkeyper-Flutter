@@ -1,5 +1,15 @@
 # Handoff Reconciliation
 
+## Test finance implementation — 21 December 2026
+
+The new Python finance domain and shared Flutter Test screen implement
+server-priced rental/separate-fee invoices, exact owner/broker allocations,
+held transfers, release gates, reversals/refunds, reconciliation and automatic
+earned-visit queueing. See [design](test-finance.md), [verified release status](test-finance-release.md)
+and [the current message for Aman](aman-payment-handoff.md). These supersede
+the historical “missing orchestration” findings below. Live remains disabled;
+Razorpay composite Test onboarding returned 403 and requires provider enablement.
+
 ## Live payment/payout readiness — 21 December 2026
 
 The dashboard now verifies the activated Paravent / Trustkeyper merchant, the

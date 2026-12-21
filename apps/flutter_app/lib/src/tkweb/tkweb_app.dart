@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/presentation/approved_auth_widgets.dart';
+import '../features/payments/presentation/finance_screen.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
 import '../tk2/tk2_cloud.dart';
 import '../tk2/tk2_deal.dart';
@@ -16,6 +17,7 @@ import '../tk2/tk2_store.dart';
 import 'tkweb_deal.dart';
 import 'tkweb_forms.dart';
 import 'tkweb_owner.dart';
+import 'tkweb_auth.dart';
 import 'tkweb_keyboard.dart';
 import 'tkweb_session.dart';
 import 'tkweb_tenant.dart';
@@ -32,6 +34,7 @@ sealed class TkwStart {
   /// Reads the link once at start. The page never writes the address bar.
   static Future<TkwStart> fromFragment(String fragment) async {
     try {
+      if (fragment == 'payments' && Tk2Cloud.on) return const TkwOpenFinance();
       // Backend links: #l-<listing id> (tenant), #i-<invite id> (owner).
       final sync = Tk2Store.instance.sync;
       // Either may end with "-<packed name and number>" of the person it was sent to.
@@ -185,6 +188,19 @@ class TkwOpenHome extends TkwStart {
   final bool gone;
 }
 
+class TkwOpenFinance extends TkwStart {
+  const TkwOpenFinance();
+}
+
+class TkwFinanceEntry extends StatelessWidget {
+  const TkwFinanceEntry({super.key});
+  @override
+  Widget build(BuildContext context) => Tk2Cloud.uid != null ? const FinanceScreen() : TkwSignUp(
+    allowEmail: false, subtitle: 'Verify your phone to open staging Test payments.',
+    onDone: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const FinanceScreen())),
+  );
+}
+
 /// Tenant and owner web app (opened from WhatsApp links). Same design system,
 /// screens and slide transitions as the TrustKeyper apps.
 class TkWebApp extends StatefulWidget {
@@ -209,6 +225,7 @@ class _TkWebAppState extends State<TkWebApp> {
     TkwOpenTenantForm(:final brokerName, :final tenantName, :final linkId, :final state) =>
       TkwTenantForm(brokerName: brokerName, tenantName: tenantName, linkId: linkId, state: state),
     TkwOpenHome(:final gone) => TkwHome(gone: gone),
+    TkwOpenFinance() => const TkwFinanceEntry(),
   };
 
   @override
@@ -318,6 +335,9 @@ class TkwHome extends StatelessWidget {
           },
         ),
         // Live site: no demo journeys, just the note above.
+        if (Tk2Cloud.on) OnbRow(icon: Icons.payments_outlined, title: 'Test payments & payouts',
+          subtitle: 'Your assigned Test invoices and payout records',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TkwFinanceEntry()))),
         if (!Tk2Cloud.on) ..._demo(context),
       ],
     ),
