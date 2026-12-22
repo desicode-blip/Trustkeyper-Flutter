@@ -1,6 +1,6 @@
 # TrustKeeper 2 (TK2) – handoff for Ajay
 
-Updated: 21 Dec 2026 · Branch: `staging` (never `main`; main = production) · Firebase: `trustkeyper-app-staging` only
+Updated: 22 Dec 2026 · Branch: `staging` (never `main`; main = production) · Firebase: `trustkeyper-app-staging` only
 
 **Read this first.** It explains what the app is, how it works inside, what each
 person (broker, owner, tenant) sees, what changed in the last two weeks, what is
@@ -26,6 +26,19 @@ stored data, so there is no backend deploy to do.** Details: `CHANGELOG-staging.
 
 **Running now:** iPhone build 50 on Aman's phone (installed from the Mac, not TestFlight). The tenant
 website `trustkeyper-tk2-staging.web.app` was published on 21 Dec from this version. No Android build was made.
+
+### Mac check of your 22 Dec staging (b95e349), run by Aman's Mac on 22 Dec
+
+- `bash scripts/bootstrap-macos.sh tk2` passed: plist check, pub get with the lockfile, pod install.
+- `npm run check:ios`, `npm run test:tooling` and the nine `test_ios_staging_setup.py` tests all passed.
+- `flutter analyze lib test` found no issues. Full Flutter suite: +559, 39 failures, all in older main-app
+  files (`broker_document_states`, `account_screens`, `design_layout`, `build44_design`). None are in TK2 or payments.
+- A signed release iPhone build compiled with `--flavor tk2` (app name now "TrustKeyper", bundle
+  `com.trustkeyper.tk2`, build 51). It is installed on Aman's iPhone and opened without a crash.
+  Phone OTP, push and the Razorpay test checkout on the device have **not** been checked yet.
+- Left uncommitted on the Mac, for you to decide: `pod install` adds the CocoaPods lines to
+  `project.pbxproj` and `contents.xcworkspacedata`, and `ios/Podfile.lock` and `ios/Gemfile.lock` are
+  untracked. The Mac also needs `DEVELOPMENT_TEAM` for signing, which is kept locally.
 
 **Please keep in mind**
 - `tk2Preview` leaves the query out of `og:url`. The link itself still works; keep `?s=` if you change link handling.
