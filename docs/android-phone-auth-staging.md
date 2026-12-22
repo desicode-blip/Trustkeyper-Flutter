@@ -19,6 +19,9 @@ signing key was changed during this investigation.
 - Android Firebase app: `1:882743913919:android:187b9e9baee7d355d4c50a`.
 - The ignored build settings matched a fresh staging `google-services.json` for
   project, Android app ID and Android API key. No key values are recorded here.
+- Staging's Android key has no application restriction and retains its 25 API
+  restrictions, including Identity Toolkit and Token Service. The credentials
+  page currently lists no staging OAuth clients. No key restrictions were changed.
 - The standard read-only Identity Toolkit `getRecaptchaParams` request returned
   HTTP 200 using the build's Android API key, both with the upload certificate's
   Android headers and with the staging Firebase Auth domain as referrer. This
@@ -86,15 +89,48 @@ for Phone sign-in.
 
 Do not delete the production client, remove certificates, rotate keys, redirect
 the app to production data or disable app verification to suppress the warning.
-First inspect the exact OAuth client configuration and usage. Any concrete
-production authentication change needs Ajay's explicit approval because it can
-affect sign-in for already installed versions of TrustKeyper.
+Both exact production Android OAuth client detail pages were inspected. Their
+package and SHA-1 fields matched the upload and previous Play certificates above;
+both showed **Active**, last used **22 December 2026**. This is credential usage
+metadata, not a count of successful sign-ins or proof of active customers.
+Any concrete production authentication change needs Ajay's explicit approval
+because it can affect sign-in for already installed versions of TrustKeyper.
 
-Google Cloud's staging credentials page requested manual Google account
-verification. Complete that step privately to inspect actual API restrictions
-and the existing OAuth configuration. No passwords or OTPs should be put in
-chat or Git. The local Firebase CLI credential also needs reauthentication if
-CLI/API administration is required.
+Google Cloud initially requested manual Google account verification; the console
+became accessible during investigation and the checks above were then completed.
+No password or OTP was entered by the agent. The local Firebase CLI credential
+still needs reauthentication if CLI/API administration is required.
+
+## Same Play app without moving production OAuth clients
+
+The existing TrustKeyper Play Console app already exposes an **Internal app
+sharing** certificate, distinct from both its normal Play signing certificate
+and the upload key:
+
+- SHA-1: `66:DE:AB:7D:AC:02:5E:19:B9:25:12:DA:9E:33:B1:6B:3C:0F:F8:94`.
+- SHA-256: `C0:6F:C3:60:E6:D2:BC:EA:C5:81:2C:84:51:9E:A0:C2:76:1F:6E:9D:73:5F:E0:6A:B9:7B:4D:72:C3:8D:B1:1B`.
+
+These values were read from the live existing app's Test and release → Internal
+app sharing → Internal test certificate card. Its current download permission
+is restricted to selected tester email lists. Do not broaden that access.
+
+Proposed staging-only option: register that certificate pair on the staging
+Android Firebase app, then distribute the existing package through the same
+Play app's Internal App Sharing. No new package, Play listing, production OAuth
+deletion or customer-data migration is required for that option. Certificate
+registration and the change of testing route are pending approval.
+
+This uses a different installation link from the **Internal testing track**.
+It does not fix an old upload-signed APK or the normal track's production-signed
+build. Those exact signing identities still have the cross-project conflict.
+The different certificate also means it cannot update an already installed
+version signed by another key. Users may need to uninstall the other version
+themselves, losing its local app data; explain this before asking them to do so.
+Do not uninstall any user's app automatically.
+
+[Google's Internal App Sharing documentation](https://support.google.com/googleplay/android-developer/answer/9303479?hl=en-GB)
+describes the distinct test-signing certificate and API-provider registration.
+Verify the approved test route with an actual OTP before declaring it ready.
 
 ## Prepared application change
 
@@ -114,17 +150,22 @@ do not establish actual SMS delivery on Android.
 
 ## Finish and accept
 
-1. Complete private Google verification; inspect the exact conflicting OAuth
-   clients and staging Auth domain/API restrictions. Keep the existing package
-   `com.trustkeyper.mobile` and the existing Play listing, as Ajay selected.
-2. Prepare a concrete authentication-binding plan, impact and recovery steps.
-   Obtain explicit approval before any production authentication/credential
-   change. Register missing staging Play certificates only as part of the
-   approved setup; reload and verify persistence and any conflict warnings.
+1. Confirm the testing route while keeping package `com.trustkeyper.mobile`
+   and the existing Play listing. The staging-only Internal App Sharing option
+   above avoids a production authentication migration.
+2. If using Internal App Sharing, approve and register its exact test certificate
+   pair in staging; verify persistence, absence of conflicts and the resulting
+   SDK/OAuth configuration. Keep the existing restricted tester access.
+   If the normal Internal testing track is mandatory instead, prepare a concrete
+   production authentication-binding migration, impact and recovery plan and
+   obtain explicit approval before changing either production credential.
 3. After configuration propagation, test one real authorized number on the
-   existing Play internal testing install and one on the upload-signed APK.
-   Complete OTP and confirm the intended account signs in. Avoid repeated SMS
-   retries if Firebase reports quota or throttling.
+   approved installation route. Complete OTP and confirm the intended account
+   signs in. Report the old APK/normal-track conflict separately if Internal
+   App Sharing is selected; do not claim those builds were repaired. If a
+   production-binding migration is approved, test the normal Internal testing
+   install and upload-signed APK as well as the older production login impact.
+   Avoid repeated SMS retries if Firebase reports quota or throttling.
 4. If an error remains, record the Firebase error **code only**, install source
    and build number from a connected authorized device or the updated app.
    Never share raw logcat, OTP, verification IDs, tokens or customer numbers.
