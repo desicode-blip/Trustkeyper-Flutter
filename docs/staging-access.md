@@ -2,6 +2,10 @@
 
 The complete project is on the [`staging` branch](https://github.com/desicode-blip/Trustkeyper-Flutter/tree/staging), including Flutter, the Python Firebase backend, the Python website API, database policies/indexes, tests and documentation.
 
+For fee deductions, Test access and how each remaining item is obtained/generated,
+use [the root payment setup guide](../AMAN_PAYMENT_SETUP_GUIDE.md). It also records
+the existing iOS plist/bundle mismatch to resolve before claiming a Mac build.
+
 ## APK and web testing
 
 - [Download the signed Android APK](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-finance-2.0.0-49-ca90cbe/TrustKeyper-staging-2.0.0%2B49.apk) — TrustKeyper 2.0.0+49, 83.5 MiB.

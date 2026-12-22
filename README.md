@@ -2,13 +2,21 @@
 
 ## Staging testing
 
-The complete Python backend and Razorpay visit-fee test integration are on `staging`.
-[Download the signed TrustKeyper Android APK 2.0.0+48](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-payments-2.0.0-48-9a1ba8c/TrustKeyper-staging-2.0.0%2B48.apk) or open
-[the staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-payments-2.0.0-48-9a1ba8c) for its checksum and testing notes.
+The complete Python backend, Test payments and owner/broker payout integration are on `staging`.
+[Download the signed TrustKeyper Android APK 2.0.0+49](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-finance-2.0.0-49-ca90cbe/TrustKeyper-staging-2.0.0%2B49.apk) or open
+[the staging release](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/tag/staging-finance-2.0.0-49-ca90cbe) for its checksum and testing notes.
 The [staging web app](https://trustkeyper-tk2-staging.web.app/) is deployed.
 See [Aman's staging handoff](docs/staging-access.md) for source checkout, backend status and Mac setup.
+Start with [Aman's payment setup guide](AMAN_PAYMENT_SETUP_GUIDE.md) for fee
+deductions, generated/provider items, Test access, the Live checklist and the
+known iOS configuration gap. Normal provider fees are deducted through the
+merchant balance; no separate manual fee settlement by Aman is required.
 
 ## Start on a Mac / iPhone
+
+Resolve the [known staging plist/bundle mismatch](AMAN_PAYMENT_SETUP_GUIDE.md#macios-handoff-and-a-known-configuration-gap)
+before treating the `tk2` bootstrap below as a successful build. Native Apple
+configuration/device acceptance remains open.
 
 Clone `https://github.com/desicode-blip/Trustkeyper-Flutter.git`, install the
 pinned Flutter 3.38.6, Xcode 26.2+ and Ruby 3.2+/Bundler, then run:
@@ -20,7 +28,7 @@ open apps/flutter_app/ios/Runner.xcworkspace
 
 Select the shared `tk2` scheme and your Apple signing team. Follow
 [the complete Mac/iOS guide](docs/ios-macos-setup.md), including the staging
-Firebase plist and one-time APNs configuration. Version 2.0.0+48 uses the same Dart
+Firebase plist and one-time APNs configuration. Version 2.0.0+49 uses the same Dart
 screens, fonts, workflows and Firebase backend as Android. Native build/device
 acceptance is still required; Windows cannot certify an iPhone build.
 
