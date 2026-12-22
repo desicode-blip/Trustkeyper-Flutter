@@ -32,7 +32,7 @@ class _TkwAdminAppState extends State<TkwAdminApp> {
 
   Widget _gate(Widget child) => _AdminOnly(auth: _auth, child: child);
 
-  late final _router = GoRouter(
+  late final GoRouter _router = GoRouter(
     initialLocation: '/admin',
     routes: [
       GoRoute(

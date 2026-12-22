@@ -2092,3 +2092,21 @@ Behaviour
 - No change to rules or functions. The tenant side needs a website publish; links with a mark also open on the site published before it.
 
 Files: `lib/src/tk2/tk2_link.dart`, `tk2_send.dart`, `lib/src/tkweb/tkweb_session.dart`, `tkweb_tenant.dart`, `lib/main_tk2_web.dart`. Tests: `test/tk2/tk2_send_again_test.dart`.
+
+## Change 116 – Admin portal for brokers (web, `#admin`)
+Date: 2026-12-22 · Branch: `staging` · Details: `docs/ADMIN-PORTAL.md`
+
+Asked by Aman: one simple web tool that shows payouts, discrepancies, requests, and every broker's profile, papers and activity, built on the existing admin panel.
+
+Behaviour
+- Opens after the existing admin login. The old panel is unchanged, under "Old app tools".
+- Home: what needs doing, urgent first, then money totals and the visits of today and tomorrow.
+- Brokers: search, "Our staff" or "Outside" (a label only, money rules are the same), and a page each with Money, Requests, Homes, Papers, History and Controls.
+- Money: every payment with a receipt: customer paid, bank fee, returned, kept, broker gets. If TrustKeyper paid the fee itself it reads "TrustKeyper added".
+- Problems: about 30 checks worked out from the records on every load. Money problems close only when the records agree.
+- Pause money and Stop new bookings per broker, with a reason. Both are enforced on the server.
+- Every change and every paper opened is written to `adminAuditLogs`.
+
+Needs a deploy of the functions, then the web site. No rules or index change.
+
+Files: `lib/src/features/admin/**/broker_portal*.dart`, `lib/src/tkweb/tkweb_admin.dart`, `lib/main_tk2_web.dart`, `functions/backend/{api,domain/admin,infrastructure/repositories}`. Tests: `test/admin/`, `tests/backend/unit/test_admin_portal.py`.

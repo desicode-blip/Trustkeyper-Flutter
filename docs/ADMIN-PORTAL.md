@@ -1,6 +1,6 @@
 # Admin portal (broker pages)
 
-Status 22 Dec 2026: the server part is in this branch, not deployed. The screens and the `#admin` address are still being built.
+Status 22 Dec 2026: complete in this branch. Not deployed yet: the functions go first, then the web site.
 
 Address on staging: `https://trustkeyper-tk2-staging.web.app/#admin`. It sits on top of the existing admin
 panel: same login (`AdminLoginScreen`), and the old panel opens from "Old app tools". The old admin files are unchanged.
@@ -23,6 +23,16 @@ The browser never reads TK2 records directly, so **no Firestore rules change is 
 - Open it: `users/{uid}.roles` contains `admin` and `paused` is not true. If a phone is linked to the login, the phone code is required too.
 - "Send again" and "Check": also needs `tk2FinanceOperators/{uid}` = `{enabled: true, mode: "test"}`, as every finance call does.
 - Every change, and every paper opened, is written to `adminAuditLogs`.
+
+"Pause money", "Stop new bookings" and "Bank checked" work for every admin.
+
+## Deploy (staging)
+
+1. New callables: `tk2AdminOverview`, `tk2AdminBroker`, `tk2AdminSaveBroker`, `tk2AdminSortProblem`, `tk2AdminFile`.
+2. Redeploy every function that uses `domain/payments/finance/transfers.py` or `domain/payments/visit_payments.py`.
+   Until then the two switches are saved but the old payment code ignores them.
+3. Web: `scripts/tk2-build.sh web staging`, then `deploy-web`.
+4. Give one account the `admin` role as above. No rules or index change.
 
 ## The two switches
 
