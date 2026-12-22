@@ -13,10 +13,15 @@ test certificate fingerprints were added to the correct staging Android app and
 verified after reloading Firebase Console. No SMS, user record, production
 setting or signing key was changed.
 
-**Current upload blocker:** the Play Internal App Sharing upload page in Sumit's
-Chrome session displays its first-use Terms of Service / age declaration.
-Ajay must review and accept that declaration before uploading is possible.
-No testing link has been generated yet.
+**Upload complete:** after Ajay completed the first-use declaration, build 52 was
+uploaded through Sumit's existing Play account. Google Play confirmed
+**TrustKeyper**, package `com.trustkeyper.mobile`, display version
+**TrustKeyper 2.0.0 (52) - Staging**, uploaded **22 December 2026 at 17:06**.
+The generated link expires **20 February 2027 at 17:06** as displayed in Play.
+Its Android download landing page was opened and verified to show TrustKeyper
+and an internal test invitation. The link and install steps are saved locally in
+`TrustKeyper-Staging-Testing-Link.txt` in Ajay's Downloads, and were given in chat.
+The private tester link is intentionally omitted from Git documentation.
 
 ## Verified configuration
 
@@ -139,12 +144,16 @@ Completed after approval on 22 December 2026:
   not a successful app-attestation test.
 - Read-only reCAPTCHA parameter retrieval with the Internal App Sharing
   package/certificate headers returned HTTP 200. No SMS or sign-in was attempted.
+- Verified that the staging Firebase Auth domain and the staging website are
+  already in Authentication's authorized-domain list. No domains were changed.
 - Rechecked the existing build 52 AAB's SHA-256 before upload:
   `6cb6833cc5d1814b95a5a2c4e9915d5a2389be6a1a49c1ddaa737808b932282f`.
 
 The artifact is `TrustKeyper-staging-2.0.0+52.aab`, source `b269e7b`, already
 available in Ajay's Downloads. Its pre-existing signature/bundle validation
-passed. Upload and on-device OTP remain pending the declaration and installation.
+passed. Google Play accepted the uploaded AAB and generated a working Android
+installation landing page. On-device installation, SMS delivery and OTP sign-in
+still require verification; the desktop landing page does not establish these.
 
 This uses a different installation link from the **Internal testing track**.
 It does not fix an old upload-signed APK or the normal track's production-signed
@@ -176,15 +185,16 @@ do not establish actual SMS delivery on Android.
 
 ## Finish and accept
 
-1. Confirm the testing route while keeping package `com.trustkeyper.mobile`
-   and the existing Play listing. The staging-only Internal App Sharing option
-   above avoids a production authentication migration.
-2. If using Internal App Sharing, approve and register its exact test certificate
-   pair in staging; verify persistence, absence of conflicts and the resulting
-   SDK/OAuth configuration. Keep the existing restricted tester access.
-   If the normal Internal testing track is mandatory instead, prepare a concrete
-   production authentication-binding migration, impact and recovery plan and
-   obtain explicit approval before changing either production credential.
+1. Completed: Ajay approved Internal App Sharing for the existing package and
+   listing; its SHA-1/SHA-256 entries persisted in staging without new conflicts.
+   Google Play accepted build 52 and generated the test link. The existing
+   restricted tester access was preserved.
+2. On the authorized tester's Android device, enable Internal App Sharing in
+   Google Play Store settings. If hidden, go to About and tap Play Store version
+   seven times, then enable the Internal app sharing switch. Open the new link
+   with the authorized tester account. If Android rejects replacing a differently
+   signed app, the user must decide whether to uninstall the old test app first;
+   warn that doing so clears its local data. Never uninstall it automatically.
 3. After configuration propagation, test one real authorized number on the
    approved installation route. Complete OTP and confirm the intended account
    signs in. Report the old APK/normal-track conflict separately if Internal
