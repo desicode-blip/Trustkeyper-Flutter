@@ -72,3 +72,6 @@ with `bundletool`. If Google Play re-signs the app, register the public Play
 app-signing certificate fingerprints on the staging Firebase Android app before
 testing OTP from that track. This staging app uses test bookings, and real
 payments and agreement signing are outside the pilot.
+
+For the verified Android OTP configuration gap, certificate inventory and
+remaining device checks, see [staging phone sign-in diagnosis](android-phone-auth-staging.md).

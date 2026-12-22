@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import 'tk2_auth_error.dart';
 import 'tk2_link.dart';
 import 'tk2_store.dart';
 
@@ -141,11 +142,15 @@ class Tk2Cloud {
       await auth.verifyPhoneNumber(
         phoneNumber: phone,
         verificationCompleted: (credential) async {
-          await auth.signInWithCredential(credential);
-          if (!sent.isCompleted) sent.complete(null);
+          try {
+            await auth.signInWithCredential(credential);
+            if (!sent.isCompleted) sent.complete(null);
+          } catch (e) {
+            if (!sent.isCompleted) sent.complete(tk2AuthMessage(e));
+          }
         },
         verificationFailed: (e) {
-          if (!sent.isCompleted) sent.complete(_authMessage(e));
+          if (!sent.isCompleted) sent.complete(tk2AuthMessage(e));
         },
         codeSent: (id, _) {
           _verificationId = id;
@@ -155,7 +160,7 @@ class Tk2Cloud {
       );
       return await sent.future.timeout(const Duration(seconds: 45), onTimeout: () => 'The code did not come. Try again.');
     } catch (e) {
-      return _authMessage(e);
+      return tk2AuthMessage(e);
     }
   }
 
@@ -177,24 +182,8 @@ class Tk2Cloud {
       }
       return null;
     } catch (e) {
-      return _authMessage(e);
+      return tk2AuthMessage(e);
     }
-  }
-
-  static String _authMessage(Object e) {
-    final code = switch (e) {
-      FirebaseAuthException(:final code) => code,
-      FirebaseFunctionsException(:final code) => code,
-      _ => '',
-    };
-    return switch (code) {
-      'invalid-verification-code' || 'invalid-argument' => 'That code is not right. Try again.',
-      'invalid-phone-number' => 'Enter a valid phone number',
-      'too-many-requests' || 'resource-exhausted' => 'Too many tries. Wait a few minutes.',
-      'session-expired' || 'code-expired' || 'deadline-exceeded' => 'The code expired. Send a new one.',
-      'network-request-failed' || 'unavailable' => 'No internet. Try again.',
-      _ => 'Something went wrong. Try again.',
-    };
   }
 
   static Future<void> signOut() => on ? auth.signOut() : Future.value();
