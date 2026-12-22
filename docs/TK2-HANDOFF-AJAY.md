@@ -27,6 +27,27 @@ stored data, so there is no backend deploy to do.** Details: `CHANGELOG-staging.
 **Running now:** iPhone build 50 on Aman's phone (installed from the Mac, not TestFlight). The tenant
 website `trustkeyper-tk2-staging.web.app` was published on 21 Dec from this version. No Android build was made.
 
+### Aman's answers to your payment questions (22 Dec 2026)
+
+Answers to `AMAN_PAYMENT_SETUP_GUIDE.md` section 4, from Aman's own message on 22 Dec, written up by Claude.
+
+1. **App ID (staging UID):** `p5OnkvTUCEcuqXO6WC5royqo0tB2`. This is the broker account named "Aman" that
+   owns the Tower 9 listing (`tk2Listings/php8wyeu5js521`, `brokerUid`). Note: on 22 Dec Aman's iPhone was
+   signed in to a **different** staging account (name "Shubhangi", another number). If that account also needs
+   access, its UID comes from "Copy my app identity for Test access" on the phone.
+2. **Test role:** **broker** only for now. Owner comes later.
+3. **Money rule:** TrustKeyper charges nothing for now. Whatever is collected goes to the broker after the
+   payment gateway's fee is taken off: no profit, no loss. Please check this against the current visit-fee
+   policy, which keeps 2% when a tenant cancels within 5 minutes (`docs/visit-payments.md`).
+4. **Live payments:** Aman wants real (Live) payments, not only Test. Still open before that can happen
+   (your `razorpay-live-readiness.md`): Razorpay confirming the use case and enabling linked-account
+   onboarding, the fee schedule, the original Live key from its private store, a first real broker with
+   completed bank/KYC onboarding, written business/compliance sign-off, and your approval of the production
+   credential, deployment and first real-money test.
+5. **Not answered yet:** refunds and deposits, the first real broker for payouts, and who approves payouts,
+   bank changes, refunds and disputes. Aman says these will be run from the admin web panel. That panel is
+   being planned separately.
+
 ### Mac check of your 22 Dec staging (b95e349), run by Aman's Mac on 22 Dec
 
 - `bash scripts/bootstrap-macos.sh tk2` passed: plist check, pub get with the lockfile, pod install.
