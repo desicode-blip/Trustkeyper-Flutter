@@ -7,8 +7,16 @@ failure on a directly installed APK and on a Google Play internal testing build.
 No phone was connected to ADB during diagnosis, so its Firebase exception code
 was unavailable. A screenshot of the generic message cannot establish that code.
 
-The following checks were read-only; no SMS, user record, production setting or
-signing key was changed during this investigation.
+The initial investigation was read-only. Ajay subsequently explicitly approved
+the Internal App Sharing route and staging certificate registration. Both public
+test certificate fingerprints were added to the correct staging Android app and
+verified after reloading Firebase Console. No SMS, user record, production
+setting or signing key was changed.
+
+**Current upload blocker:** the Play Internal App Sharing upload page in Sumit's
+Chrome session displays its first-use Terms of Service / age declaration.
+Ajay must review and accept that declaration before uploading is possible.
+No testing link has been generated yet.
 
 ## Verified configuration
 
@@ -61,7 +69,8 @@ conflict described below before treating registration as a complete fix.
 
 Firebase requires SHA-256 for Play Integrity and SHA-1 for reCAPTCHA fallback:
 [official Android phone-auth setup](https://firebase.google.com/docs/auth/android/phone-auth#enable-app-verification).
-Registration and any authentication-binding migration remain pending review.
+Normal Play signing registration and any production authentication-binding
+migration remain outside the approved staging-only test operation.
 
 ## APK investigation remains open
 
@@ -114,11 +123,28 @@ These values were read from the live existing app's Test and release → Interna
 app sharing → Internal test certificate card. Its current download permission
 is restricted to selected tester email lists. Do not broaden that access.
 
-Proposed staging-only option: register that certificate pair on the staging
-Android Firebase app, then distribute the existing package through the same
+Approved staging-only option: distribute the existing package through the same
 Play app's Internal App Sharing. No new package, Play listing, production OAuth
-deletion or customer-data migration is required for that option. Certificate
-registration and the change of testing route are pending approval.
+deletion or customer-data migration is required for that option.
+
+Completed after approval on 22 December 2026:
+
+- Added the exact SHA-1 and SHA-256 test fingerprints above to staging Android
+  app `1:882743913919:android:187b9e9baee7d355d4c50a`.
+- Reloaded the Firebase settings and verified both saved entries; neither new
+  entry has a conflict warning. The pre-existing upload-key warning remains.
+- Downloaded fresh staging SDK metadata and checked project, app ID, package and
+  Android API key against the AAB's ignored build configuration. They match.
+  The downloaded SDK metadata still contains no OAuth clients; this alone is
+  not a successful app-attestation test.
+- Read-only reCAPTCHA parameter retrieval with the Internal App Sharing
+  package/certificate headers returned HTTP 200. No SMS or sign-in was attempted.
+- Rechecked the existing build 52 AAB's SHA-256 before upload:
+  `6cb6833cc5d1814b95a5a2c4e9915d5a2389be6a1a49c1ddaa737808b932282f`.
+
+The artifact is `TrustKeyper-staging-2.0.0+52.aab`, source `b269e7b`, already
+available in Ajay's Downloads. Its pre-existing signature/bundle validation
+passed. Upload and on-device OTP remain pending the declaration and installation.
 
 This uses a different installation link from the **Internal testing track**.
 It does not fix an old upload-signed APK or the normal track's production-signed
