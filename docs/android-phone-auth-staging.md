@@ -101,6 +101,29 @@ Real-device installation and OTP remain unverified. If installation still fails,
 capture the actual Package Installer error on an authorized connected device
 before changing more signing or Firebase settings.
 
+### Universal APK retest also failed
+
+Ajay reported the same download failure for the universal APK; the 23:29 phone
+screenshot identifies that exact diagnostic release. Both the AAB and universal
+APK distribution attempts have therefore failed on his device. Another artifact
+re-upload is not an evidence-based fix at this point.
+
+Read-only Play Console checks confirmed that normal Internal testing release 53
+is active and available to internal testers. Its artifact details explicitly
+report 16 KB page-size support, API level 24+, target SDK 36 and the three native
+platforms already verified locally. These checks do not establish compatibility
+with the actual phone or explain the failure. The per-model Device catalogue
+requires accepting additional terms, which were not accepted during diagnosis.
+
+No Android device was attached at the subsequent ADB checks. Ajay was asked to
+connect the OnePlus using a USB data cable, authorize debugging on this laptop
+and retry Install so the actual installation error can be read. Inspect the
+target package's state across Android profiles and its recent install error
+before choosing a repair. Preserve all app data and security settings; do not
+automatically uninstall packages, clear Play services data, reset the phone or
+disable verification. No additional signing key, release or production change
+was made for this failed retest.
+
 ## Verified configuration
 
 - Project: `trustkeyper-app-staging`; billing plan: Blaze.
