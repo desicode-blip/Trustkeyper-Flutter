@@ -2,10 +2,11 @@
 
 ## Status
 
-**Open: real-device OTP has not been verified.** Ajay reported the same generic
-failure on a directly installed APK and on a Google Play internal testing build.
-No phone was connected to ADB during diagnosis, so its Firebase exception code
-was unavailable. A screenshot of the generic message cannot establish that code.
+**Open: real-device OTP has not been verified.** Ajay initially reported the same
+generic failure on a directly installed APK and a Google Play testing build.
+A later build 53 screenshot identifies **`app-not-authorized`**. No phone was
+connected to ADB, so the installed APK's actual signing certificate has not been
+read. Do not infer a signing certificate from the screenshot alone.
 
 The initial investigation was read-only. Ajay subsequently explicitly approved
 the Internal App Sharing route and staging certificate registration. Both public
@@ -22,6 +23,40 @@ Its Android download landing page was opened and verified to show TrustKeyper
 and an internal test invitation. The link and install steps are saved locally in
 `TrustKeyper-Staging-Testing-Link.txt` in Ajay's Downloads, and were given in chat.
 The private tester link is intentionally omitted from Git documentation.
+
+### Build 53 OTP retest
+
+Ajay reported using Internal App Sharing for the later error. Dashboard checks
+showed build 53 active on the normal **Internal testing** track, while Internal
+App Sharing initially listed only build 52. These are separate distribution
+routes with different signing certificates. The actual installed signer remains
+unverified without the device; the user's report is retained rather than
+replaced by an assumption about its install source.
+
+**Build 53 is now also published through Internal App Sharing.** The completed
+record shows **TrustKeyper 2.0.0 (53) - Staging OTP**, package
+`com.trustkeyper.mobile`, uploaded **22 December 2026 at 17:46**, expiring
+**20 February 2027 at 17:46**. The new link was copied from that exact build's
+row and its Android landing page was verified to show TrustKeyper. Use this
+specific link for the next retest; it is saved locally as
+`TrustKeyper-Staging-53-Testing-Link.txt` in Downloads, outside Git.
+
+- Source commit: `21f6733998027c891c5c89ec5eb0625431233342` (current staging plus
+  the tested safe authentication-error handling).
+- Bundle SHA-256: `30581294f893d393331fa1832ceb3ef7ff5fc35b7eddce836578c44576e5f156`.
+- Bundle size: 65,675,904 bytes; package/name unchanged; release version code 53.
+- Upload signature, bundletool, manifest/version, ZIP integrity and 64-bit 16 KB
+  native alignment checks passed. All 554 exported source files matched the
+  reviewed export before the build.
+- The approved sharing SHA-1/SHA-256 persisted on the exact staging Android app
+  at the latest Firebase check. No additional production credentials were moved.
+
+If replacing a normally signed installation, explain that a fresh install may
+require the user to uninstall the old test app, clearing local app data. Never
+uninstall automatically. Test actual OTP after installing from the build 53
+sharing link. If `app-not-authorized` persists, obtain the installed version and
+public signing fingerprints from an authorized connected device before changing
+more Firebase settings. Do not disable Play Integrity or reCAPTCHA.
 
 ## Verified configuration
 
