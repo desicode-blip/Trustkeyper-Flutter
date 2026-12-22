@@ -37,8 +37,16 @@ Answers to `AMAN_PAYMENT_SETUP_GUIDE.md` section 4, from Aman's own message on 2
    access, its UID comes from "Copy my app identity for Test access" on the phone.
 2. **Test role:** **broker** only for now. Owner comes later.
 3. **Money rule:** TrustKeyper charges nothing for now. Whatever is collected goes to the broker after the
-   payment gateway's fee is taken off: no profit, no loss. Please check this against the current visit-fee
-   policy, which keeps 2% when a tenant cancels within 5 minutes (`docs/visit-payments.md`).
+   payment gateway's fee is taken off: no profit, no loss. The visit-fee code on staging differs from this
+   in four places (`functions/backend/domain/payments/visit_payments.py` and `finance/model.py`, checked 22 Dec):
+   - **Visit done:** the broker's entitlement is the full fee (`brokerEntitlementPaise = amountPaise`), so
+     TrustKeyper pays the gateway fee. **Settled by Aman's rule:** the broker gets the fee minus the gateway fee.
+   - **Tenant cancels within 5 minutes:** TrustKeyper keeps 2% and refunds 98%. Under Aman's rule, keep only the
+     gateway fee, or nothing. Aman to confirm.
+   - **No-show:** the broker gets half and the other half stays with TrustKeyper as commission. **Open:** Aman
+     has not said who gets that money.
+   - **Tenant cancels after 5 minutes:** no refund, no broker share, so TrustKeyper keeps everything.
+     **Open:** Aman has not said who gets that money.
 4. **Live payments:** Aman wants real (Live) payments, not only Test. Still open before that can happen
    (your `razorpay-live-readiness.md`): Razorpay confirming the use case and enabling linked-account
    onboarding, the fee schedule, the original Live key from its private store, a first real broker with
