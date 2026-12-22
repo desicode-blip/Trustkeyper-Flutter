@@ -1,23 +1,28 @@
 # Run the same TrustKeyper app on your Mac and iPhone
 
-For the current version 48 staging release, use the shared `tk2` scheme and
+For the current version 49 staging release, use the shared `tk2` scheme and
 `trustkeyper-app-staging` configuration in [Aman's staging setup](staging-access.md).
-The default production configuration described below is a separate target.
+The [configuration mismatch is fixed](ios-staging-configuration-fix.md).
+`bash scripts/build-ios-staging.sh` prepares and compiles the simulator app
+using the existing staging app. Its Mac prerequisites are listed below.
 
 ## What is shared
 
 Android and iOS build the same `apps/flutter_app/lib` screens, theme, fonts,
-validation, repositories and workflows. Both connect to Firebase project
-`trustkeyper`; the bundle/application identifier is `com.trustkeyper.mobile`.
-An existing verified account reaches the same UID/records on either platform.
-Do not register a new Firebase project or replace its checked-in client config.
+validation, repositories and workflows. Staging connects both to Firebase
+project `trustkeyper-app-staging`; Android uses `com.trustkeyper.mobile` and
+the existing iOS staging identity is `com.trustkeyper.tk2`. Both reach the same
+staging UID/records. The original Runner target separately retains its existing
+production configuration. Use the staging scheme for this handoff; no new
+Firebase/Apple app registration is required.
 Native permission prompts, camera/file pickers and keyboards follow their OS.
 
-This repository prepares version **2.0.0+48**. The older signed Android build 46
-is not proof of acceptance for these iOS changes. Actual iOS compilation,
+This repository prepares version **2.0.0+49**. The signed Android build
+does not establish acceptance for native iOS changes. Actual iOS compilation,
 signing and physical-device acceptance require a Mac/iPhone; Windows cannot
 certify them. Current product limitations remain in
-`product-requirements-coverage.md`. Razorpay Route remains deferred.
+`product-requirements-coverage.md`. Staging payment/Route Test proof is recorded
+in [the finance release](test-finance-release.md); Live remains disabled.
 
 ## 1. Install the Mac tools once
 
@@ -41,19 +46,20 @@ and [Flutter iOS setup](https://docs.flutter.dev/platform-integration/ios/setup)
 ## 2. Clone and prepare
 
 ```bash
-git clone https://github.com/desicode-blip/Trustkeyper-Flutter.git
+git clone --branch staging https://github.com/desicode-blip/Trustkeyper-Flutter.git
 cd Trustkeyper-Flutter
-bash scripts/bootstrap-macos.sh
+bash scripts/build-ios-staging.sh
 open apps/flutter_app/ios/Runner.xcworkspace
 ```
 
-The script checks Xcode/Ruby/Flutter, validates the native property lists,
-downloads iOS engine artifacts, restores the committed Dart dependency versions
-and installs CocoaPods **1.16.2** locally through Bundler. Always open
-`Runner.xcworkspace`, not `Runner.xcodeproj`. No Firebase CLI login, deployment,
-Razorpay secret, Android keystore or service-account file is needed to run the
-client. Firebase's checked-in client API configuration is not an administrator
-credential. Provider secrets remain on the backend.
+The script checks Xcode/Ruby/Flutter, prepares the validated staging plist,
+downloads iOS engine artifacts, restores committed Dart dependencies, installs
+CocoaPods **1.16.2** through Bundler and compiles a debug simulator app. It uses
+the Firebase CLI's existing authorized staging login only if the ignored plist
+must be fetched/repaired. An already-valid local plist needs no download.
+Always open `Runner.xcworkspace`, not `Runner.xcodeproj`. A deployment,
+Razorpay secret, Android keystore or service-account file is not needed for
+this client build. Provider secrets remain on the backend.
 
 CocoaPods is configured for all existing native plugins; incomplete generated
 Swift-package references have been removed. Commit the real `Podfile.lock` and
@@ -64,8 +70,9 @@ native lockfile versions or delete lockfiles routinely to resolve a build.
 
 In Xcode Settings → Accounts, sign in to the authorised Apple Developer account.
 Select Runner target → Signing & Capabilities → choose the company's Team and
-keep automatic signing. Keep bundle ID `com.trustkeyper.mobile`; changing it
-creates another app identity and invalidates the existing Firebase binding.
+keep automatic signing. Select the shared **tk2** scheme. Its Debug/Profile/
+Release configurations inherit `com.trustkeyper.tk2` and the shared entitlements
+from `Flutter/TK2.xcconfig`; no manual bundle/configuration edits are needed.
 
 Push Notifications, Background Modes (fetch/remote notifications) and App Attest
 are declared in source. Your Apple app identifier/provisioning profile must
@@ -76,8 +83,9 @@ has been guessed or committed. Simulator builds do not require device signing.
 ## 4. Finish APNs once for real phone OTP and push
 
 In the Apple Developer account, create/reuse an APNs authentication key for the
-company's team. In Firebase → TrustKeyper → Project settings → Cloud Messaging
-→ iOS app, upload that private `.p8` and enter its key ID/team ID. Do this in the
+company's team. In Firebase → `trustkeyper-app-staging` → Project settings →
+Cloud Messaging → existing `com.trustkeyper.tk2` iOS app, configure the approved
+private `.p8` and its key ID/team ID if not already configured. Do this in the
 console, never in Git or chat. Do not replace the Google Workspace/Resend DNS
 records. APNs setup affects Apple notifications, not email delivery.
 
@@ -109,11 +117,11 @@ Connect/unlock the iPhone, trust the Mac and enable Developer Mode. Then:
 ```bash
 cd apps/flutter_app
 flutter devices
-flutter run -d YOUR_IPHONE_DEVICE_ID
+flutter run --flavor tk2 -t lib/main_tk2.dart -d YOUR_IPHONE_DEVICE_ID
 ```
 
 For a simulator, start Simulator/Device Hub from Xcode and select its device ID.
-The normal app still uses the real Firebase backend; use designated test accounts
+The staging app uses the staging Firebase backend; use designated test accounts
 and harmless fixture documents, not customer data. Do not install the synthetic
 `ui_test_main.dart` entry over a real iPhone app: the separate offline package
 identity currently applies to Android, not iOS. Fixtures can be used on a
@@ -124,17 +132,17 @@ dedicated simulator. Normal phone OTP uses Firebase, not an app-side bypass.
 ```bash
 flutter analyze
 flutter test test/push_token_readiness_test.dart test/mobile_platform_parity_test.dart
-flutter build ios --simulator --debug
+flutter build ios --simulator --debug --flavor tk2 -t lib/main_tk2.dart
 ```
 
 The focused checks exercise token ordering/cancellation and the same owner/tenant
 document controls under Android and iOS Flutter platform settings. They are not
-a substitute for a signed physical iPhone run. The earlier full suite has 14
-document-state test-clock/golden failures; no baseline is regenerated to hide
-them. Run the full suite and record them separately.
+a substitute for a signed physical iPhone run. The current full-suite record
+has 22 existing failures reproduced on unchanged staging, documented in
+`test-finance-release.md`; no baseline is regenerated to hide them.
 
 For TestFlight, use Xcode Product → Archive and Organizer's normal distribution
-flow, or `flutter build ipa --release` after signing is configured. Let Xcode's
+flow for an approved distribution, or `flutter build ipa --release --flavor tk2 -t lib/main_tk2.dart` after signing is configured. Let Xcode's
 distribution export select production APNs entitlements from the provisioning
 profile; do not hardcode private signing material. Review Apple privacy/store
 requirements before distribution, including actual identity/document collection.
@@ -145,7 +153,8 @@ and request states; LinkedIn; agreement review and admin-uploaded signed PDF;
 private PDF view/save; repairs, move-in/out and logout/relogin. Check camera,
 photo/file permissions both allowed and denied; WhatsApp/SMS/email launch and
 cancel; notification permission denied, delayed APNs and cold-start notification
-tap. Real payment/settlement acceptance remains deferred, not simulated.
+tap. Razorpay Test transfer/refund proof exists; real-money/bank-settlement
+acceptance and Live release remain separate approved work.
 
 ## Verified before publication
 

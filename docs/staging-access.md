@@ -3,8 +3,9 @@
 The complete project is on the [`staging` branch](https://github.com/desicode-blip/Trustkeyper-Flutter/tree/staging), including Flutter, the Python Firebase backend, the Python website API, database policies/indexes, tests and documentation.
 
 For fee deductions, Test access and how each remaining item is obtained/generated,
-use [the root payment setup guide](../AMAN_PAYMENT_SETUP_GUIDE.md). It also records
-the existing iOS plist/bundle mismatch to resolve before claiming a Mac build.
+use [the root payment setup guide](../AMAN_PAYMENT_SETUP_GUIDE.md). The
+[iOS plist/bundle mismatch is fixed](ios-staging-configuration-fix.md); setup
+now selects and validates the existing staging app automatically.
 
 ## APK and web testing
 
@@ -32,11 +33,11 @@ For an existing checkout, fetch first and preserve local changes before switchin
 Use the pinned Flutter 3.38.6 and committed Dart lockfile. Follow [staging mobile setup](TRUSTKEEPER2-MOBILE.md) and [Mac/iOS prerequisites](ios-macos-setup.md), then run:
 
 ```bash
-bash scripts/bootstrap-macos.sh tk2
+bash scripts/build-ios-staging.sh
 open apps/flutter_app/ios/Runner.xcworkspace
 ```
 
-Use the shared `tk2` scheme and broker entrypoint `lib/main_tk2.dart`. Fetch the ignored staging Firebase plist through an account that already has staging access, and select the authorised Apple signing team. Backend provider secrets and Android signing material are not required to compile Flutter on the Mac. The existing iOS preflight failures and actual Xcode/device acceptance remain open; the Android release does not certify iOS.
+The build script uses the shared `tk2` scheme and broker entrypoint `lib/main_tk2.dart`, fetches/repairs the ignored staging Firebase plist through an account that already has staging access, and compiles a debug simulator app. Select the authorised Apple signing team for a signed device run. Backend provider secrets and Android signing material are not required. The repository's iOS preflight/setup tests pass; actual Xcode/device acceptance still runs on the Mac. The Android release does not certify iOS.
 
 ## Deployed backend and limits
 

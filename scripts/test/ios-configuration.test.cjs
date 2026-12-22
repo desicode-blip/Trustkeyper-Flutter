@@ -10,10 +10,31 @@ const mutate = (target, transform) => relative => {
   return relative === target ? transform(content) : content;
 };
 
-test('iOS and Android use shared Firebase identity and pinned Flutter', () => {
+test('original and staging iOS configurations use their verified identities and pinned Flutter', () => {
   assert.deepEqual(checkIosConfiguration(), {
     flutter: '3.38.6', project: 'trustkeyper', bundleId: 'com.trustkeyper.mobile', minimumIos: '15.0',
+    staging: { project: 'trustkeyper-app-staging', bundleId: 'com.trustkeyper.tk2',
+      appId: '1:882743913919:ios:0e6387885a884e92d4c50a', displayName: 'TrustKeyper' },
   });
+});
+
+test('a staging callback from the other Firebase iOS app fails preflight', () => {
+  assert.throws(() => checkIosConfiguration(mutate('apps/flutter_app/ios/Flutter/TK2.xcconfig',
+    content => content.replace('app-1-882743913919-ios-0e6387885a884e92d4c50a', 'app-1-882743913919-ios-a8c6b642121dd325d4c50a'))), /callback must match/);
+});
+
+test('staging bundle inheritance and all three entitlement configurations remain mandatory', () => {
+  assert.throws(() => checkIosConfiguration(mutate('apps/flutter_app/ios/Runner.xcodeproj/project.pbxproj',
+    content => content.replace('PRODUCT_BUNDLE_IDENTIFIER = "$(TRUSTKEYPER_FIREBASE_BUNDLE_ID)";', 'PRODUCT_BUNDLE_IDENTIFIER = com.trustkeyper.mobile;'))), /inherit the shared settings/);
+  assert.throws(() => checkIosConfiguration(mutate('apps/flutter_app/ios/Flutter/TK2.xcconfig',
+    content => content.replace('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements', ''))), /inherit their push/);
+});
+
+test('the bootstrap cannot silently return to the old staging download or a production project', () => {
+  assert.throws(() => checkIosConfiguration(mutate('scripts/bootstrap-macos.sh',
+    content => content.replace('python3 "$root/scripts/prepare-ios-staging.py"', 'firebase apps:sdkconfig IOS oldApp'))), /validated staging downloader/);
+  assert.throws(() => checkIosConfiguration(mutate('apps/flutter_app/ios/Flutter/TK2.xcconfig',
+    content => content.replace('TRUSTKEYPER_FIREBASE_PROJECT_ID = trustkeyper-app-staging', 'TRUSTKEYPER_FIREBASE_PROJECT_ID = trustkeyper'))), /staging Firebase project/);
 });
 
 test('missing phone-auth callback fails preflight', () => {

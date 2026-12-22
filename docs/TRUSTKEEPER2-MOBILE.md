@@ -1,7 +1,8 @@
 # TrustKeyper staging mobile builds
 
 The broker app uses `apps/flutter_app/lib/main_tk2.dart` on both platforms.
-On iOS the `tk2` flavor uses bundle ID `com.trustkeyper.tk2` (TestFlight app "TrustKeeper 2", since Change 104); Android still uses `com.trustkeyper.mobile`.
+On iOS the `tk2` flavor retains the existing bundle ID `com.trustkeyper.tk2`
+and displays **TrustKeyper**; Android uses `com.trustkeyper.mobile`.
 It uses `trustkeyper-app-staging` and the staging website for owner and tenant
 links. On iOS, the `tk2` scheme selects the new broker experience for staging.
 
@@ -13,18 +14,22 @@ the shared scheme. From a directory where you keep projects, run:
 ```bash
 git clone --branch staging https://github.com/desicode-blip/Trustkeyper-Flutter.git Trustkeyper-TK2
 cd Trustkeyper-TK2
-bash scripts/bootstrap-macos.sh tk2
+bash scripts/build-ios-staging.sh
 open apps/flutter_app/ios/Runner.xcworkspace
 ```
 
 Use Flutter 3.38.6 and the Mac tools listed in [iOS setup](ios-macos-setup.md).
-The bootstrap restores the Dart lockfile and installs Pods. It downloads the
-TK2 Firebase plist when Firebase CLI is installed and signed in to an account
-with staging access. Alternatively, download the plist from Firebase Project
+The build script runs the staging bootstrap, restores the Dart lockfile,
+installs Pods and compiles the debug simulator app. It downloads the matching
+Firebase plist when Firebase CLI is installed and signed in to an account
+with staging access; an old/wrong plist is backed up and repaired automatically.
+The shared settings select app ID `1:882743913919:ios:0e6387885a884e92d4c50a`.
+For an offline setup, obtain the matching plist from Firebase Project
 settings for `trustkeyper-app-staging` → Your apps → the iOS app
 "TrustKeeper 2 Staging" for `com.trustkeyper.tk2`. Save it
 as `apps/flutter_app/ios/Runner/GoogleService-Info-TK2.plist`, then rerun the
-bootstrap. Git ignores the plist.
+bootstrap. Git ignores the plist and any repair backups. See
+[the configuration fix and checks](ios-staging-configuration-fix.md).
 
 In Xcode select the **tk2** scheme and your iPhone. Select the authorized
 Apple Team for the Runner target with automatic signing, then press Run.

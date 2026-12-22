@@ -333,22 +333,29 @@ These commands test local code/emulators, not Live payments. Source inspection
 does not require a provider secret. Do not run a production deploy, change a
 default Firebase target, or replace the staging rules baseline just to test.
 
-### Mac/iOS handoff and a known configuration gap
+### Mac/iOS staging build
 
 Read [mobile staging setup](docs/TRUSTKEEPER2-MOBILE.md) and
 [Apple prerequisites](docs/ios-macos-setup.md) before native changes. Reuse the
 shared Flutter screens and existing Apple team; Android signing files and
 Razorpay secret values are not needed for an iOS client build.
 
-The current repository has a configuration mismatch requiring follow-up:
-the `tk2` Xcode configurations select `com.trustkeyper.tk2` in
-`apps/flutter_app/ios/Runner.xcodeproj/project.pbxproj`, while
-`scripts/bootstrap-macos.sh` currently validates the downloaded staging plist
-against `com.trustkeyper.mobile`. Do not claim that the bootstrap is a verified
-iOS build, select a production target, remove validation, or fork the screens
-to hide the mismatch. Resolve the intended existing Apple/Firebase app binding
-and its matching plist together, then run Xcode/device acceptance on the Mac.
-This documentation update does not certify or change native Apple configuration.
+The plist/bundle mismatch is fixed. Xcode, the downloader, phone-auth callback
+and preflight now agree on the existing `com.trustkeyper.tk2` staging app.
+An old local plist is backed up and repaired after validating its replacement.
+With the documented Mac prerequisites and staging Firebase access, run:
+
+```bash
+git pull --ff-only origin staging
+bash scripts/build-ios-staging.sh
+```
+
+This prepares dependencies/configuration and compiles a debug simulator app.
+Use the `tk2` scheme and authorized Apple team for a signed device run. No
+manual source/configuration changes or new app registration are needed.
+See [the fix and verified checks](docs/ios-staging-configuration-fix.md).
+Actual Xcode compilation/device acceptance still needs the Mac; the Windows
+configuration tests do not certify native execution.
 
 ## 9. Aman reply template
 
@@ -362,7 +369,7 @@ Owner fee/base, shares, brokerage/consultancy payers and release/refund policy:
 Real participant onboarding status (details remain with provider):
 Approved private source/reference for the original Live secret (not its value):
 Named finance approvers, reserve/recovery owner and business/compliance sign-off:
-Mac/iOS intended existing app binding and build/device result:
+Mac/iOS build/device result:
 ```
 
 Only the staging UID/approved role and valid Test fixture configuration are

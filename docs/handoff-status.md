@@ -1,5 +1,15 @@
 # Handoff Reconciliation
 
+## iOS staging configuration fix — 22 December 2026
+
+Staging bootstrap, Firebase app/bundle/callback, all three native build modes
+and entitlements now agree on the existing `com.trustkeyper.tk2` identity.
+The downloader validates and repairs old local configuration with an ignored
+backup. Aman can pull staging and run `bash scripts/build-ios-staging.sh` on
+his prepared Mac to compile the simulator app. All 28 Node tooling tests and
+nine setup/repair tests pass. Xcode/device acceptance still requires the Mac.
+See [the fix receipt and one-command workflow](ios-staging-configuration-fix.md).
+
 ## Test finance staging release — version 49
 
 The new Python finance domain and shared Flutter Test screen implement

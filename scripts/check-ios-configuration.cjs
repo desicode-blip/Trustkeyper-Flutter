@@ -5,6 +5,11 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const readSource = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const stringValue = (source, key) => source.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`))?.[1];
+const xcSettings = source => Object.fromEntries([...source.matchAll(/^([A-Z_]+)\s*=\s*([^\r\n]+)$/gm)]
+  .map(([, key, value]) => [key, value.trim()]));
+const runnerConfigurations = project => [...project.matchAll(/^\t\t[A-F0-9]{24} \/\* [^*]+ \*\/ = \{\r?\n([\s\S]*?)^\t\t\};/gm)]
+  .map(([, body]) => body).filter(body => body.includes('isa = XCBuildConfiguration;') && body.includes('INFOPLIST_FILE = Runner/Info.plist;'))
+  .map(body => ({ name: body.match(/\bname = "?([\w-]+)"?;/)?.[1], body }));
 
 function checkIosConfiguration(read = readSource) {
   const prefix = 'apps/flutter_app';
@@ -22,8 +27,14 @@ function checkIosConfiguration(read = readSource) {
   const android = JSON.parse(read(`${prefix}/android/app/google-services.json`));
   assert.equal(android.project_info.project_id, 'trustkeyper');
   assert.equal(stringValue(google, 'BUNDLE_ID'), 'com.trustkeyper.mobile');
-  assert.equal((project.match(/PRODUCT_BUNDLE_IDENTIFIER = com\.trustkeyper\.mobile;/g) ?? []).length, 6);
-  assert.equal((project.match(/CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/g) ?? []).length, 3);
+  const configurations = runnerConfigurations(project);
+  assert.equal(configurations.length, 6, 'Validate all six Runner configurations.');
+  for (const mode of ['Debug', 'Profile', 'Release']) {
+    const original = configurations.filter(config => config.name === mode);
+    assert.equal(original.length, 1, `One original ${mode} Runner configuration must exist.`);
+    assert.match(original[0].body, /PRODUCT_BUNDLE_IDENTIFIER = com\.trustkeyper\.mobile;/, 'Original app bundle identity must match its Firebase configuration.');
+    assert.match(original[0].body, /CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/, 'Every original configuration needs its entitlements.');
+  }
   const legacySettings = read(`${prefix}/ios/Flutter/TrustKeyper.xcconfig`);
   assert.ok(info.includes('<string>$(TRUSTKEYPER_FIREBASE_AUTH_SCHEME)</string>'), 'Register the Firebase phone-auth callback scheme.');
   assert.ok(legacySettings.includes(`TRUSTKEYPER_FIREBASE_AUTH_SCHEME = app-${appId.replaceAll(':', '-')}`), 'Use the Firebase phone-auth callback scheme for the original app.');
@@ -54,14 +65,38 @@ function checkIosConfiguration(read = readSource) {
   assert.ok(read(`${prefix}/ios/Flutter/Release.xcconfig`).includes('Pods-Runner.release.xcconfig'));
   assert.ok(read(`${prefix}/ios/Flutter/Profile.xcconfig`).includes('Pods-Runner.profile.xcconfig'));
   const tk2Settings = read(`${prefix}/ios/Flutter/TK2.xcconfig`);
+  const staging = xcSettings(tk2Settings);
   const tk2Scheme = read(`${prefix}/ios/Runner.xcodeproj/xcshareddata/xcschemes/tk2.xcscheme`);
   const podfile = read(`${prefix}/ios/Podfile`);
   assert.match(tk2Settings, /^FLUTTER_TARGET = lib\/main_tk2\.dart$/m);
   assert.match(tk2Settings, /^FLAVOR = tk2$/m);
-  assert.match(tk2Settings, /^TRUSTKEYPER_FIREBASE_AUTH_SCHEME = app-1-882743913919-ios-a8c6b642121dd325d4c50a$/m);
-  assert.match(tk2Settings, /^TRUSTKEYPER_APP_NAME = TrustKeyper$/m);
+  assert.equal(staging.TRUSTKEYPER_FIREBASE_PROJECT_ID, 'trustkeyper-app-staging', 'Keep iOS staging on the staging Firebase project.');
+  assert.equal(staging.TRUSTKEYPER_FIREBASE_BUNDLE_ID, 'com.trustkeyper.tk2', 'Keep the existing staging Apple identity.');
+  assert.equal(staging.TRUSTKEYPER_FIREBASE_STORAGE_BUCKET, 'trustkeyper-app-staging.firebasestorage.app');
+  assert.equal(staging.TRUSTKEYPER_FIREBASE_SENDER_ID, '882743913919');
+  assert.match(staging.TRUSTKEYPER_FIREBASE_APP_ID, /^1:882743913919:ios:[a-f0-9]{16,40}$/);
+  assert.equal(staging.TRUSTKEYPER_FIREBASE_AUTH_SCHEME, 'app-' + staging.TRUSTKEYPER_FIREBASE_APP_ID.replaceAll(':', '-'), 'Staging phone-auth callback must match the selected Firebase app.');
+  assert.equal(staging.TRUSTKEYPER_APP_NAME, 'TrustKeyper');
+  assert.equal(staging.CODE_SIGN_ENTITLEMENTS, 'Runner/Runner.entitlements', 'All staging modes inherit their push/App Attest entitlements.');
+  assert.match(read(`${prefix}/lib/src/tk2/tk2_cloud.dart`), /TK2_IOS_BUNDLE_ID', defaultValue: 'com\.trustkeyper\.tk2'/, 'Shared Flutter iOS initialization must accept the staging bundle.');
   assert.match(project, /Runner\/GoogleService-Info-TK2\.plist/);
+  for (const field of ['TRUSTKEYPER_FIREBASE_PROJECT_ID', 'TRUSTKEYPER_FIREBASE_APP_ID',
+    'TRUSTKEYPER_FIREBASE_STORAGE_BUCKET', 'TRUSTKEYPER_FIREBASE_SENDER_ID']) {
+    assert.ok(project.includes('$' + field), 'Native copy phase must verify the full staging identity: ' + field);
+  }
+  assert.doesNotMatch(project, /GoogleService-Info\.plist in Resources/, 'Only the selected Firebase copy phase may populate the built app.');
+  const bootstrap = read('scripts/bootstrap-macos.sh');
+  assert.ok(bootstrap.includes('python3 "$root/scripts/prepare-ios-staging.py"'), 'Bootstrap must use the validated staging downloader.');
+  assert.doesNotMatch(bootstrap, /a8c6b642121dd325d4c50a/, 'Do not download the staging Firebase app registered for the other bundle.');
+  const prepare = read('scripts/prepare-ios-staging.py');
+  assert.ok(prepare.includes('apps/flutter_app/ios/Flutter/TK2.xcconfig'), 'Downloader must use the shared native settings.');
+  const compile = read('scripts/build-ios-staging.sh');
+  assert.ok(compile.includes('bootstrap-macos.sh" tk2') && compile.includes('--flavor tk2 --target lib/main_tk2.dart'), 'Compile with the staging scheme and shared Flutter entry point.');
   for (const mode of ['Debug', 'Profile', 'Release']) {
+    const native = configurations.filter(config => config.name === mode + '-tk2');
+    assert.equal(native.length, 1, `One staging ${mode} Runner configuration must exist.`);
+    assert.match(native[0].body, /PRODUCT_BUNDLE_IDENTIFIER = "\$\(TRUSTKEYPER_FIREBASE_BUNDLE_ID\)";/, 'Staging native bundle must inherit the shared settings.');
+    assert.ok(native[0].body.includes(`/* ${mode}-tk2.xcconfig */`), 'Staging mode must load its xcconfig.');
     assert.match(tk2Scheme, new RegExp(`buildConfiguration = "${mode}-tk2"`));
     assert.ok(podfile.includes(`'${mode}-tk2' => :${mode === 'Debug' ? 'debug' : 'release'}`));
     const settings = read(`${prefix}/ios/Flutter/${mode}-tk2.xcconfig`);
@@ -72,7 +107,9 @@ function checkIosConfiguration(read = readSource) {
   assert.match(read(`${prefix}/pubspec.yaml`), /enable-swift-package-manager: false/);
   const version = read('.flutter-version').trim();
   assert.equal(version, JSON.parse(read('.fvmrc')).flutter);
-  return { flutter: version, project: 'trustkeyper', bundleId: 'com.trustkeyper.mobile', minimumIos: '15.0' };
+  return { flutter: version, project: 'trustkeyper', bundleId: 'com.trustkeyper.mobile', minimumIos: '15.0',
+    staging: { project: staging.TRUSTKEYPER_FIREBASE_PROJECT_ID, bundleId: staging.TRUSTKEYPER_FIREBASE_BUNDLE_ID,
+      appId: staging.TRUSTKEYPER_FIREBASE_APP_ID, displayName: staging.TRUSTKEYPER_APP_NAME } };
 }
 
 module.exports = { checkIosConfiguration };

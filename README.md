@@ -9,24 +9,24 @@ The [staging web app](https://trustkeyper-tk2-staging.web.app/) is deployed.
 See [Aman's staging handoff](docs/staging-access.md) for source checkout, backend status and Mac setup.
 Start with [Aman's payment setup guide](AMAN_PAYMENT_SETUP_GUIDE.md) for fee
 deductions, generated/provider items, Test access, the Live checklist and the
-known iOS configuration gap. Normal provider fees are deducted through the
+iOS compile steps. Normal provider fees are deducted through the
 merchant balance; no separate manual fee settlement by Aman is required.
 
 ## Start on a Mac / iPhone
 
-Resolve the [known staging plist/bundle mismatch](AMAN_PAYMENT_SETUP_GUIDE.md#macios-handoff-and-a-known-configuration-gap)
-before treating the `tk2` bootstrap below as a successful build. Native Apple
-configuration/device acceptance remains open.
+The [staging plist/bundle mismatch is fixed](docs/ios-staging-configuration-fix.md).
+The setup selects the existing staging iOS app and repairs an old local plist
+automatically. Native Xcode/device acceptance still runs on the Mac.
 
-Clone `https://github.com/desicode-blip/Trustkeyper-Flutter.git`, install the
+Clone the `staging` branch of `https://github.com/desicode-blip/Trustkeyper-Flutter.git`, install the
 pinned Flutter 3.38.6, Xcode 26.2+ and Ruby 3.2+/Bundler, then run:
 
 ```bash
-bash scripts/bootstrap-macos.sh tk2
+bash scripts/build-ios-staging.sh
 open apps/flutter_app/ios/Runner.xcworkspace
 ```
 
-Select the shared `tk2` scheme and your Apple signing team. Follow
+The script compiles the simulator app. Select the shared `tk2` scheme and your Apple signing team for a signed device run. Follow
 [the complete Mac/iOS guide](docs/ios-macos-setup.md), including the staging
 Firebase plist and one-time APNs configuration. Version 2.0.0+49 uses the same Dart
 screens, fonts, workflows and Firebase backend as Android. Native build/device
