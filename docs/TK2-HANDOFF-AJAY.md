@@ -54,7 +54,13 @@ Answers to `AMAN_PAYMENT_SETUP_GUIDE.md` section 4, from Aman's own message on 2
    credential, deployment and first real-money test.
 5. **Not answered yet:** refunds and deposits, the first real broker for payouts, and who approves payouts,
    bank changes, refunds and disputes. Aman says these will be run from the admin web panel. That panel is
-   being planned separately.
+   now built, see `docs/ADMIN-PORTAL.md`.
+
+### Admin portal for brokers (22 Dec 2026)
+
+Your admin login and panel are reused as they are; new broker pages open first at `#admin` on the TK2 web site.
+Two of your files changed: `finance/transfers.py` (a paused broker's payout is not claimed or released) and
+`visit_payments.py` (`begin` refuses when new bookings are stopped). Read and deploy steps: `docs/ADMIN-PORTAL.md`.
 
 ### Mac check of your 22 Dec staging (b95e349), run by Aman's Mac on 22 Dec
 
