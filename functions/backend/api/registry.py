@@ -2,6 +2,7 @@
 
 from backend.api import (
     accounts,
+    admin_portal,
     agreements,
     documents,
     email,
@@ -19,6 +20,7 @@ from backend.api import (
 
 MODULES = (
     accounts,
+    admin_portal,
     agreements,
     documents,
     email,

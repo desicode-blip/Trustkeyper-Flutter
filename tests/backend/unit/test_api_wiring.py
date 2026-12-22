@@ -20,7 +20,8 @@ def test_original_manifest_resource_settings_and_action_routes():
     registered = endpoints()
     from backend.api.visit_payments import ENDPOINTS as visit_endpoints
     from backend.api.finance import ENDPOINTS as finance_endpoints
-    assert set(registered) == set(baseline) | set(visit_endpoints) | set(finance_endpoints)
+    from backend.api.admin_portal import ENDPOINTS as admin_endpoints
+    assert set(registered) == set(baseline) | set(visit_endpoints) | set(finance_endpoints) | set(admin_endpoints)
     for name, expected in baseline.items():
         actual = getattr(main, name).__firebase_endpoint__
         for key in (

@@ -1,5 +1,6 @@
 """Reserved payment-linked transfers; unknown POSTs are reconciled, never retried."""
 
+from backend.domain.admin.holds import MONEY_PAUSED, money_paused
 from backend.domain.payments.finance.base import path
 from backend.domain.payments.finance.model import FinanceError, allocations, digest, money, record, reference, require
 
@@ -146,6 +147,7 @@ class Transfers:
             await self.prepare_plan(invoice_id)
         invoice = await self.read("Invoices", invoice_id)
         await self.verify_transfer_inventory(invoice)
+        paused = False
         for id in invoice["transferIds"]:
             line = await self.read("Transfers", id)
             if line["state"] == "cancelled":
@@ -165,9 +167,13 @@ class Transfers:
                 require(not parent.get("review") and not parent.get("activeRefundId"), "Invoice is locked.")
                 if current["state"] != "reserved":
                     return False
+                if await money_paused(tx, current["recipientUid"]):
+                    return None
                 tx.update(path("Transfers", id), {"accountId": line["accountId"], "state": "posting", "postedAtMs": self.now(), "updatedAtMs": self.now()})
                 return True
-            if not await self.store.transaction(claim):
+            claimed = await self.store.transaction(claim)
+            if not claimed:
+                paused = paused or claimed is None
                 continue
             try:
                 reply = await self.provider.create_transfer(invoice["gatewayPaymentId"], line, line.get("attemptId", id))
@@ -178,6 +184,7 @@ class Transfers:
                 await self.change("Transfers", id, {"state": "unknown"})
                 break
         await self.publish(invoice_id)
+        require(not paused, MONEY_PAUSED)
 
     async def release(self, invoice_id):
         await self.sync_payment(invoice_id)
@@ -193,6 +200,7 @@ class Transfers:
         if actual_fees > invoice.get("costBudgetPaise", 0):
             await self.review(invoice_id, "provider_cost_exceeds_budget")
             return
+        paused = False
         for line in lines:
             if line["state"] != "held" or line["releaseAtMs"] > self.now():
                 continue
@@ -216,13 +224,18 @@ class Transfers:
                 require(not parent.get("activeRefundId") and not parent.get("review"), "Invoice became locked.")
                 if latest["state"] != "held":
                     return False
-                tx.update(path("Transfers", line["lineId"]), {"state": "releasing", "updatedAtMs": self.now()})
+                if await money_paused(tx, latest["recipientUid"]):
+                    return None
+                tx.update(path("Transfers", line["lineId"]), {"state": "releasing", "releasedAtMs": self.now(), "updatedAtMs": self.now()})
                 return True
-            if not await self.store.transaction(claim_release):
+            claimed = await self.store.transaction(claim_release)
+            if not claimed:
+                paused = paused or claimed is None
                 continue
             await self.provider.release(current["providerId"])
             await self.reconcile_transfer(line["lineId"])
         await self.publish(invoice_id)
+        require(not paused, MONEY_PAUSED)
 
     async def retry_transfer(self, auth, data):
         data = record(data)

@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from backend.domain.accounts.verified_phone import verifiedPhone
+from backend.domain.admin.holds import BOOKINGS_STOPPED, bookings_stopped
 from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
 from backend.shared.compat import DomainError
 
@@ -116,6 +117,8 @@ class VisitPaymentService:
             if not listing or listing.get("active", True) is not True:
                 fail("failed-precondition", "This home is no longer accepting visits.")
             broker = listing.get("brokerUid")
+            if await bookings_stopped(tx, broker):
+                fail("failed-precondition", BOOKINGS_STOPPED)
             fee = listing.get("fee")
             if (
                 not broker
