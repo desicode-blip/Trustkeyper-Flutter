@@ -7,6 +7,7 @@ import 'src/tk2/tk2_link.dart';
 import 'src/tk2/tk2_places.dart';
 import 'src/tk2/tk2_store.dart';
 import 'src/tk2/tk2_sync.dart';
+import 'src/tkweb/tkweb_admin.dart' deferred as admin;
 import 'src/tkweb/tkweb_app.dart';
 import 'src/tkweb/tkweb_session.dart';
 
@@ -24,6 +25,11 @@ Future<void> main() async {
   // Links made by a demo phone (#owner-…, #p-…, #deal-…) carry their own data:
   // they open in demo mode even on the backend site, so they never show "gone".
   if (!tkwPayloadLink(fragment)) await Tk2Cloud.start();
+  // The office opens #admin. Tenants and owners never download that part.
+  if (fragment == 'admin' && Tk2Cloud.on) {
+    await admin.loadLibrary();
+    return runApp(admin.TkwAdminApp());
+  }
   if (Tk2Cloud.on) Tk2Store.instance.sync = Tk2Sync(Tk2Store.instance);
   await Tk2Store.instance.load();
   await TkwSession.instance.load();
