@@ -2,17 +2,28 @@
 
 ## Status
 
-**Open: real-device OTP has not been verified.** Ajay initially reported the same
+**Current: USB staging test build installed; real-device OTP and login verified.**
+Play's sharing-link delivery remains unresolved. The installed version is 2.0.0 (53),
+package `com.trustkeyper.mobile`, using the existing development certificate
+already registered in staging. Its on-device APK checksum matches the verified
+test artifact. Ajay confirmed that the OTP arrived and login completed; the
+running app's Firebase Auth log also emitted an authenticated-user notification.
+No user identifier, phone number or token is included here. See the
+connected-device sections below.
+
+Ajay initially reported the same
 generic failure on a directly installed APK and a Google Play testing build.
 A later build 53 screenshot identifies **`app-not-authorized`**. No phone was
-connected to ADB, so the installed APK's actual signing certificate has not been
-read. Do not infer a signing certificate from the screenshot alone.
+connected to ADB during that initial investigation, so that screenshot's
+installation and signing certificate remain unverified. Do not infer a signing
+certificate from the screenshot alone.
 
 The initial investigation was read-only. Ajay subsequently explicitly approved
 the Internal App Sharing route and staging certificate registration. Both public
 test certificate fingerprints were added to the correct staging Android app and
-verified after reloading Firebase Console. No SMS, user record, production
-setting or signing key was changed.
+verified after reloading Firebase Console. During that registration step, no SMS,
+user record, production setting or signing key was changed. The later authorized
+phone test sent an OTP and completed staging sign-in as recorded below.
 
 **Upload complete:** after Ajay completed the first-use declaration, build 52 was
 uploaded through Sumit's existing Play account. Google Play confirmed
@@ -123,6 +134,83 @@ before choosing a repair. Preserve all app data and security settings; do not
 automatically uninstall packages, clear Play services data, reset the phone or
 disable verification. No additional signing key, release or production change
 was made for this failed retest.
+
+### Connected-device findings and tester enrolment repair
+
+After Ajay connected and authorized the phone, read-only ADB checks identified
+a OnePlus CPH2707 running Android 16 / API 36, with only `arm64-v8a` in its CPU
+ABI list, 4,096-byte memory pages and approximately 100 GB free on `/data`.
+Only Android user/profile 0 was reported. Package Manager found neither an
+installed nor a retained `com.trustkeyper.mobile` package. An old package or
+cross-profile installation conflict was therefore not present at that check.
+
+A fresh user-triggered sharing install produced Play Store / Finsky status
+**`INSTALL_ERROR`, `status_code=1010`** while fetching app metadata. The relevant
+message was **"Failed to load an Item com.trustkeyper.mobile, no data available."**
+The request failed before APK download; this was not evidence of Android
+rejecting the APK's signature, native libraries or manifest. Private account
+identifiers and raw device logs are intentionally not retained in Git.
+
+The normal internal-testing invitation, opened under Ajay's stated tester
+account, still showed **"Accept invite"**, despite his email already being in an
+enabled tester list. Google documents that Internal App Sharing downloaders must
+also have access to the underlying store listing; a test-only listing can be
+unavailable until the tester joins its track. After Ajay explicitly approved the
+invitation's email/usage-data disclosure, it was accepted. Google confirmed
+**"You're a tester for TrustKeyper (com.trustkeyper.mobile)"**. Opening the listing
+under that account then showed TrustKeyper, an Install control and **"This app is
+available for your device"**.
+
+This repaired a confirmed missing enrolment step. However, Ajay's subsequent
+sharing-link retry still returned Finsky status 1010 during metadata/delivery
+processing, before downloading the APK. Enrolment alone did not resolve the
+sharing-link failure. No Play cache/data, device security protection or
+production authentication client was changed.
+
+### Successful USB installation using the existing staging development certificate
+
+Google Play's build 53 download page explicitly listed **OnePlus Nord 5 / Android
+16** as supported. Its device-specific APK set was downloaded through Play
+Console using the offered **Latest certificate** option. The selected base,
+ARM64, display-density, English and Hindi APKs had matching valid signatures.
+The APK set uses SHA-1
+`0C:BD:E0:26:90:95:29:5F:58:63:3F:4D:91:D9:F5:E0:75:18:F3:99`, confirming
+the previously documented production OAuth binding applies to this download.
+All five ARM64 native libraries, including the compiled Dart application, matched
+the verified staging AAB. The normal-track APKs were not installed as an OTP fix.
+
+A separate **USB development test artifact** was prepared from the already
+verified universal APK using the existing local Android development keystore;
+no key was generated. Both of its public fingerprints were already registered
+on staging Android app `1:882743913919:android:187b9e9baee7d355d4c50a`, with no
+conflict warning on that SHA-1:
+
+- SHA-1: `37:F8:68:67:42:73:E9:8C:04:C5:0B:2C:DA:D8:CA:2F:2A:8E:B2:48`.
+- SHA-256: `ED:62:45:5C:19:10:33:0D:CD:43:4C:87:C5:17:97:7A:EB:CD:9E:75:EE:9A:F2:E3:B8:A9:2D:8E:CB:B0:F2:5C`.
+
+The same release-compiled application contents were preserved byte-for-byte,
+excluding signature metadata. Package, label, version, API levels and Firebase
+staging configuration are unchanged; the application remains non-debuggable.
+Android API 36 signature verification, archive integrity and 16 KB ZIP alignment
+checks passed. This file is for USB/development testing and is **not** a signed
+Google Play upload or a new Play release.
+
+- File: `TrustKeyper-staging-localtest-2.0.0+53.apk` (also saved in Downloads).
+- SHA-256: `0d3e399f2b71f6ac51a128654c0cba7e1509211555789a6d74a4787a273d319f`.
+- Size: 87,683,139 bytes.
+- Android and OnePlus verification completed, and Ajay manually approved the
+  phone's installation prompt. The ordinary ADB installation returned **Success**.
+- Package Manager confirmed version 2.0.0 (53), minimum SDK 24, target SDK 36 and
+  `installed=true` for user 0. Its on-device APK SHA-256 exactly matched the
+  validated artifact, confirming the actual installed binary and public signer.
+
+Ajay opened the installed app and confirmed **"OTP received and login
+completed."** A subsequent read-only check found the TrustKeyper process running
+and a Firebase Auth authenticated-user notification from that process. Only the
+boolean result was retained; no user identifier, phone number, OTP or token was
+printed or recorded in this report. Installation and real-device OTP/login are
+verified for this USB staging test build. The Play sharing-link error 1010 and
+normal-track production OAuth binding remain separate unresolved release issues.
 
 ## Verified configuration
 
