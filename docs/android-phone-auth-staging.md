@@ -58,6 +58,49 @@ sharing link. If `app-not-authorized` persists, obtain the installed version and
 public signing fingerprints from an authorized connected device before changing
 more Firebase settings. Do not disable Play Integrity or reCAPTCHA.
 
+## Build 53 installation failure investigation
+
+Ajay subsequently reported that Play could not download the build 53 Internal
+App Sharing release. He confirmed that TrustKeyper had already been uninstalled,
+other Play apps install normally, and his OnePlus Nord 5 has the latest Android
+and ample free storage. The exact Android version and the device installer error
+have not been captured. This is an installation failure before authentication;
+it does not establish that the previous phone-auth failure is resolved.
+
+A read-only check of the selected Internal App Sharing downloader lists confirmed
+that Ajay's stated Play account was already included in the enabled Internal
+Testers list. No tester access, list membership or sharing restriction was
+changed. Private list members' addresses are intentionally omitted here.
+
+A diagnostic universal APK was derived from the verified build 53 AAB using
+Google bundletool 1.18.3 and signed using the existing private upload key through
+Android SDK apksigner. The package, app name and version remain unchanged.
+
+- APK SHA-256: `ebbf6bd57ae825fba8ca70c244b18db631eae8195913d7a4b119bed867dfefac`.
+- Size: 87,683,139 bytes; minimum SDK 24; target SDK 36; release debugging disabled.
+- Upload signature, ZIP integrity and 16 KB APK alignment checks passed.
+- All 15 native libraries are byte-for-byte identical to the verified AAB.
+- This is a packaging diagnostic; a split-delivery defect has not been proven.
+
+Distribute this diagnostic APK through Internal App Sharing so Play re-signs it
+with the approved sharing certificate. Direct sideloading of the upload-signed
+APK retains the unresolved cross-project upload-certificate OAuth conflict and
+must not be described as an OTP fix. Google documents support for APK uploads,
+reused version codes and automatic test-key re-signing in its
+[Internal App Sharing guide](https://support.google.com/googleplay/android-developer/answer/9844679?hl=en).
+
+The diagnostic APK was published as **TrustKeyper 2.0.0 (53) - Universal APK
+OTP** through the existing TrustKeyper Internal App Sharing page. Play confirms
+upload **22 December 2026 at 23:26** and expiry **20 February 2027 at 23:26**.
+The link was copied from that exact row and its Android download landing page
+was verified to show TrustKeyper and the internal-test invitation. The private
+link and test instructions are saved in Ajay's Downloads as
+`TrustKeyper-Staging-53-Universal-Testing-Link.txt`, outside Git.
+
+Real-device installation and OTP remain unverified. If installation still fails,
+capture the actual Package Installer error on an authorized connected device
+before changing more signing or Firebase settings.
+
 ## Verified configuration
 
 - Project: `trustkeyper-app-staging`; billing plan: Blaze.
