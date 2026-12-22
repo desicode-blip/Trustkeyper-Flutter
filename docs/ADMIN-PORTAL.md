@@ -1,6 +1,6 @@
 # Admin portal (broker pages)
 
-Status 22 Dec 2026: complete in this branch. Not deployed yet: the functions go first, then the web site.
+Status 22 Dec 2026: live on staging (functions and web, from 60f176a). Waiting for the first admin login. Not checked with real records yet.
 
 Address on staging: `https://trustkeyper-tk2-staging.web.app/#admin`. It sits on top of the existing admin
 panel: same login (`AdminLoginScreen`), and the old panel opens from "Old app tools". The old admin files are unchanged.

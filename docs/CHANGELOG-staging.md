@@ -2107,6 +2107,6 @@ Behaviour
 - Pause money and Stop new bookings per broker, with a reason. Both are enforced on the server.
 - Every change and every paper opened is written to `adminAuditLogs`.
 
-Needs a deploy of the functions, then the web site. No rules or index change.
+Live on staging since 22 Dec (functions and web). No rules or index change.
 
 Files: `lib/src/features/admin/**/broker_portal*.dart`, `lib/src/tkweb/tkweb_admin.dart`, `lib/main_tk2_web.dart`, `functions/backend/{api,domain/admin,infrastructure/repositories}`. Tests: `test/admin/`, `tests/backend/unit/test_admin_portal.py`.
