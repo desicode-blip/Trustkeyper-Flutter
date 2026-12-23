@@ -27,15 +27,14 @@ class ApprovedBrokerNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Floating pill that sits low on the screen (small gap below it, so the
-    // home-bar area is used). Inside: 12 above the icons, 20 below them, so
-    // the icons sit slightly high, not centred. Side margin 12.
+    // Allow extra space for longer labels while keeping every tab tappable.
+    final compact = MediaQuery.sizeOf(context).width < 390;
     return SafeArea(
       top: false,
       bottom: false,
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        padding: const EdgeInsets.fromLTRB(8, 12, 8, 20),
+        padding: const EdgeInsets.fromLTRB(6, 12, 6, 16),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(38),
@@ -53,44 +52,53 @@ class ApprovedBrokerNavigation extends StatelessWidget {
           children: List.generate(labels.length, (index) {
             final selected = index == selectedIndex;
             final color = selected ? AppColors.primaryDark : AppColors.muted;
-            return Semantics(
-              selected: selected,
-              button: true,
-              child: Material(
-                color: selected ? AppColors.primarySoft : Colors.transparent,
-                borderRadius: BorderRadius.circular(26),
-                child: InkWell(
+            return Expanded(
+              flex: labels[index].length > 7 ? 13 : 10,
+              child: Semantics(
+                selected: selected,
+                button: true,
+                child: Material(
+                  color: selected ? AppColors.primarySoft : Colors.transparent,
                   borderRadius: BorderRadius.circular(26),
-                  onTap: () => onSelected(index),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: selected ? 14 : 8,
-                      vertical: 8,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SvgPicture.asset(
-                          'assets/design/nav-${(icons ?? labels)[index].toLowerCase()}.svg',
-                          width: 24,
-                          height: 24,
-                          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          labels[index],
-                          maxLines: 1,
-                          softWrap: false,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 16 / 12,
-                            color: color,
-                            fontWeight: selected
-                                ? FontWeight.w500
-                                : FontWeight.w400,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(26),
+                    onTap: () => onSelected(index),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 1 : 4,
+                        vertical: 8,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SvgPicture.asset(
+                            'assets/design/nav-${(icons ?? labels)[index].toLowerCase()}.svg',
+                            width: 24,
+                            height: 24,
+                            colorFilter: ColorFilter.mode(
+                              color,
+                              BlendMode.srcIn,
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              labels[index],
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontSize: compact ? 11 : 12,
+                                height: 16 / 12,
+                                color: color,
+                                fontWeight: selected
+                                    ? FontWeight.w500
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

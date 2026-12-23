@@ -69,6 +69,7 @@ class _BrokerDocumentLinksState extends State<BrokerDocumentLinks> {
     records,
     widget.uploadedKinds,
     includeLinkedIn: widget.includeLinkedIn,
+    now: currentTime,
   );
   @override
   void initState() {

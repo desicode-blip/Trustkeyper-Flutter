@@ -67,9 +67,9 @@ class DocumentRequestInfo {
             .toList();
   List<RequestedPaper> get papers =>
       paper.papers.where((item) => item.slots.every(slots.contains)).toList();
-  bool get expired =>
-      (data['expiresAtMs'] as num).toInt() <=
-      DateTime.now().millisecondsSinceEpoch;
+  bool get expired => expiredAt(DateTime.now());
+  bool expiredAt(DateTime time) =>
+      (data['expiresAtMs'] as num).toInt() <= time.millisecondsSinceEpoch;
   Map<String, dynamic>? get submission => data['submission'] == null
       ? null
       : Map<String, dynamic>.from(data['submission'] as Map);

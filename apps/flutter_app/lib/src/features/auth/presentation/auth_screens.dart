@@ -263,6 +263,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   @override
   Widget build(BuildContext context) {
     final page = pages[selectedPage];
+    final compact = MediaQuery.sizeOf(context).width < 375;
     return ApprovedAuthScaffold(
       showBack: false,
       scrollable: false,
@@ -390,36 +391,42 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             ),
           ),
           const SizedBox(height: 18),
-          SizedBox(
-            height: 112,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: 112,
+              maxHeight: MediaQuery.sizeOf(context).height.clamp(400, 900) * .42,
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 16),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 300),
-                child: Column(
+                child: SingleChildScrollView(
                   key: ValueKey(selectedPage),
-                  children: [
-                    Text(
-                      page.title,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 28,
-                        height: 34 / 28,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.heading,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        page.title,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: compact ? 23 : 28,
+                          height: 34 / 28,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.heading,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      page.body,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        height: 25 / 17,
-                        color: AppColors.muted,
+                      const SizedBox(height: 10),
+                      Text(
+                        page.body,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: compact ? 15 : 17,
+                          height: 25 / 17,
+                          color: AppColors.muted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
