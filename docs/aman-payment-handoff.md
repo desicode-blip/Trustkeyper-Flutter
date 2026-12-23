@@ -42,10 +42,10 @@ For Live readiness I need these specific decisions/evidence from you:
    property/contract roles and completed secure Razorpay bank/name onboarding.
    Engineering will capture provider account/product references privately.
    Existing legacy Test fixtures are not real verified beneficiaries.
-5. Have the merchant owner identify the approved **private source** of the
-   original active Live secret. Keep its value in the approved secret store;
-   do not send it in chat or regenerate the shared key. Another application
-   uses this merchant and its existing webhooks must remain intact.
+5. Confirm who can complete the merchant OTP directly in Razorpay. The
+   dashboard supports a dedicated Live secret for TrustKeyper. Engineering
+   can provision it after Ajay approves. Leave the existing Primary secret
+   and webhook intact. No credentials or OTPs should be sent in chat.
 6. Name payout/bank-change/refund/dispute approvers, reconciliation/support owner,
    approval limits and the reserve/float and recovery policy for fees, failed
    payouts, settled-fund refunds and chargebacks. Confirm tax/invoicing/withholding

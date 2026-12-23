@@ -1,5 +1,7 @@
 """Explicit API module registry; duplicate public names are rejected at startup."""
 
+import os
+
 from backend.api import (
     accounts,
     admin_portal,
@@ -8,6 +10,7 @@ from backend.api import (
     email,
     finance,
     inspections,
+    live_finance,
     manager_callbacks,
     notifications,
     payments,
@@ -40,7 +43,7 @@ MODULES = (
 
 
 def endpoints():
-    result = {}
+    result = live_finance.endpoints(os.environ)
     for module in MODULES:
         for name, endpoint in module.ENDPOINTS.items():
             if name in result:

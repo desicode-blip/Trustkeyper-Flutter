@@ -7,6 +7,89 @@ beneficiary onboarding, payment allocation, bank settlement or compliance.
 This file is a launch handoff, not approval to create credentials, activate a
 product, submit KYC, transfer money or deploy production.
 
+## Live merchant check on 24 December 2026
+
+Razorpay listed the existing Integrations Support case as Active, with a
+response expected by 25 December at 12:27 PM on the dashboard. The thread
+contained the initial inquiry only. No fee offer or use-case approval was
+visible there. There was one enabled Live webhook for another application.
+The approved website and the active Primary public key and secret were visible.
+Do not change the existing subscription or rotate that secret.
+
+The separate Public keys and Secrets sections confirm that this merchant
+supports [multiple API secrets](https://razorpay.com/docs/payments/dashboard/account-settings/api-key-secrets).
+The original secret is no longer required for this setup. The operator can
+generate an independent secret for the same merchant after explicit approval.
+It carries Live API authority even if it is initially used only for lookups.
+A new secret does not change the merchant's product permissions.
+
+### Provisioning after credential approval
+
+1. Confirm the Paravent / TrustKeyper account, Live mode, approved site and
+   the independent public ID fingerprint described below. Set the private
+   operator environment variable `TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256`.
+2. Use **Generate secret** under Secrets and give it the unique name
+   **TrustKeyper Production**. Leave Primary intact. Complete OTP verification
+   directly in Razorpay. Store the one-time environment export outside the
+   repository in a restricted location. Keep OTPs, the file and its contents
+   out of messages and logs.
+3. Point `TRUSTKEYPER_LIVE_EXPORT_FILE` at that private file. The parser
+   accepts one KEY_ID and one KEY_SECRET, optionally prefixed with RAZORPAY_
+   or RZP_. It never evaluates shell code. Use Node with the installed
+   Firebase CLI module available and the authorized company login.
+4. Run the export check first. This sends two authenticated GET requests to
+   the merchant's orders and transfers endpoints. No order or transfer data
+   appears in the report. After Ajay approves the exact Secret Manager
+   operation, use create-only and verify the stored versions.
+
+```sh
+node scripts/live-merchant.cjs --project=trustkeyper --check-export
+node scripts/live-merchant.cjs --project=trustkeyper --create-only
+node scripts/live-merchant.cjs --project=trustkeyper --verify-stored
+```
+
+The destination names are `RAZORPAY_LIVE_KEY_ID` and
+`RAZORPAY_LIVE_KEY_SECRET` in Google Secret Manager. No IAM grants are made.
+The bootstrap tool accepts only version 1. It can resume a partial import
+of its own labelled records. It refuses other existing values. If a failure
+occurs, inspect secret metadata and recheck before retrying. Keep the private
+export protected until readback succeeds, then remove the temporary copy
+under the company's approved retention procedure. Exit 1 indicates denied
+transfer read access, which can coexist with a successful import. Exit 2
+means incomplete verification. A successful read cannot prove onboarding
+or transfer write access.
+
+### Webhook implementation and remaining rollout work
+
+Production currently has Node.js payment functions. The existing Flutter
+checkout and Python finance service target staging. Do not deploy all
+functions or point a Live subscription at any Test endpoint.
+
+The Python registry exposes `tkLiveFinanceWebhook` for production discovery
+only. The receiver in `functions/backend/api/live_finance.py` requires an
+independent signing secret (`RAZORPAY_LIVE_WEBHOOK_SECRET`) and a verified
+provider event account reference (`RAZORPAY_LIVE_MERCHANT_ACCOUNT`). The
+function does not need checkout credentials. Neither the new subscription
+nor production deployment is part of the credential import.
+
+The receiver verifies the [raw request signature and delivery ID](https://razorpay.com/docs/webhooks/validate-test/),
+checks the merchant and matches one of the private Live indexes in
+`functions/backend/domain/payments/finance/live_events.py`. Only a trusted
+ledger can populate `tkLiveOrders`, `tkLiveCaptures`, `tkLiveTransfers` and
+`tkLiveSettlements`. Each mapping needs the Live mode, merchant account ID
+and invoice ID or settlement batch ID. The receiver atomically records
+delivery and body digests and queues matching events in `tkLiveEvents`.
+No raw payload is persisted. Duplicate deliveries are harmless. No callback
+marks an invoice paid, moves funds or certifies bank credit.
+
+Before subscribing, verify the production rules deny client access to these
+collections, implement the trusted Live ledger writer, approved checkout and
+payout operations, and a reconciliation worker. The worker must recover
+missed or out-of-order events independently, including events arriving before
+an index exists. Verify dispute holds, refunds and recovery with the approved
+contract rules. Review the specific production deployment and webhook
+subscription separately. Do not start collecting until they are validated.
+
 ## Staging recheck on 23 December 2026
 
 The merchant dashboard showed the approved TrustKeyper domain and active
@@ -194,7 +277,7 @@ through Razorpay's secure onboarding, not source control or chat.
 | Merchant/activation | **Already verified in the dashboard:** Paravent / Trustkeyper, activated with Complete access and the TrustKeyper website approved. Aman only needs to confirm any changed legal/business scope and the intended production app/domain if it differs from the approved website. | Do not ask Aman to recreate this merchant or repeat completed KYC. Account activation is distinct from business sign-off for the new money flow. |
 | Route eligibility/use case | Route is accessible and existing linked accounts are present. Confirm the merchant's provider approval/declaration covers our rent, deposit, broker and visit-fee flow, including intended overseas-tenant payment methods; supply an existing approval reference rather than requesting activation from scratch. | The public Route eligibility page currently specifies domestic turnover **over ₹40 lakh** or export turnover **over ₹5 lakh**, plus payer-payee transparency evidence. Do not infer approval for long-term deposit custody from an enabled menu or manufacture declarations. |
 | First real owner and broker | Identify at least one consenting real owner and broker, their exact TrustKeyper app identities and contract/property roles, and completed provider bank/name verification. Engineering will capture and privately verify the correct provider account/product references from onboarding. Establish authority/verification procedure for later accounts and bank changes. | Existing Test candidate IDs have been found; Aman need not hunt for undisplayed product IDs. Their Test labels/legacy activation cannot authorize Live funds or a client-editable bank preference. Bank details remain with the provider/private records. |
-| Existing Live credential source | Have the authorized merchant owner identify the approved private source/file or existing secure-store reference for the original active Live key secret. Do not paste its value in chat. Installing it into the reviewed production target is a separate approved operation. | The dashboard masks the existing secret, and the inspected Firebase inventory contains Test secrets only. Do not regenerate or rotate a shared merchant key just to recover it: another application has an active Live integration on this account. |
+| Dedicated Live credential | Confirm the authorized operator for OTP verification. Engineering can provision a separate secret following Ajay's approval. | The merchant supports multiple secrets. The existing integration and Primary secret can remain unchanged. |
 | Destination and coverage | Bank settlement for initial sandbox tests; approve bank-only initial launch or separately request provider VPA capability. Confirm Indian INR destinations versus any intended foreign beneficiaries. | Bank holds and immediate VPA settlement differ. Global SMS/OTP does not activate international payment methods or foreign-bank payouts. |
 | Owner contract | Exact fee percentage **and calculation base**, GST-inclusive/exclusive treatment, effective contract revision, explicit co-owner percentages/amounts and approved repair deductions. Confirm target payout date, cutoff, bank holidays and failed-settlement procedure. | Historical requirements say a 5–20% contractual fee and the 7th payout; 5% is not a global default, and equal co-owner splits cannot be inferred. |
 | Brokerage and visit fees | Who pays brokerage (owner/tenant/split), how it is collected, total and each payer's share, when earned/released, cancellation/no-show treatment, and how provider fees reduce or do not reduce the broker entitlement. Confirm signed-original and move-in gates. | The current first tenant invoice is rent + deposit + maintenance, with no brokerage. A funding source is required; the security deposit cannot silently fund brokerage. Visit-fee Test entitlements are not bank transfers. |
