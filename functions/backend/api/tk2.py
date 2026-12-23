@@ -66,7 +66,10 @@ async def preview(request, response):
     except Exception as error:
         report_failure(error, "preview.read")
         listing = None
-    tags = tk2PreviewTags(listing, SITE + request["path"])
+    # A legacy share can contain a recipient-specific login hint in the
+    # second path segment. Never include that hint in crawler metadata.
+    canonical = f"{SITE}/p/{listing_id}" if listing_id else f"{SITE}/"
+    tags = tk2PreviewTags(listing, canonical)
     try:
         page = tk2PreviewPage(await _shell.html(), tags)
         response.set("Cache-Control", "public, max-age=60, s-maxage=300").type(
