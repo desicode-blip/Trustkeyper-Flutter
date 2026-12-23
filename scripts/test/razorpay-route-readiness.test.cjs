@@ -1,11 +1,14 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { inspect, options, stagingCredentials, PROJECT, VISIT_WEBHOOK, VISIT_EVENTS, RENT_WEBHOOK, RENT_EVENTS } = require('../verify-razorpay-route-test.cjs');
+const { inspect, options, stagingCredentials, PROJECT, VISIT_WEBHOOK, VISIT_EVENTS, RENT_WEBHOOK, RENT_EVENTS, FINANCE_WEBHOOK, FINANCE_EVENTS } = require('../verify-razorpay-route-test.cjs');
 const credentials = { keyId: 'rzp_test_SyntheticOnly', keySecret: 'synthetic-secret-not-a-real-key' };
 const capabilityArguments = [`--project=${PROJECT}`, '--capabilities-only'];
 const destinationArguments = [`--project=${PROJECT}`, '--linked-account=acc_SyntheticOwner', '--product=acc_prd_SyntheticOwner'];
 const accountArguments = [`--project=${PROJECT}`, '--account-only', '--linked-account=acc_SyntheticOwner'];
 const rentHook = { url: RENT_WEBHOOK, active: true, events: RENT_EVENTS };
+
+const financeHook = { url: FINANCE_WEBHOOK, active: true, events: FINANCE_EVENTS };
+const visitHook = { url: VISIT_WEBHOOK, active: true, events: VISIT_EVENTS };
 
 function fixture({ hooks, status = 200, readiness, body } = {}) {
   const calls = [];
@@ -15,7 +18,7 @@ function fixture({ hooks, status = 200, readiness, body } = {}) {
       calls.push({ url, request });
       return { ok: status === 200, status, json: async () => body ?? (url.includes('/webhooks') ? {
         items: hooks ?? [{ url: VISIT_WEBHOOK, active: true, events: Object.fromEntries(VISIT_EVENTS.map(name => [name, true])),
-          secret: 'synthetic-provider-secret', contact: 'private-contact-not-for-output' }, rentHook],
+          secret: 'synthetic-provider-secret', contact: 'private-contact-not-for-output' }, rentHook, financeHook],
       } : { entity: 'collection', items: [{ recipient: 'acc_Unrelated', notes: { private: 'do-not-print' } }] }) };
     },
     routeProvider: () => ({ linkedAccount: async (...args) => {
@@ -23,7 +26,7 @@ function fixture({ hooks, status = 200, readiness, body } = {}) {
       return readiness ?? { id: 'acc_SyntheticOwner', type: 'route', email: 'do-not-print', bank: 'do-not-print' };
     }, readiness: async (...args) => {
       calls.push({ method: 'readiness', args });
-      return readiness ?? { accountId: 'acc_SyntheticOwner', productId: 'acc_prd_SyntheticOwner', mode: 'test', activationStatus: 'activated', ready: true, bank: 'do-not-print' };
+      return readiness ?? { accountId: 'acc_SyntheticOwner', productId: 'acc_prd_SyntheticOwner', mode: 'test', activationStatus: 'activated', ready: true, bankVerified: true, bank: 'do-not-print' };
     } }),
   };
   return { calls, dependencies };
@@ -72,16 +75,18 @@ test('approved account pair uses only provider readiness and whitelists its resp
   const { dependencies, calls } = fixture();
   const result = await inspect(destinationArguments, dependencies);
   assert.equal(result.destination.ready, true);
+  assert.equal(result.destination.bankVerified, true);
+  assert.doesNotMatch(JSON.stringify(result), /acc_SyntheticOwner|acc_prd_SyntheticOwner/);
   assert.equal(result.checksPassed, true);
   assert.deepEqual(calls[2], { method: 'readiness', args: ['acc_SyntheticOwner', 'acc_prd_SyntheticOwner'] });
   assert.doesNotMatch(JSON.stringify(result), /do-not-print/);
 });
 
 test('mismatched, unactivated or live destination response never passes', async () => {
-  for (const change of [{ accountId: 'acc_Other' }, { productId: 'acc_prd_Other' }, { mode: 'live' }, { ready: false },
+  for (const change of [{ accountId: 'acc_Other' }, { productId: 'acc_prd_Other' }, { mode: 'live' }, { ready: false }, { bankVerified: false }, { bankVerified: undefined },
     { activationStatus: 'needs_clarification' }, { activationStatus: undefined }]) {
     const { dependencies } = fixture({ readiness: { accountId: 'acc_SyntheticOwner', productId: 'acc_prd_SyntheticOwner',
-      mode: 'test', activationStatus: 'activated', ready: true, ...change } });
+      mode: 'test', activationStatus: 'activated', ready: true, bankVerified: true, ...change } });
     assert.equal((await inspect(destinationArguments, dependencies)).checksPassed, false);
   }
 });
@@ -91,22 +96,33 @@ test('missing, disabled, duplicate or incomplete staging webhook never passes', 
     [{ url: VISIT_WEBHOOK, active: true, events: ['payment.captured'] }],
     [1, 2].map(() => ({ url: VISIT_WEBHOOK, active: true, events: VISIT_EVENTS })),
     [{ url: 'https://example.invalid/unrelated', active: true, events: VISIT_EVENTS }]]) {
-    const { dependencies } = fixture({ hooks: [...hooks, rentHook] });
+    const { dependencies } = fixture({ hooks: [...hooks, rentHook, financeHook] });
     assert.equal((await inspect(capabilityArguments, dependencies)).checksPassed, false);
   }
 });
 
 test('array webhook events and integer active state are accepted', async () => {
-  const { dependencies } = fixture({ hooks: [{ url: VISIT_WEBHOOK, active: 1, events: VISIT_EVENTS }, rentHook] });
+  const { dependencies } = fixture({ hooks: [{ url: VISIT_WEBHOOK, active: 1, events: VISIT_EVENTS }, rentHook, financeHook] });
   assert.equal((await inspect(capabilityArguments, dependencies)).checksPassed, true);
 });
 
 test('rent webhook missing or incomplete never passes overall readiness', async () => {
   for (const extra of [[], [{ ...rentHook, events: ['payment.captured'] }], [{ ...rentHook, active: false }], [rentHook, rentHook]]) {
-    const { dependencies } = fixture({ hooks: [{ url: VISIT_WEBHOOK, active: true, events: VISIT_EVENTS }, ...extra] });
+    const { dependencies } = fixture({ hooks: [{ url: VISIT_WEBHOOK, active: true, events: VISIT_EVENTS }, financeHook, ...extra] });
     const result = await inspect(capabilityArguments, dependencies);
     assert.equal(result.visitWebhook.ready, true);
     assert.equal(result.rentWebhook.ready, false);
+    assert.equal(result.checksPassed, false);
+  }
+});
+
+test('finance requires one active endpoint with all reconciliation events', async () => {
+  for (const extra of [[], [financeHook, financeHook], [{ ...financeHook, active: false }],
+    ...FINANCE_EVENTS.map(event => [{ ...financeHook, events: FINANCE_EVENTS.filter(other => event !== other) }])]) {
+    const { dependencies } = fixture({ hooks: [visitHook, rentHook, ...extra] });
+    const result = await inspect(capabilityArguments, dependencies);
+    assert.equal(result.visitWebhook.ready && result.rentWebhook.ready, true);
+    assert.equal(result.financeWebhook.ready, false);
     assert.equal(result.checksPassed, false);
   }
 });

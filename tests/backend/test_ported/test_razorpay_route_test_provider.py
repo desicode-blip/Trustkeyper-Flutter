@@ -155,8 +155,13 @@ call(
 
 @async_function
 async def _fn9(*_extra):
-    for _item10 in iterable(array(["created", "suspended", UNDEFINED])):
-        status = _item10
+    for status, verification, expected in [
+        ("created", "verified", True),
+        ("created", "pending", False),
+        ("created", "failed", False),
+        ("suspended", "verified", False),
+        (UNDEFINED, "verified", False),
+    ]:
         replies = array(
             [
                 obj(
@@ -169,6 +174,9 @@ async def _fn9(*_extra):
                     {"account_id": "acc_one"},
                     {"product_name": "route"},
                     {"activation_status": "activated"},
+                    {"active_configuration": {"settlement_accounts": [
+                        {"method": "bank_account", "active": True, "verification_status": verification},
+                    ]}},
                 ),
             ]
         )
@@ -197,14 +205,14 @@ async def _fn9(*_extra):
                 "ready",
                 False,
             ),
-            binary("===", status, "created"),
+            expected,
         )
     return UNDEFINED
 
 
 call(
     test,
-    "activated configuration is unusable for an unknown or suspended linked account",
+    "activated configuration requires a created account and verified bank",
     _fn9,
 )
 

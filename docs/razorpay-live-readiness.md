@@ -7,6 +7,30 @@ beneficiary onboarding, payment allocation, bank settlement or compliance.
 This file is a launch handoff, not approval to create credentials, activate a
 product, submit KYC, transfer money or deploy production.
 
+## Staging recheck on 23 December 2026
+
+The merchant dashboard showed the approved TrustKeyper domain and active
+account. Live and Test each listed four activated recipients and three with
+“Contact Support”. [Razorpay shares linked accounts between modes](https://razorpay.com/docs/payments/route/faqs).
+Treat the list as shared. Do not create duplicate recipients or treat a label
+as verified ownership. No merchant settings were changed.
+
+A read-only Test API check found exactly one enabled staging subscription for
+each of visits, rent and finance. The finance subscription included payment,
+refund, transfer, settlement and dispute events. The two prior sandbox transfers
+in the [acceptance receipt](test-finance-release.md) still matched the reported
+amounts, fees and taxes. Both were fully reversed, with the corresponding
+payments refunded and no recipient settlement reference. Their linked account
+lookups did not return a product configuration ID.
+
+The earlier HTTP 403 on composite bank onboarding remains unresolved. Ask
+Razorpay for the supported verification flow and the merchant-specific price
+schedule. [Composite onboarding](https://razorpay.com/docs/api/payments/route/create-linked-account-composite)
+can return an activated product with a pending bank verification. The operator
+check and finance backend require a matching Route account/product and exactly
+one active, verified bank destination. This check cannot certify ownership,
+payment release approval or bank credit.
+
 ## Verified state
 
 | Component | Evidence and current state |
@@ -26,8 +50,8 @@ product, submit KYC, transfer money or deploy production.
 The former checker read secrets from `trustkeyper`. It now rejects that target
 before authentication and is limited to `trustkeyper-app-staging`. It accepts a
 capability-only audit when beneficiary IDs are unavailable and returns only
-allowlisted status fields. Eleven mocked tests exercise environment/mode gates,
-GET-only requests, both webhook configurations, account-only lookup boundaries,
+allowlisted status fields. Twelve mocked tests exercise environment/mode gates,
+GET-only requests, all three webhook configurations, account-only lookup boundaries,
 destination mismatch and redaction. Account/product lookup reuses the Python
 provider through a private local pipe; its full personal fields never appear
 in the checker report.

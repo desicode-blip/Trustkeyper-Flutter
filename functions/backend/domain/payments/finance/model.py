@@ -26,6 +26,16 @@ def record(value):
     return value if isinstance(value, dict) else {}
 
 
+def verified_route_bank(product):
+    """Require exactly one active bank with explicit provider verification."""
+    destinations = record(product.get("active_configuration")).get("settlement_accounts", [])
+    require(isinstance(destinations, list) and all(isinstance(row, dict) for row in destinations),
+            "Invalid settlement configuration.")
+    active = [row for row in destinations if row.get("active") is True]
+    return (len(active) == 1 and active[0].get("method") == "bank_account"
+            and active[0].get("verification_status") == "verified")
+
+
 def reference(value):
     require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value),
             "Invalid finance reference.", "invalid-argument")

@@ -1,7 +1,7 @@
 """Synthetic TEST onboarding and verified, server-owned beneficiary references."""
 
 from backend.domain.payments.finance.base import path
-from backend.domain.payments.finance.model import digest, record, reference, require
+from backend.domain.payments.finance.model import digest, record, reference, require, verified_route_bank
 
 
 class Beneficiaries:
@@ -123,12 +123,7 @@ class Beneficiaries:
         require(account.get("id") == value["accountId"] and account.get("type") == "route" and
                 product.get("id") == value["productId"] and product.get("account_id") == value["accountId"]
                 and product.get("product_name") == "route", "Account/product identity mismatch.")
-        destinations = record(product.get("active_configuration")).get("settlement_accounts", [])
-        require(isinstance(destinations, list) and all(isinstance(row, dict) for row in destinations),
-                "Invalid settlement configuration.")
-        active = [row for row in destinations if row.get("active") is True]
-        bank_verified = (len(active) == 1 and active[0].get("method") == "bank_account"
-                         and active[0].get("verification_status") == "verified")
+        bank_verified = verified_route_bank(product)
         ready = account.get("status") == "created" and product.get("activation_status") == "activated" and bank_verified
         async def update(tx):
             current = record(await tx.get(path("Beneficiaries", id)))

@@ -8,6 +8,12 @@ const VISIT_EVENTS = ['payment.captured', 'order.paid', 'refund.created', 'refun
 const RENT_WEBHOOK = `https://asia-south1-${PROJECT}.cloudfunctions.net/razorpayTestWebhook`;
 const RENT_EVENTS = ['payment.captured', 'order.paid', 'payment.failed'];
 
+// Keep this list aligned with FinanceService.webhook, including recovery events.
+const FINANCE_WEBHOOK = `https://asia-south1-${PROJECT}.cloudfunctions.net/tk2FinanceWebhook`;
+const FINANCE_EVENTS = [...VISIT_EVENTS, 'payment.failed', 'transfer.processed', 'transfer.failed',
+  'settlement.processed', 'payment.dispute.created', 'payment.dispute.won', 'payment.dispute.lost',
+  'payment.dispute.closed'];
+
 function options(argv) {
   const values = {};
   for (const argument of argv) {
@@ -100,18 +106,20 @@ async function inspect(argv, { loadCredentials = stagingCredentials, fetcher = f
   }
   const visitWebhook = webhook(VISIT_WEBHOOK, VISIT_EVENTS);
   const rentWebhook = webhook(RENT_WEBHOOK, RENT_EVENTS);
+  const financeWebhook = webhook(FINANCE_WEBHOOK, FINANCE_EVENTS);
   let destination;
   if (config.accountOnly) {
     const value = await routeProvider(credentials).linkedAccount(config.accountId);
-    destination = { accountId: config.accountId, accountMatched: value.id === config.accountId && value.type === 'route',
+    destination = { accountMatched: value.id === config.accountId && value.type === 'route',
       productActivationAssessed: false, bankVerificationAssessed: false, appIdentityBindingAssessed: false, ready: false };
   } else if (!config.capabilitiesOnly) {
     const value = await routeProvider(credentials).readiness(config.accountId, config.productId);
     // Whitelist even the Python response. Do not print bank/KYC/provider error fields.
     const activationStatuses = ['activated', 'requested', 'under_review', 'needs_clarification', 'suspended'];
-    destination = { accountId: config.accountId, productId: config.productId,
+    destination = {
+      bankVerified: value.bankVerified === true, appIdentityBindingAssessed: false,
       activationStatus: activationStatuses.includes(value.activationStatus) ? value.activationStatus : 'unknown',
-      ready: value.ready === true && value.activationStatus === 'activated' && value.mode === 'test' &&
+      ready: value.ready === true && value.bankVerified === true && value.activationStatus === 'activated' && value.mode === 'test' &&
         value.accountId === config.accountId && value.productId === config.productId };
   }
   return {
@@ -119,16 +127,16 @@ async function inspect(argv, { loadCredentials = stagingCredentials, fetcher = f
     scope: config.accountOnly ? 'test_account_lookup_only' : 'test_provider_checks_only',
     checkedAt: new Date().toISOString(),
     transferApi: { http: transfers.http, readable: transferApiReadable },
-    visitWebhook, rentWebhook,
+    visitWebhook, rentWebhook, financeWebhook,
     destination: destination ?? { assessed: false, reason: 'Actual approved Linked Account/product IDs required.' },
-    checksPassed: transferApiReadable && visitWebhook.ready && rentWebhook.ready &&
+    checksPassed: transferApiReadable && visitWebhook.ready && rentWebhook.ready && financeWebhook.ready &&
       (config.capabilitiesOnly || (config.accountOnly ? destination.accountMatched : destination.ready)),
     liveReadinessAssessed: false,
     applicationPayoutWorkflowAssessed: false,
   };
 }
 
-module.exports = { options, inspect, stagingCredentials, PROJECT, VISIT_WEBHOOK, VISIT_EVENTS, RENT_WEBHOOK, RENT_EVENTS };
+module.exports = { options, inspect, stagingCredentials, PROJECT, VISIT_WEBHOOK, VISIT_EVENTS, RENT_WEBHOOK, RENT_EVENTS, FINANCE_WEBHOOK, FINANCE_EVENTS };
 if (require.main === module) {
   inspect(process.argv.slice(2)).then(result => {
     process.stdout.write(`${JSON.stringify(result)}\n`);

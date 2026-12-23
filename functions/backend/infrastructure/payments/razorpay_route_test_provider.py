@@ -2,6 +2,7 @@
 
 from backend.shared.compat import *
 from backend.infrastructure.http import fetch
+from backend.domain.payments.finance.model import verified_route_bank
 from backend.domain.payments.rent_payments import PaymentError
 
 
@@ -335,24 +336,16 @@ def razorpayRouteTestProvider(
                     "The Route configuration does not match this Linked Account.",
                 )
             )
+        bank_verified = verified_route_bank(product)
         return obj(
             {"accountId": id},
             {"productId": productId},
             {"mode": "test"},
-            {"activationStatus": get(product, "activation_status", False)},
-            {
-                "ready": (
-                    binary("===", get(account, "status", False), "created")
-                    if truth(
-                        _v22 := binary(
-                            "===", get(product, "activation_status", False), "activated"
-                        )
-                    )
-                    else _v22
-                )
-            },
+            {"activationStatus": product.get("activation_status")},
+            {"bankVerified": bank_verified},
+            {"ready": account.get("status") == "created"
+                      and product.get("activation_status") == "activated" and bank_verified},
         )
-        return UNDEFINED
 
     @async_function
     async def _fn23(id=UNDEFINED, *_extra):
