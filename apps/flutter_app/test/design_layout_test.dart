@@ -251,7 +251,7 @@ void main() {
           builder: (context, state) => const BrokerAgreementStepsScreen(),
         ),
         GoRoute(
-          path: '/broker/property',
+          path: '/broker/property/manual',
           builder: (context, state) => const Text('Property journey'),
         ),
       ],

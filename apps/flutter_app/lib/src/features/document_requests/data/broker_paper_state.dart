@@ -6,8 +6,10 @@ class BrokerPaperState {
     required this.paper,
     required this.request,
     required this.localKinds,
+    this.now,
   });
   final RequestedPaper paper;
+  final DateTime? now;
   final DocumentRequestInfo? request;
   final Set<DocumentKind> localKinds;
 
@@ -15,6 +17,7 @@ class BrokerPaperState {
     List<DocumentRequestInfo> records,
     Set<DocumentKind> localKinds, {
     bool includeLinkedIn = false,
+    DateTime? now,
   }) =>
       [
         ...RequestedPaper.individual,
@@ -45,6 +48,7 @@ class BrokerPaperState {
           paper: paper,
           request: candidates.isEmpty ? null : candidates.last,
           localKinds: localKinds,
+          now: now,
         );
       }).toList();
 
@@ -83,7 +87,10 @@ class BrokerPaperState {
   bool get unclear =>
       !done && closedAction == null && request?.status == 'unclear';
   bool get expired =>
-      !done && !skipped && closedAction == null && request?.expired == true;
+      !done &&
+      !skipped &&
+      closedAction == null &&
+      request?.expiredAt(now ?? DateTime.now()) == true;
   bool get waiting =>
       !done &&
       closedAction == null &&
