@@ -112,6 +112,18 @@ it or disable enforcement to conceal a problem. See
 
 ## 5. Run on the phone
 
+After a signed device build in Xcode, use Show in Finder on the Runner
+product. From the repository root run
+`python3 scripts/check-ios-push.py "/path/to/Runner.app"`. Use a device
+build with an embedded profile. The checker reads the signed entitlements,
+expiry, Apple team, push environment and Firebase target locally. No
+profile contents are printed. An unsigned simulator cannot prove delivery.
+
+On the iPhone, allow notifications and open Profile → Notifications.
+Check again after network or permission changes. A successful registration
+means the backend accepted the schedule. Add a Plan task five minutes ahead,
+press Home, verify one generic alert, and tap it to confirm Plan opens.
+
 Connect/unlock the iPhone, trust the Mac and enable Developer Mode. Then:
 
 ```bash

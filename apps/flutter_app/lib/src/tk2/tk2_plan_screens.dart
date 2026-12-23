@@ -673,6 +673,17 @@ class Tk2NotifyScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
           children: [
             const Tk2Title('Notifications'),
+            if (store.sync?.reminders case final client?)
+              ValueListenableBuilder<String>(
+                valueListenable: client.registration,
+                builder: (context, text, _) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: Text(text),
+                  subtitle: const Text('Check again'),
+                  onTap: client.retryRegistration,
+                ),
+              ),
             const SizedBox(height: 6),
             const Text('Choose what pings your phone. What to put in your plan is in Reminders.', style: _muted),
             const SizedBox(height: 12),

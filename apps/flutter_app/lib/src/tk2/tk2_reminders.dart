@@ -25,8 +25,9 @@ List<int> reminderSlots(Tk2Store store, DateTime now) {
   final end = DateTime(now.year, now.month, now.day + 30);
   final items = tk2PlanItems(store, now, end, now: now);
   for (final item in items) {
-    if (item.done || item.kind != 'task' || !settings.isOn(Tk2Notify.tasks))
+    if (item.done || item.kind != 'task' || !settings.isOn(Tk2Notify.tasks)) {
       continue;
+    }
     add(
       item.time ??
           DateTime(item.day.year, item.day.month, item.day.day, settings.hour),
@@ -62,6 +63,15 @@ List<int> reminderSlots(Tk2Store store, DateTime now) {
 class Tk2RemindersClient with WidgetsBindingObserver {
   Tk2RemindersClient(this.store, this.openPlan);
   final Tk2Store store;
+  final registration = ValueNotifier<String>('Checking notification access…');
+  int _attempt = 0;
+
+  Future<void> retryRegistration() async {
+    if (!active) return;
+    _last = null;
+    registration.value = 'Checking notification access…';
+    await _prepare(prompt: true);
+  }
   final VoidCallback openPlan;
   final String? uid = Tk2Cloud.uid;
   StreamSubscription<String>? _refresh;
@@ -79,8 +89,9 @@ class Tk2RemindersClient with WidgetsBindingObserver {
         ![
           TargetPlatform.android,
           TargetPlatform.iOS,
-        ].contains(defaultTargetPlatform))
+        ].contains(defaultTargetPlatform)) {
       return;
+    }
     WidgetsBinding.instance.addObserver(this);
     store.addListener(_schedule);
     _opened = FirebaseMessaging.onMessageOpenedApp.listen(_open);
@@ -112,36 +123,41 @@ class Tk2RemindersClient with WidgetsBindingObserver {
 
   Future<void> _prepare({bool prompt = false}) async {
     if (!active) return;
+    final attempt = ++_attempt;
     try {
       final messaging = FirebaseMessaging.instance;
       final permission = prompt
           ? await messaging.requestPermission()
           : await messaging.getNotificationSettings();
-      if (!active) return;
+      if (!active || attempt != _attempt) return;
       if (permission.authorizationStatus != AuthorizationStatus.authorized &&
           permission.authorizationStatus != AuthorizationStatus.provisional) {
+        registration.value = 'Notifications are off. Allow TrustKeyper in your phone settings, then check again.';
         await _refresh?.cancel();
         _refresh = null;
         await _remove();
         return;
       }
+      final apple = defaultTargetPlatform == TargetPlatform.iOS;
+      if (apple && _token == null) registration.value = 'Waiting for Apple Push Notifications…';
       _refresh ??= messaging.onTokenRefresh.listen(
         _use,
         onError: (_) => _retry(),
       );
       final token = await readyMessagingToken(
-        requiresApns: defaultTargetPlatform == TargetPlatform.iOS,
+        requiresApns: apple,
         readApnsToken: messaging.getAPNSToken,
         readMessagingToken: messaging.getToken,
-        isActive: () => active,
+        isActive: () => active && attempt == _attempt,
       );
+      if (!active || attempt != _attempt) return;
       if (token != null) {
         _use(token);
       } else {
-        _retry();
+        _retry(apple: apple);
       }
     } catch (_) {
-      _retry();
+      if (attempt == _attempt) _retry();
     }
   }
 
@@ -156,8 +172,11 @@ class Tk2RemindersClient with WidgetsBindingObserver {
     _schedule();
   }
 
-  void _retry() {
+  void _retry({bool apple = false}) {
     if (!active) return;
+    registration.value = apple
+        ? 'Apple push registration is pending. Check the network and device signing. Retrying automatically.'
+        : 'Could not register this phone. Retrying automatically.';
     _debounce?.cancel();
     _debounce = Timer(const Duration(minutes: 2), () => unawaited(_prepare()));
   }
@@ -189,9 +208,16 @@ class Tk2RemindersClient with WidgetsBindingObserver {
           store.notify.isOn(Tk2Notify.visits) &&
           !store.notesMuted.contains('visits');
       final stamp = '${now.day}-$visits-$slots';
-      if (_last == stamp) return;
+      if (_last == stamp) {
+        registration.value = 'This phone is registered for reminders.';
+        return;
+      }
+      registration.value = 'Saving your reminder schedule…';
       await _call({'token': token, 'visits': visits, 'slots': slots});
-      if (active && token == _token) _last = stamp;
+      if (active && token == _token) {
+        _last = stamp;
+        registration.value = 'This phone is registered for reminders.';
+      }
     } catch (_) {
       _retry();
     }
