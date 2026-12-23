@@ -180,20 +180,18 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
     _ => v.upcoming ? 'test_hold' : 'test',
   };
   final amount = v.fee * 100;
-  final allocation = switch (v.status) {
-    VisitStatus.done => amount,
-    VisitStatus.noShow => amount ~/ 2,
-    _ => 0,
-  };
+  final allocation = pilot || v.upcoming ? 0 : v.brokerEntitlementPaise ?? 0;
   return Tk2Txn(
     id: 'v:${v.id}', kind: 'visit', at: v.upcoming ? v.createdAt : v.endedAt,
     title: 'Visit fee · $name', from: name, house: _house(store, v.listingId),
     paid: amount, yours: 0, state: state, amountsInPaise: true,
     note: pilot ? 'Historical pilot booking. No gateway capture, refund or payout is verified.'
-        : '${v.upcoming ? 'Razorpay test capture confirmed; visit fee held in the test ledger.' : 'Visit ended. Test broker allocation: ${Tk2Store.moneyPaise(allocation)}.'} '
+        : '${v.upcoming ? 'Razorpay test capture confirmed; visit fee held in the test ledger.' : 'Visit ended. ${v.testAllocationLabel}.'} '
           'No real bank payout is made. Refund status: ${v.refundStatus.replaceAll('_', ' ')}.',
     split: [
       (pilot ? 'Unverified pilot amount' : 'Test capture', amount),
+      if (!pilot && v.gatewayFeePaise != null && v.status == VisitStatus.done)
+        ('Razorpay fee including tax', v.gatewayFeePaise!),
       if (allocation > 0) ('Broker test allocation · not a payout', allocation),
       if (v.refundAmountPaise > 0) ('Refund ${v.refundStatus}', v.refundAmountPaise),
       if (v.refundAmountPaise > 0 && amount != v.refundAmountPaise) ('Platform retention · test', amount - v.refundAmountPaise),

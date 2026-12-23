@@ -282,12 +282,15 @@ class _VisitSheetState extends State<_VisitSheet> {
             Align(
               alignment: Alignment.centerLeft,
               child: switch (v.feeStatus) {
+                _ when v.fee == 0 => const Tk2Pill('Free visit'),
+                'released' || 'half' when v.paymentMode == 'test' => Tk2Pill(v.testAllocationLabel),
+                'held' when v.paymentMode == 'test' => const Tk2Pill('Test capture · held', kind: 'wait'),
                 'pilot' => const Tk2Pill('Pilot booking · no payment verified'),
                 'released' => Tk2Pill('${Tk2Store.money(v.fee)} is yours', kind: 'ok', icon: Icons.check),
                 'refunded' => Tk2Pill('${v.paymentMode == 'test' ? Tk2Store.moneyPaise(v.refundAmountPaise) : Tk2Store.money(v.customerRefund)} refunded${v.paymentMode == 'test' ? ' · test' : ' to customer'}'),
                 'refundPending' => const Tk2Pill('Refund pending · test', kind: 'wait'),
                 'refundReview' => const Tk2Pill('Refund needs support review', kind: 'need'),
-                'half' => Tk2Pill('${v.paymentMode == 'test' ? Tk2Store.moneyPaise(v.fee * 100 ~/ 2) : Tk2Store.money(v.brokerShare)} is yours · did not come', kind: 'ok', icon: Icons.check),
+                'half' => Tk2Pill('${Tk2Store.money(v.brokerShare)} is yours · did not come', kind: 'ok', icon: Icons.check),
                 'kept' => const Tk2Pill('Customer cancelled'),
                 _ => Tk2Pill('${Tk2Store.money(v.fee)} held · yours after the visit', kind: 'wait', icon: Icons.lock_clock_outlined),
               },

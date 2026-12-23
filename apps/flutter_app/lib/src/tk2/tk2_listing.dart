@@ -858,6 +858,11 @@ class Tk2VisitRow extends StatelessWidget {
     final v = visit;
     final at = DateTime.fromMillisecondsSinceEpoch(v.at);
     final (pill, kind) = switch (v.status) {
+      _ when v.paymentMode == 'pilot' => ('Pilot · unverified', 'mute'),
+      _ when v.fee == 0 => (v.upcoming ? 'Free visit' : 'Free visit · closed', 'mute'),
+      VisitStatus.done || VisitStatus.noShow when v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
+      _ when v.refundStatus == 'pending' => ('Test refund pending', 'wait'),
+      _ when v.refundStatus == 'failed' => ('Test refund needs review', 'wait'),
       VisitStatus.done => ('${Tk2Store.money(v.fee)} yours', 'ok'),
       VisitStatus.cancelled => ('Cancelled · refunded', 'mute'),
       VisitStatus.customerCancelled => ('Customer cancelled', 'mute'),

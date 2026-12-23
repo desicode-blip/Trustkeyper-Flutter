@@ -46,15 +46,31 @@ def verify_signature(raw, signature, secret):
         fail("permission-denied", "Payment signature could not be verified.")
 
 
+def gateway_cost(gateway, amount):
+    """Razorpay fee already includes tax. Unknown is different from zero."""
+    fee, tax = gateway.get("fee"), gateway.get("tax", 0)
+    if type(fee) is not int or type(tax) is not int or not 0 <= tax <= fee <= amount:
+        return {}
+    return {"gatewayFeePaise": fee, "gatewayTaxPaise": tax}
+
+
 def completion_fields(visit):
     """Called in the same transaction that verifies the private visit code."""
     if visit.get("paymentVersion") != 1:
         return {}  # Historical pilot visits remain explicitly unverified.
     if visit.get("paymentStatus") not in ("captured", "free"):
         fail("failed-precondition", "A verified payment is required for this visit.")
+    amount = visit.get("amountPaise", 0)
+    if not amount:
+        return {"brokerEntitlementPaise": 0, "settlementStatus": "not_required"}
+    fee = visit.get("gatewayFeePaise")
+    known = type(fee) is int and 0 <= fee <= amount
     return {
-        "brokerEntitlementPaise": visit.get("amountPaise", 0),
-        "settlementStatus": "test_only" if visit.get("amountPaise") else "not_required",
+        "allocationPolicy": "net_gateway_v1",
+        "brokerEntitlementPaise": amount - fee if known else 0,
+        "settlementStatus": "fee_pending" if not known else (
+            "test_only" if amount > fee else "not_required"
+        ),
     }
 
 
@@ -300,7 +316,7 @@ class VisitPaymentService:
             await self._capture(payment_id, gateway)
         return await self.status(auth, {"paymentId": payment_id})
 
-    def _write_visit(self, tx, payment, code, now, gateway_id=""):
+    def _write_visit(self, tx, payment, code, now, gateway_id="", cost=None):
         visit = {
             key: payment[key]
             for key in (
@@ -324,6 +340,7 @@ class VisitPaymentService:
                 "paymentMode": "test" if payment["amountPaise"] else "free",
                 "paymentStatus": "captured" if payment["amountPaise"] else "free",
                 "gatewayPaymentId": gateway_id,
+                **(cost or {}),
                 "brokerEntitlementPaise": 0,
                 "settlementStatus": "not_due",
                 "refundStatus": "not_required",
@@ -394,7 +411,10 @@ class VisitPaymentService:
                 },
             )
             tx.set(f"tk2VisitCaptures/{gateway_id}", {"paymentId": payment_id})
-            self._write_visit(tx, payment, code, self.now(), gateway_id)
+            self._write_visit(
+                tx, payment, code, self.now(), gateway_id,
+                gateway_cost(gateway, payment["amountPaise"]),
+            )
 
         await self.store.transaction(capture)
         visit = record(await self.store.read(f"tk2Visits/{payment_id}"))

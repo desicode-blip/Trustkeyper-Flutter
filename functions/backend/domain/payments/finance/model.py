@@ -136,6 +136,9 @@ def invoice_lines(agreement, payer, purpose, periods, first):
 
 def allocations(invoice, agreement):
     recipients, retained = [], {"deposit": 0, "maintenance": 0, "commission": 0, "consultancy": 0, "repairs": 0}
+    net_visit = invoice.get("purpose") == "visit" and invoice.get("allocationPolicy") == "net_gateway_v1"
+    if net_visit:
+        retained["gatewayFee"] = 0
     retained_by_component = []
     for index, line in enumerate(invoice["lines"]):
         before = dict(retained)
@@ -150,7 +153,12 @@ def allocations(invoice, agreement):
             continue
         if kind in ("brokerage", "visit"):
             portions = {agreement["brokerUid"]: amount if kind == "brokerage" else invoice["brokerEntitlementPaise"]}
-            retained["commission"] += amount - sum(portions.values())
+            if net_visit:
+                require(kind == "visit" and 0 <= invoice["brokerEntitlementPaise"] <= amount and
+                        amount - sum(portions.values()) == invoice["gatewayFeePaise"], "Visit allocation changed.")
+                retained["gatewayFee"] += invoice["gatewayFeePaise"]
+            else:
+                retained["commission"] += amount - sum(portions.values())
         else:
             fee = (amount * agreement["ownerFeeBps"] + 5000) // 10000 if kind == "rent" else 0
             repair = agreement["repairDeductions"].get(f"{line['period']}_{invoice['payerUid']}", 0) if kind == "rent" else 0

@@ -145,6 +145,8 @@ class Provider:
             "currency": "INR",
             "status": "captured",
             "captured": True,
+            "fee": 323,
+            "tax": 49,
             "amount_refunded": 0,
             **fields,
         }
@@ -392,7 +394,7 @@ async def test_private_code_confirmation_records_entitlement_without_claiming_pa
     )["result"] == "done"
     visit = env.store.rows[f"tk2Visits/{result['id']}"]
     assert (
-        visit["brokerEntitlementPaise"] == 13700
+        visit["brokerEntitlementPaise"] == 13377 and visit["gatewayFeePaise"] == 323
         and visit["settlementStatus"] == "test_only"
     )
     with pytest.raises(VisitPaymentError):
@@ -550,3 +552,17 @@ async def test_refund_transport_sends_stable_supported_idempotency_header():
         "speed": "normal",
         "receipt": "vr_synthetic_operation",
     }
+
+
+@pytest.mark.parametrize("fee,tax,expected", [(0,0,13700), (323,49,13377), (None,0,None),
+    (-1,0,None), (323,324,None), (True,0,None), (13701,0,None), (13700,0,0)])
+async def test_completed_visit_uses_gateway_cost_once_or_waits_for_verification(env, fee, tax, expected):
+    result = await env.service.begin(AUTH, DATA)
+    env.provider.capture(result, fee=fee, tax=tax)
+    await env.service.status(AUTH, {"paymentId": result["id"]})
+    tk2 = createTk2Service({"store": env.store, "now": lambda: DATA["at"]})
+    await resolve(tk2["confirmVisit"](BROKER, {"visitId": result["id"], "code": "4821"}))
+    visit = env.store.rows["tk2Visits/" + result["id"]]
+    assert visit["brokerEntitlementPaise"] == (expected or 0)
+    assert (visit["settlementStatus"] == "fee_pending") == (expected is None)
+    assert any(k.startswith("tk2FinanceQueue/") for k in env.store.rows) == (expected != 0)
