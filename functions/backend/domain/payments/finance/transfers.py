@@ -249,7 +249,9 @@ class Transfers:
         actual = await self.provider.transfer(line["providerId"])
         require(actual.get("status") == "failed" and not actual.get("amount_reversed") and
                 actual.get("source") == invoice["gatewayPaymentId"] and actual.get("recipient") == line["accountId"], "Provider has not confirmed failure.")
-        await self.verify_beneficiary(line["beneficiaryId"])
+        beneficiary = await self.verify_beneficiary(line["beneficiaryId"])
+        require(beneficiary["ready"] and beneficiary["accountId"] == line["accountId"],
+                "Re-verify the beneficiary before retrying.")
         async def reset(tx):
             current = record(await tx.get(path("Transfers", line_id)))
             parent = record(await tx.get(path("Invoices", invoice["id"])))

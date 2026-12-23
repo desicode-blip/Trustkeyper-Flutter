@@ -5,6 +5,34 @@ from backend.domain.payments.finance.model import digest, record, reference, req
 
 
 class Beneficiaries:
+    async def check_bank(self, auth, data):
+        """Refresh a contract destination without creating or rebinding a bank."""
+        uid, operator = await self.identity(auth)
+        contract = await self.read("Contracts", reference(data.get("contractId")))
+        role, recipient = data.get("role"), reference(data.get("recipientUid", uid))
+        require(operator or recipient == uid, "Only check your own payout status.", "permission-denied")
+        if role == "mine" and recipient == uid:
+            role = "broker" if recipient == contract.get("brokerUid") else "owner"
+        assigned = ((role == "broker" and recipient == contract.get("brokerUid")) or
+                    (role == "owner" and any(row["uid"] == recipient for row in contract.get("owners", []))))
+        require(contract.get("mode") == "test" and assigned, "No matching Test role.", "permission-denied")
+        key = digest([recipient, role])
+        destination = await self.read("Beneficiaries", key)
+        state = "not_linked"
+        if destination:
+            require(destination.get("recipientUid") == recipient and destination.get("role") == role
+                    and destination.get("synthetic") is True and destination.get("mode") == "test",
+                    "Destination does not match this Test role.")
+            if not destination.get("accountId"):
+                state = "onboarding_pending"
+            elif destination.get("kind") == "legacy_test_fixture":
+                state = "fixture_only"
+            else:
+                verified = await self.verify_beneficiary(key)
+                state = "test_verified" if verified["ready"] else "provider_review"
+        return {"mode": "test", "role": role, "bankVerification": state,
+                "ready": state == "test_verified", "liveEnabled": False}
+
     async def bind_sandbox(self, auth, data):
         """Explicit legacy sandbox fixture, never evidence of a real bank check."""
         uid, _ = await self.identity(auth, operator=True)
@@ -38,6 +66,9 @@ class Beneficiaries:
         return {"id": id, "mode": "test", "ready": True, "bankVerification": "not_live_verified"}
 
     async def onboard(self, auth, data):
+        if "checkOnly" in record(data):
+            require(data["checkOnly"] is True, "Invalid bank check.", "invalid-argument")
+            return await self.check_bank(auth, data)
         uid, _ = await self.identity(auth, operator=True)
         data = record(data)
         agreement = await self.read("Contracts", reference(data.get("contractId")))
@@ -90,11 +121,23 @@ class Beneficiaries:
             return value
         product = await self.provider.product(value["accountId"], value["productId"])
         require(account.get("id") == value["accountId"] and account.get("type") == "route" and
-                product.get("id") == value["productId"] and product.get("account_id", value["accountId"]) == value["accountId"]
+                product.get("id") == value["productId"] and product.get("account_id") == value["accountId"]
                 and product.get("product_name") == "route", "Account/product identity mismatch.")
         destinations = record(product.get("active_configuration")).get("settlement_accounts", [])
-        bank_verified = any(row.get("method") == "bank_account" and row.get("verification_status") == "verified"
-                            and row.get("active") is True for row in destinations if isinstance(row, dict))
+        require(isinstance(destinations, list) and all(isinstance(row, dict) for row in destinations),
+                "Invalid settlement configuration.")
+        active = [row for row in destinations if row.get("active") is True]
+        bank_verified = (len(active) == 1 and active[0].get("method") == "bank_account"
+                         and active[0].get("verification_status") == "verified")
         ready = account.get("status") == "created" and product.get("activation_status") == "activated" and bank_verified
-        await self.change("Beneficiaries", id, {"ready": ready, "state": "ready" if ready else "provider_review"})
-        return await self.read("Beneficiaries", id)
+        async def update(tx):
+            current = record(await tx.get(path("Beneficiaries", id)))
+            require(all(current.get(field) == value.get(field) for field in
+                        ("recipientUid", "role", "accountId", "productId", "mode", "synthetic", "kind")),
+                    "The payout destination changed. Verify again.")
+            changes = {"ready": ready, "state": "ready" if ready else "provider_review",
+                       "bankVerification": "test_verified" if ready else "provider_review",
+                       "updatedAtMs": self.now()}
+            tx.update(path("Beneficiaries", id), changes)
+            return {**current, **changes}
+        return await self.store.transaction(update)

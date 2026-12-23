@@ -122,6 +122,46 @@ class _FinanceScreenState extends State<FinanceScreen> {
     }
   }
 
+  Future<void> checkBank(
+    Map<String, dynamic> contract,
+    String role, [
+    String? recipient,
+  ]) async {
+    final current = gateway.uid;
+    final result = await gateway.call('Onboard', {
+      'contractId': contract['id'],
+      'checkOnly': true,
+      'role': role,
+      'recipientUid': ?recipient,
+    });
+    if (!mounted || current != gateway.uid) return;
+    if (result['mode'] != 'test' || result['liveEnabled'] != false) {
+      throw const FinanceFailure('Could not confirm the Test destination.');
+    }
+    final message = switch (result['bankVerification']) {
+      'test_verified' when result['ready'] == true =>
+        'Razorpay confirmed one active Test bank destination. This does not verify a real bank account.',
+      'fixture_only' =>
+        'This is a sandbox fixture. There is no verified bank account.',
+      'not_linked' => 'No Test destination is linked to this role yet.',
+      'onboarding_pending' => 'Razorpay Test onboarding is incomplete.',
+      _ => 'Verification pending. Keep the transfer on hold.',
+    };
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Test bank status'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> createInvoice(
     Map<String, dynamic> contract,
     String purpose, {
@@ -507,6 +547,47 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         Wrap(
                           spacing: 8,
                           children: [
+                            if (operator && contract['brokerUid'] is String)
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => act(
+                                        () => checkBank(
+                                          contract,
+                                          'broker',
+                                          contract['brokerUid'] as String,
+                                        ),
+                                      ),
+                                child: const Text('Check broker bank'),
+                              ),
+                            if (operator)
+                              for (final owner in financeRows(
+                                contract['owners'],
+                              ).indexed)
+                                if (owner.$2['uid'] is String)
+                                  TextButton(
+                                    onPressed: busy
+                                        ? null
+                                        : () => act(
+                                            () => checkBank(
+                                              contract,
+                                              'owner',
+                                              owner.$2['uid'] as String,
+                                            ),
+                                          ),
+                                    child: Text(
+                                      'Check owner ${owner.$1 + 1} bank',
+                                    ),
+                                  ),
+                            if (!operator && contract['tenant'] == null)
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => act(
+                                        () => checkBank(contract, 'mine'),
+                                      ),
+                                child: const Text('Check my Test bank'),
+                              ),
                             if (contract['tenant'] != null ||
                                 (contract['tenants'] is List &&
                                     financeRows(

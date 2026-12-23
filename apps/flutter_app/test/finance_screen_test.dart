@@ -29,6 +29,14 @@ class FakeFinance implements FinanceGateway {
     Map<String, dynamic> data,
   ) async {
     calls.add(action);
+    if (action == 'Onboard') {
+      requests.add(data);
+      return {
+        'mode': 'test',
+        'liveEnabled': false,
+        'bankVerification': 'fixture_only',
+      };
+    }
     if (action == 'CreateInvoice') requests.add(data);
     if (fail) throw const FinanceFailure('Synthetic request unavailable');
     if (action == 'Catalog') {
@@ -90,6 +98,36 @@ void main() {
     expect(financeMoney(13701), contains('137.01'));
     expect(financeRows([{}, 'bad', null]), hasLength(1));
   });
+
+  testWidgets(
+    'checking an owner account cannot create a bank or claim real verification',
+    (tester) async {
+      final gateway = FakeFinance()
+        ..uid = 'owner'
+        ..contracts = [
+          {'id': 'sample', 'title': 'Sample'},
+        ];
+      await tester.pumpWidget(
+        MaterialApp(home: FinanceScreen(gateway: gateway)),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Check my Test bank'));
+      await tester.tap(find.text('Check my Test bank'));
+      // The busy indicator stays animated until the status dialog closes.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(gateway.requests.single, {
+        'contractId': 'sample',
+        'checkOnly': true,
+        'role': 'mine',
+      });
+      expect(find.textContaining('no verified bank account'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await gateway.users.close();
+    },
+  );
 
   testWidgets(
     'shows Test-only amounts and checkout without claiming real bank credit',

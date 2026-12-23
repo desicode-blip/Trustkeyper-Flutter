@@ -201,6 +201,43 @@ async def env():
     return SimpleNamespace(store=store, provider=provider, service=service, clock=clock, agreement=agreement)
 
 
+@pytest.mark.parametrize("role,user", [("broker", BROKER), ("owner", OWNER)])
+async def test_bank_status_checks_only_own_contract_role_without_creating_accounts(env, role, user):
+    data = {"contractId": env.agreement["id"], "role": role, "checkOnly": True}
+    count = env.provider.posts["account"]
+    expected = {"mode": "test", "role": role, "bankVerification": "test_verified",
+                "ready": True, "liveEnabled": False}
+    assert await env.service.onboard(user, data) == expected
+    assert await env.service.onboard(user, {**data, "role": "mine"}) == expected
+    assert await env.service.onboard(ADMIN, {**data, "recipientUid": user["uid"]}) == expected
+    for actor, payload in [(TENANT, data), (TENANT, {**data, "recipientUid": user["uid"]}),
+                           (user, {**data, "checkOnly": False}), (user, {**data, "contractId": "other"})]:
+        with pytest.raises(FinanceError):
+            await env.service.onboard(actor, payload)
+    env.provider.bank_ready = False
+    assert (await env.service.onboard(user, data))["bankVerification"] == "provider_review"
+    assert env.provider.posts["account"] == count
+
+
+async def test_bank_check_rejects_different_or_ambiguous_destinations(env):
+    data = {"contractId": env.agreement["id"], "role": "owner", "checkOnly": True}
+    original = env.provider.product
+
+    async def ambiguous(account, product):
+        config = await original(account, product)
+        config["active_configuration"]["settlement_accounts"] *= 2
+        return config
+
+    async def wrong_account(account, product):
+        return {**await original(account, product), "account_id": "acc_other"}
+
+    env.provider.product = ambiguous
+    assert not (await env.service.onboard(OWNER, data))["ready"]
+    env.provider.product = wrong_account
+    with pytest.raises(FinanceError):
+        await env.service.onboard(OWNER, data)
+
+
 async def invoice(env, purpose="rent", payer=TENANT, request="invoice_one", periods=None, capture=True):
     value = await env.service.create_invoice(payer, {"requestId": request, "contractId": env.agreement["id"],
         "purpose": purpose, "periods": ["2026-12"] if periods is None and purpose == "rent" else periods or []})
