@@ -84,9 +84,11 @@ Keep Apple signing material and APNs keys outside the repository.
 
 ## Verification record
 
-Staging on 23 December 2026 used the backend from `34450d8` and the combined
-Flutter source from `18349cd`. The changes passed 621 Flutter tests, 569
+On 23 December 2026 the staging APK was built from `90adeb4` with the same
+Flutter source as `18349cd`. The backend used `34450d8` plus the mobile reminder
+registration fix in `3598d6a`. The changes passed 621 Flutter tests, 537
 backend tests, 35 website tests, 28 tooling tests and nine iOS setup tests.
+The 572 Python predeploy tests include the 35 website tests.
 The 14 focused security rules tests and four native Firestore emulator tests
 also passed. The emulator uses synthetic payment and messaging providers.
 Run the journey checks with the local emulators, for example
@@ -107,3 +109,11 @@ run successfully. Razorpay Test read-only checks found an accessible transfer
 API and one matching webhook each for visits and rent. These checks do not
 establish physical notification delivery, live account activation or payout
 settlement. Use the hands-on steps above for acceptance.
+
+The OnePlus accepted the ARM64 APK as an in-place update over USB build 53.
+The installed file matched the verified build 54 APK. The tester confirmed
+the signed-in Home screen and granted notifications. Firebase Android sends
+64-bit reminder times in typed objects. The Python endpoint originally
+rejected these with HTTP 400. The registration fix decodes those values
+before validating the time window, minute boundaries and slot count. Reopen
+Plan and reschedule a task if its time passed before registration succeeded.
