@@ -1,7 +1,7 @@
 """Synthetic TEST onboarding and verified, server-owned beneficiary references."""
 
 from backend.domain.payments.finance.base import path
-from backend.domain.payments.finance.model import digest, record, reference, require, verified_route_bank
+from backend.domain.payments.finance.model import RouteAccessDenied, digest, record, reference, require, verified_route_bank
 
 
 class Beneficiaries:
@@ -24,6 +24,8 @@ class Beneficiaries:
                     and destination.get("synthetic") is True and destination.get("mode") == "test",
                     "Destination does not match this Test role.")
             if not destination.get("accountId"):
+                if destination.get("state") == "route_access_denied":
+                    raise RouteAccessDenied()
                 state = "onboarding_pending"
             elif destination.get("kind") == "legacy_test_fixture":
                 state = "fixture_only"
@@ -93,7 +95,17 @@ class Beneficiaries:
         value = await self.store.transaction(reserve)
         if not value.get("accountId"):
             # Composite onboarding has its own documented Idempotency-Key contract.
-            account = await self.provider.create_test_account(value["operationId"], role)
+            try:
+                account = await self.provider.create_test_account(value["operationId"], role)
+            except RouteAccessDenied:
+                # A concurrent success always wins. Store no raw provider response.
+                async def denied(tx):
+                    current = record(await tx.get(path("Beneficiaries", id)))
+                    if current.get("operationId") == operation and not current.get("accountId"):
+                        tx.update(path("Beneficiaries", id), {
+                            "state": "route_access_denied", "ready": False, "updatedAtMs": self.now()})
+                await self.store.transaction(denied)
+                raise
             require(account.get("type") == "route", "Provider did not create a Route destination.")
             account_id = reference(account.get("id"))
             product_id = reference(record(account.get("product_config")).get("id"))
@@ -101,7 +113,9 @@ class Beneficiaries:
                 current = record(await tx.get(path("Beneficiaries", id)))
                 claim = record(await tx.get(path("BeneficiaryClaims", account_id)))
                 require(not claim or claim.get("recipientUid") == recipient, "Provider account belongs to another app identity.")
-                require(not current.get("accountId") or current["accountId"] == account_id, "Beneficiary identity changed.")
+                require(current.get("operationId") == operation and
+                        (not current.get("accountId") or current["accountId"] == account_id),
+                        "Beneficiary identity changed.")
                 tx.update(path("Beneficiaries", id), {"accountId": account_id, "productId": product_id,
                     "state": "checking", "updatedAtMs": self.now()})
                 tx.set(path("BeneficiaryClaims", account_id), {"mode": "test", "recipientUid": recipient})

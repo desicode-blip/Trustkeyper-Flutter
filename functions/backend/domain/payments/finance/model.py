@@ -17,6 +17,13 @@ class FinanceError(DomainError):
     pass
 
 
+class RouteAccessDenied(FinanceError):
+    def __init__(self):
+        super().__init__("failed-precondition",
+                         "Razorpay denied Test linked-account creation. Ask TrustKeyper support to check "
+                         "merchant Route access. Do not resubmit bank details.")
+
+
 def require(condition, message, code="failed-precondition"):
     if not condition:
         raise FinanceError(code, message)

@@ -79,6 +79,109 @@ The Python backend environment is required for the account/product check; if
 CLI resolution needs an explicit installation path, use
 `TRUSTKEYPER_FIREBASE_TOOLS_DIR`. No private values belong in command arguments.
 
+## Reviewing real recipients without creating new accounts
+
+The original HTTP 403 came from the Test request to `POST /v2/accounts`
+with a settlement destination. It preceded checkout fees and transfers. See
+the [acceptance evidence](test-finance-release.md) and the provider's
+[composite errors](https://razorpay.com/docs/api/payments/route/create-linked-account-composite).
+Ask support on the existing case to confirm composite access for this
+merchant separately in Test and Live. If they require the
+[standard flow](https://razorpay.com/docs/api/payments/route), ask how to
+retrieve the active product and current verified bank reference for existing
+recipients. No separate fee settlement needs to be created to investigate
+this denial. Do not submit new onboarding data just to test access.
+
+In the staging backend, a new 403 on this specific operation returns a
+fixed message and records `route_access_denied` for the matching unfinished
+operation. The existing app displays that message on a status check. Previous
+pending records are unchanged. After access is restored, an authorized operator
+can resume with the same operation. Checking status never initiates creation.
+
+### Private operator check
+
+`scripts/review-live-route.py` is an operator tool separate from the app.
+It only issues GET requests to Razorpay. It has no Firebase writes, account
+creation, transfers, releases or refunds. It does not read Firestore or establish
+that a bank belongs to a user. Confirm identity, consent, roles, contract
+revision and bank ownership against the authoritative records separately.
+
+1. Use an approved private environment and the existing merchant's Live
+   credentials. Inject `TRUSTKEYPER_RAZORPAY_LIVE_KEY_ID` and
+   `TRUSTKEYPER_RAZORPAY_LIVE_KEY_SECRET` from secure storage for this process
+   only. Do not use Web or Flutter configuration, logs, shell history or Git.
+   Obtain `TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256` independently from the
+   reviewed TrustKeyper dashboard key ID (lowercase SHA-256 hex of the exact
+   public ID, UTF-8, no newline). Deriving it from an unverified input defeats
+   the cross-merchant check. A matching fingerprint only checks that ID.
+2. Set `TRUSTKEYPER_ROUTE_REVIEW_FILE` to an absolute, access-restricted
+   UTF-8 JSON path outside the checkout. Use only private references. Obtain
+   the linked account from the merchant dashboard and the product and bank
+   references from approved onboarding records. Never supply raw bank details.
+   The angle brackets below mark placeholders.
+3. From the repository root, run the command below using the backend Python
+   environment with no emulator or staging project selected.
+
+```sh
+python scripts/review-live-route.py --project=trustkeyper --read-only
+```
+
+A single owner or broker can be reviewed before the contract is available.
+
+```json
+{
+  "project": "trustkeyper",
+  "mode": "live",
+  "recipients": [
+    {
+      "role": "owner",
+      "uid": "<app UID>",
+      "accountId": "<acc_ reference>",
+      "productId": "<acc_prd_ reference>",
+      "settlementAccountId": "<sa_ reference>"
+    }
+  ]
+}
+```
+
+If the product reference is omitted, the reader looks for it on the account.
+A missing bank reference, a changed destination or a legacy
+[product response](https://razorpay.com/docs/api/payments/route/fetch-product-config)
+without explicit bank verification requires provider or operator review.
+Only a matching activated Route product and one active, verified INR bank
+with the approved reference can pass. The checker excludes known synthetic
+markers. Unmarked Test fixtures can also appear in Live and must be excluded
+by the operator.
+
+For a contract, add `contract` with `id`, positive integer `revision`,
+`brokerUid` and a list of `ownerUids`. Supply one recipient per role and UID,
+each with a distinct linked account. For optional payment reconciliation
+add `receipt` with `invoiceId`, `orderId`, `paymentId`, `amountPaise` and
+`transfers`. Each transfer requires `accountId`, `operationId` and
+`amountPaise` from the approved ledger. Do not reconstruct the expected
+plan from the provider response. This supports TrustKeyper finance invoice
+and transfer notes only. Visit orders or unrelated applications use other
+identifiers. The reader checks supplied references against provider data,
+including a matching paid order, capture, transfer and
+[expanded settlement](https://razorpay.com/docs/api/payments/route/fetch-settlement-details).
+It cannot authenticate a supplied contract or determine entitlement.
+
+The report follows input order. All money is in integer paise. Provider
+costs are the payment fee plus the observed transfer fees. Tax components
+are already included. Missing transfers have null costs. Treat incomplete
+totals as provisional. A processed settlement does not confirm bank credit.
+Reversals, refunds, unmatched transfers and truncated results require separate
+review. Exit 0 means supplied checks passed, 1 means unresolved status, and
+2 means invalid input, provider failure or conflicting evidence. No exit code
+authorizes payout.
+
+The mobile checkout, payment functions and scheduled processing remain
+Test-only. Live execution still needs an approved production target, an
+independent identity and contract binding, Live payment and payout handlers,
+a dedicated signed webhook, authorization and reconciliation controls, and a
+separately approved rollout. Never switch a Test deployment to Live by
+replacing its keys.
+
 ## Exactly what Aman must supply or approve
 
 These are business/provider decisions. Engineering will implement and verify

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.domain.payments.finance.model import FinanceError, IST, allocations, contract, digest, split
+from backend.domain.payments.finance.model import FinanceError, IST, RouteAccessDenied, allocations, contract, digest, split
 from backend.domain.payments.finance.service import FinanceService
 from backend.infrastructure.payments.finance_test_provider import FinanceTestProvider, ProviderError
 
@@ -217,6 +217,48 @@ async def test_bank_status_checks_only_own_contract_role_without_creating_accoun
     env.provider.bank_ready = False
     assert (await env.service.onboard(user, data))["bankVerification"] == "provider_review"
     assert env.provider.posts["account"] == count
+
+
+async def test_route_denial_visible_without_reposting_and_operator_can_resume(env):
+    key = "tk2FinanceBeneficiaries/" + digest(["owner", "owner"])
+    env.store.rows.pop(key)
+    payload = {"contractId": env.agreement["id"], "role": "owner",
+               "recipientUid": "owner", "requestId": "onboard"}
+    attempts = []
+
+    async def deny(url, options):
+        attempts.append(url)
+        return {"ok": False, "status": 403, "json": lambda: {"message": "private"}}
+
+    adapter = FinanceTestProvider(env.provider.key_id, env.provider.key_secret, fetcher=deny)
+    create = env.provider.create_test_account
+    env.provider.create_test_account = adapter.create_test_account
+    with pytest.raises(RouteAccessDenied, match="merchant Route access") as error:
+        await env.service.onboard(ADMIN, payload)
+    assert "private" not in str(error.value)
+    assert env.store.rows[key]["state"] == "route_access_denied"
+    with pytest.raises(RouteAccessDenied):
+        await env.service.onboard(OWNER, {**payload, "checkOnly": True})
+    assert attempts == ["https://api.razorpay.com/v2/accounts"]
+    with pytest.raises(ProviderError):
+        await adapter.account("acc_unrelated")
+    env.provider.create_test_account = create
+    assert (await env.service.onboard(ADMIN, payload))["ready"] is True
+
+
+async def test_delayed_denial_does_not_overwrite_success(env):
+    key = "tk2FinanceBeneficiaries/" + digest(["owner", "owner"])
+    successful = env.store.rows.pop(key)
+
+    async def late(*args):
+        env.store.rows[key] = successful
+        raise RouteAccessDenied()
+
+    env.provider.create_test_account = late
+    with pytest.raises(RouteAccessDenied):
+        await env.service.onboard(ADMIN, {"contractId": env.agreement["id"], "role": "owner",
+                                          "recipientUid": "owner", "requestId": "onboard"})
+    assert env.store.rows[key] == successful and env.store.rows[key]["ready"]
 
 
 async def test_bank_check_rejects_different_or_ambiguous_destinations(env):

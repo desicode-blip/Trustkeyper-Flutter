@@ -5,7 +5,7 @@ import json
 import re
 from urllib.parse import urlencode
 
-from backend.domain.payments.finance.model import FinanceError, require
+from backend.domain.payments.finance.model import FinanceError, RouteAccessDenied, require
 from backend.infrastructure.http import fetch
 
 
@@ -36,6 +36,8 @@ class FinanceTestProvider:
             response = await self.fetcher("https://api.razorpay.com/" + path, options)
             if not response["ok"]:
                 # No provider description/body reaches logs, users or audit documents.
+                if method == "POST" and path == "v2/accounts" and response.get("status") == 403:
+                    raise RouteAccessDenied()
                 raise ProviderError(uncertain=response.get("status", 500) >= 500)
             value = response["json"]()
             require(isinstance(value, dict), "Invalid provider response.", "unavailable")
