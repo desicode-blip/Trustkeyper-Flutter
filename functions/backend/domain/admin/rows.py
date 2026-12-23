@@ -171,6 +171,8 @@ def visit_stage(snapshot, visit, invoice, parts):
         return {"processed": "returned", "failed": "return_failed"}.get(refund, "returning")
     if visit.get("status") == "booked":
         return "visit_waiting"
+    if visit.get("settlementStatus") == "fee_pending":
+        return "checking"
     if visit.get("status") not in EARNED or not whole(visit.get("brokerEntitlementPaise")):
         return "no_payout"
     if invoice.get("status") == "refunded":
@@ -195,6 +197,8 @@ def visit_money(snapshot, visit):
         broker = sum(whole(line.get("amountPaise")) - whole(line.get("reversedPaise")) for line in
                      snapshot.lines.get(invoice["id"], []) if line.get("role") == "broker" and line.get("state") not in DEAD)
     fee = invoice.get("gatewayFeePaise") if type(invoice.get("gatewayFeePaise")) is int else None
+    if fee is None and type(visit.get("gatewayFeePaise")) is int:
+        fee = visit["gatewayFeePaise"]
     finished = visit.get("status") != "booked"
     payment = snapshot.payment_of.get(visit["id"], {})
     return {

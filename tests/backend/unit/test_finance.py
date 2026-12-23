@@ -586,12 +586,21 @@ async def test_modern_onboarding_cannot_bind_another_identity_to_existing_accoun
             'recipientUid': 'another_owner', 'role': 'owner'})
 
 
-async def test_earned_visit_is_atomically_queued_and_imported_for_broker_payout(env):
+@pytest.mark.parametrize("policy", ["legacy", "net", "pending", "changed"])
+async def test_earned_visit_is_atomically_queued_and_imported_for_broker_payout(env, policy):
     from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
     value = await invoice(env)
     visit = {'paymentVersion': 1, 'paymentMode': 'test', 'paymentStatus': 'captured', 'status': 'done',
         'brokerEntitlementPaise': 10000, 'refundStatus': 'not_required', 'amountPaise': value['amountPaise'],
         'brokerUid': 'broker', 'customerUid': 'tenant', 'gatewayPaymentId': value['gatewayPaymentId']}
+    if policy != "legacy":
+        visit.update(allocationPolicy="net_gateway_v1", gatewayFeePaise=100, gatewayTaxPaise=15,
+                     settlementStatus="test_only", brokerEntitlementPaise=value["amountPaise"] - 100)
+    if policy == "pending":
+        visit.pop("gatewayFeePaise")
+        visit.update(settlementStatus="fee_pending", brokerEntitlementPaise=0)
+    if policy == "changed":
+        env.provider.payments[value["gatewayPaymentId"]]["fee"] = 110
     env.store.rows.pop('tk2FinanceCaptures/' + value['gatewayPaymentId'])
     env.store.rows.pop('tk2FinanceQueue/' + value['id'])
     env.store.rows['tk2Visits/synthetic_visit'] = visit
@@ -602,7 +611,16 @@ async def test_earned_visit_is_atomically_queued_and_imported_for_broker_payout(
     await env.store.transaction(stage)
     await env.service.process_due()
     imported = await env.service.read('Invoices', digest(['visit', 'synthetic_visit']))
+    if policy == "changed":
+        assert not imported and env.provider.posts["transfer"] == 0
+        return
     assert imported['currency'] == 'INR' and imported['purpose'] == 'visit'
+    if policy != "legacy":
+        assert imported["retained"]["commission"] == 0
+        assert imported["retained"]["gatewayFee"] == 100
+        assert imported["brokerEntitlementPaise"] == value["amountPaise"] - 100
+        assert env.store.rows["tk2Visits/synthetic_visit"]["gatewayFeePaise"] == 100
+        assert next(iter(env.provider.transfers.values()))["amount"] == value["amountPaise"] - 100
     assert env.provider.posts['transfer'] == 1 and env.provider.posts['release'] == 1
     # Repeated delivery imports the same invoice and does not pay twice.
     await env.store.transaction(stage)

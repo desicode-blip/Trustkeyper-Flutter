@@ -11,7 +11,7 @@ from backend.domain.payments.finance.model import IST, FinanceError, digest, mon
 from backend.domain.payments.finance.refunds import Refunds
 from backend.domain.payments.finance.transfers import Transfers
 from backend.domain.payments.finance.scenarios import Scenarios
-from backend.domain.payments.visit_payments import verify_signature, VisitPaymentError
+from backend.domain.payments.visit_payments import verify_signature, VisitPaymentError, gateway_cost, completion_fields
 
 
 class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, FinanceBase):
@@ -117,7 +117,8 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
         visit = record(await self.store.read(f"tk2Visits/{visit_id}"))
         payment = record(await self.store.read(f"tk2VisitPayments/{visit_id}"))
         require(visit.get("paymentMode") == "test" and visit.get("paymentVersion") == 1 and visit.get("status") in ("done", "noShow")
-                and visit.get("brokerEntitlementPaise", 0) > 0 and visit.get("refundStatus") == "not_required"
+                and (visit.get("brokerEntitlementPaise", 0) > 0 or visit.get("settlementStatus") == "fee_pending")
+                and visit.get("refundStatus") == "not_required"
                 and payment.get("state") == "captured", "Only completed, captured Test visits can create a payout.")
         if data.get("contractId"):
             agreement = await self.read("Contracts", reference(data["contractId"]))
@@ -139,9 +140,19 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
         require(agreement.get("mode") == "test" and agreement["brokerUid"] == visit["brokerUid"] and
                 visit["customerUid"] in agreement["participantUids"], "The Test contract must contain the visit parties.")
         actual = await self.provider.payment(visit["gatewayPaymentId"])
-        require(actual.get("order_id") == payment.get("orderId") and actual.get("amount") == visit["amountPaise"] and
+        require(actual.get("id") == visit["gatewayPaymentId"] and actual.get("order_id") == payment.get("orderId")
+                and actual.get("amount") == visit["amountPaise"] and
                 actual.get("status") == "captured" and actual.get("currency") == "INR" and actual.get("captured") is True and
                 not actual.get("amount_refunded"), "Visit gateway capture does not match.")
+        net = visit.get("allocationPolicy") == "net_gateway_v1"
+        cost = gateway_cost(actual, visit["amountPaise"])
+        if net:
+            require(visit["status"] == "done" and cost, "Visit gateway fee is not verified yet.")
+            fields = {**cost, **completion_fields({**visit, **cost})}
+            require(visit.get("settlementStatus") == "fee_pending" or
+                    all(visit.get(k) == v for k, v in fields.items()), "Visit gateway fee changed; review required.")
+        else:
+            fields = {}  # Preserve previously earned and no-show allocations.
         id = digest(["visit", visit_id])
         async def save(tx):
             previous = record(await tx.get(path("Invoices", id)))
@@ -152,10 +163,13 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
             if previous:
                 require(previous["contractId"] == agreement["id"], "Visit already has another finance contract.")
                 return
+            if fields:
+                tx.update(f"tk2Visits/{visit_id}", fields)
             tx.set(path("Invoices", id), {"id": id, "mode": "test", "title": "Test visit payout", "purpose": "visit",
+                "allocationPolicy": visit.get("allocationPolicy", "legacy"),
                 "sourceVisitId": visit_id, "contractId": agreement["id"], "revision": agreement["revision"],
                 "payerUid": visit["customerUid"], "participantUids": sorted(set(agreement["participantUids"] + [visit["customerUid"]])),
-                "currency": "INR", "amountPaise": visit["amountPaise"], "brokerEntitlementPaise": visit["brokerEntitlementPaise"],
+                "currency": "INR", "amountPaise": visit["amountPaise"], "brokerEntitlementPaise": fields.get("brokerEntitlementPaise", visit["brokerEntitlementPaise"]),
                 "lines": [{"kind": "visit", "period": "", "amountPaise": visit["amountPaise"]}], "status": "captured",
                 "orderId": payment["orderId"], "gatewayPaymentId": actual["id"], "gatewayFeePaise": actual.get("fee", 0),
                 "gatewayTaxPaise": actual.get("tax", 0), "refundedPaise": 0, "refundsByComponent": {}, "transferIds": [],

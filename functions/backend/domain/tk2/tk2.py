@@ -189,18 +189,19 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
                 ),
             )
             if truth(binary("===", result, None)):
+                earned = completion_fields(visit)
                 call(
                     get(tx, "update", False),
                     visitPath,
                     obj(
                         {"status": "done"},
-                        completion_fields(visit),
+                        earned,
                         {"doneAt": nowMs},
                         {"failedCodes": 0},
                         {"codeLockUntil": 0},
                     ),
                 )
-                enqueue_earned_visit(tx, visitId, {**visit, **completion_fields(visit), "status": "done"}, nowMs)
+                enqueue_earned_visit(tx, visitId, {**visit, **earned, "status": "done"}, nowMs)
             else:
                 if truth(binary("===", result, "wrong")):
                     failedCodes = (

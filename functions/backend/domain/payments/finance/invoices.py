@@ -153,6 +153,11 @@ class Invoices:
             await self.review(invoice_id, "multiple_captures")
             await self.audit(invoice_id, "extra_capture", {"paymentId": payment_id})
             return
+        if invoice.get("allocationPolicy") == "net_gateway_v1" and (
+            type(payment.get("fee")) is not int or payment["fee"] != invoice["gatewayFeePaise"]
+        ):
+            await self.review(invoice_id, "visit_fee_changed")
+            return
         fee, tax = money(payment.get("fee", 0)), money(payment.get("tax", 0))
         require(tax <= fee, "Provider fee/tax totals need review.")
         async def save(tx):
@@ -190,6 +195,11 @@ class Invoices:
                 await self.review(invoice_id, "multiple_captures" if len(captures) > 1 else "capture_changed")
                 return
             actual = await self.provider.payment(invoice["gatewayPaymentId"])
+            if invoice.get("allocationPolicy") == "net_gateway_v1" and (
+                type(actual.get("fee")) is not int or actual["fee"] != invoice["gatewayFeePaise"]
+            ):
+                await self.review(invoice_id, "visit_fee_changed")
+                return
             for provider_refund in await self.provider.refunds(invoice["gatewayPaymentId"]):
                 if provider_refund.get("status") == "failed":
                     continue

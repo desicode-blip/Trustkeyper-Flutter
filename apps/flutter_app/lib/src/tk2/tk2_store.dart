@@ -522,6 +522,9 @@ class Tk2Visit {
     this.paymentStatus = 'simulated',
     this.refundStatus = 'not_required',
     this.refundAmountPaise = 0,
+    this.brokerEntitlementPaise,
+    this.gatewayFeePaise,
+    this.settlementStatus = '',
   });
 
   final String id;
@@ -551,6 +554,12 @@ class Tk2Visit {
   final String paymentStatus;
   final String refundStatus;
   final int refundAmountPaise;
+  final int? brokerEntitlementPaise, gatewayFeePaise;
+  final String settlementStatus;
+
+  String get testAllocationLabel => settlementStatus == 'fee_pending' || brokerEntitlementPaise == null
+      ? 'Test allocation pending'
+      : 'Test allocation · ${Tk2Store.moneyPaise(brokerEntitlementPaise!)}';
 
   /// When the visit ended (done, cancelled…), for payments and notifications.
   int get endedAt => changedAt > 0 ? changedAt : (status == VisitStatus.done || status == VisitStatus.noShow ? at : createdAt);
@@ -589,7 +598,7 @@ class Tk2Visit {
 
   /// Within 5 minutes of booking: cancelling gives 98% back. After that the
   /// customer can still cancel, with no refund.
-  bool inRefundWindow(DateTime now) => now.difference(DateTime.fromMillisecondsSinceEpoch(createdAt)) <= cancelWindow;
+  bool inRefundWindow(DateTime now) => now.difference(DateTime.fromMillisecondsSinceEpoch(createdAt)) < cancelWindow;
 
   /// The visit code works from 24 hours before to 24 hours after the visit time.
   static const codeWindow = Duration(hours: 24);
@@ -618,6 +627,9 @@ class Tk2Visit {
     paymentStatus: paymentStatus,
     refundStatus: refundStatus,
     refundAmountPaise: refundAmountPaise,
+    brokerEntitlementPaise: brokerEntitlementPaise,
+    gatewayFeePaise: gatewayFeePaise,
+    settlementStatus: settlementStatus,
   );
 
   Map<String, Object?> toJson() => {
@@ -637,6 +649,9 @@ class Tk2Visit {
     'paymentStatus': paymentStatus,
     'refundStatus': refundStatus,
     'refundAmountPaise': refundAmountPaise,
+    'brokerEntitlementPaise': brokerEntitlementPaise,
+    'gatewayFeePaise': gatewayFeePaise,
+    'settlementStatus': settlementStatus,
   };
 
   factory Tk2Visit.fromJson(Map<String, dynamic> json) => Tk2Visit(
@@ -656,6 +671,9 @@ class Tk2Visit {
     paymentStatus: json['paymentStatus'] as String? ?? 'simulated',
     refundStatus: json['refundStatus'] as String? ?? 'not_required',
     refundAmountPaise: (json['refundAmountPaise'] as num?)?.toInt() ?? 0,
+    brokerEntitlementPaise: (json['brokerEntitlementPaise'] as num?)?.toInt(),
+    gatewayFeePaise: (json['gatewayFeePaise'] as num?)?.toInt(),
+    settlementStatus: json['settlementStatus'] as String? ?? '',
   );
 }
 

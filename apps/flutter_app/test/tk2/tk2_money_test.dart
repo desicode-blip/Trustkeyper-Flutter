@@ -84,6 +84,20 @@ void main() {
     expect(store.releasedTotal, 0);
   });
 
+  test('server allocation and fee survive phone storage without rounding or counting as income', () async {
+    final store = await fresh();
+    const visit = Tk2Visit(id: 'test', listingId: 'sample', customerName: 'Test Tenant', customerPhone: '',
+        at: 1, fee: 137, code: '', status: VisitStatus.done, paymentMode: 'test', paymentStatus: 'captured',
+        gatewayFeePaise: 323, brokerEntitlementPaise: 13377, settlementStatus: 'test_only');
+    store.applyVisits([Tk2Visit.fromJson(visit.toJson())]);
+    final row = tk2Ledger(store).single;
+    expect(row.yours, 0);
+    expect(row.split, contains(('Razorpay fee including tax', 323)));
+    expect(row.note, contains('₹133.77'));
+    final pending = Tk2Visit.fromJson({...visit.toJson(), 'settlementStatus': 'fee_pending', 'brokerEntitlementPaise': 0});
+    expect(pending.testAllocationLabel, 'Test allocation pending');
+  });
+
   test('gateway refund details retain paise and pending-provider status', () async {
     final store = await fresh();
     store.applyVisits([
