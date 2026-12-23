@@ -284,3 +284,14 @@ test('photo upload link: broker opens a drop, anyone with the link adds photos, 
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'tk2PhotoDrops/old'), { ...drop, expiresAt: Timestamp.fromMillis(Date.now() - 1000) }));
   await assertFails(uploadBytes(ref(context().storage(), 'tk2/drops/old/abc.png'), image, { contentType: 'image/png' }));
 });
+
+test('push tokens and scheduled jobs have no direct client access', async () => {
+  for (const uid of [null, 'broker', 'tenant']) {
+    for (const path of ['tk2ReminderDevices/private', 'tk2VisitAlerts/booked']) {
+      const item = doc(db(uid, uid ? phoneProof : undefined), path);
+      await assertFails(getDoc(item));
+      await assertFails(setDoc(item, { uid: 'broker', dueMs: 0 }));
+      await assertFails(deleteDoc(item));
+    }
+  }
+});
