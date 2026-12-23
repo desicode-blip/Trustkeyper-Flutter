@@ -1297,6 +1297,7 @@ class Tk2Store extends ChangeNotifier {
 
   /// Log out: the backend keeps everything; this device forgets it.
   Future<void> signOut() async {
+    await sync?.unregisterReminders();
     sync?.stop();
     await Tk2Cloud.signOut();
     await _clearDevice();
@@ -1305,6 +1306,7 @@ class Tk2Store extends ChangeNotifier {
   /// Delete account: everything on this phone is wiped (and, with the
   /// backend on, the broker's listings and profile).
   Future<void> wipe() async {
+    await sync?.unregisterReminders();
     await sync?.deleteAccount();
     await _clearDevice();
   }

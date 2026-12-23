@@ -1,0 +1,185 @@
+"""Private device subscriptions and bounded, retryable staging reminders."""
+import hashlib
+import re
+import time
+import uuid
+
+from backend.domain.accounts.verified_phone import verifiedPhone
+from backend.shared.compat import DomainError
+
+MINUTE = 60_000
+DAY = 1440 * MINUTE
+NEVER = 10**15
+DEVICES = "tk2ReminderDevices"
+ALERTS = "tk2VisitAlerts"
+MESSAGES = {
+    "booking": "A new visit was booked. Open Plan to review it.",
+    "visit": "An upcoming visit starts within an hour. Check Plan.",
+    "cancelled": "A visit was cancelled. Check your updated Plan.",
+    "plan": "You have a reminder. Open TrustKeyper to review your work.",
+}
+
+
+class ReminderError(DomainError):
+    pass
+
+
+def record(value):
+    return value if isinstance(value, dict) else {}
+
+
+def queue_visit(tx, visit_id, visit, now):
+    """Persist alerts atomically with a real booking or a customer cancellation."""
+    if visit["status"] == "booked":
+        due = {"booking": now}
+        if visit["at"] - now > 61 * MINUTE:
+            due["visit"] = visit["at"] - 60 * MINUTE
+    elif visit["status"] in ("customerCancelled", "customerCancelledLate"):
+        due = {"cancelled": now}
+    else:
+        return
+    for kind, when in due.items():
+        tx.set(f"{ALERTS}/{visit_id}_{kind}", {
+            "kind": kind, "visitId": visit_id, "dueMs": when, "scheduledMs": when,
+        })
+
+
+class ReminderService:
+    def __init__(self, store, send=None, now=None):
+        self.store = store
+        self.send = send
+        self.now = now or (lambda: int(time.time() * 1000))
+
+    async def register(self, auth, data):
+        if not record(auth) or not verifiedPhone(auth):
+            raise ReminderError("unauthenticated", "Verify your phone first.")
+        uid = auth["uid"]
+        token = record(data).get("token")
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_:.=-]{20,4096}", token):
+            raise ReminderError("invalid-argument", "Invalid notification registration.")
+        device = hashlib.sha256(token.encode()).hexdigest()
+        path = f"{DEVICES}/{device}"
+        now = self.now()
+        remove = data.get("remove") is True
+        slots = data.get("slots", [])
+        if (not isinstance(slots, list) or len(slots) > 128 or
+                any(type(t) is not int or t % MINUTE or not now - DAY < t <= now + 32 * DAY for t in slots)):
+            raise ReminderError("invalid-argument", "Invalid reminder schedule.")
+        slots = sorted(set(t for t in slots if t > now))
+
+        async def save(tx):
+            old = record(await tx.get(path))
+            if remove:
+                if old.get("uid") == uid:
+                    tx.set(path, {"dueMs": NEVER})
+                return
+            if old.get("uid") != uid:
+                old = {}
+            if now - old.get("window", 0) < MINUTE and old.get("updates", 0) >= 20:
+                raise ReminderError("resource-exhausted", "Retry reminders in one minute.")
+            fresh = now - old.get("window", 0) >= MINUTE
+            tx.set(path, {
+                "uid": uid, "token": token, "expiresMs": now + 32 * DAY,
+                "visits": data.get("visits") is True, "slots": slots,
+                "dueMs": slots[0] if slots else now + 32 * DAY,
+                "window": now if fresh else old["window"],
+                "updates": 1 if fresh else old["updates"] + 1,
+            })
+
+        await self.store.transaction(save)
+        return {"registered": not remove}
+
+    async def _claim(self, path, now):
+        lease = uuid.uuid4().hex
+
+        async def take(tx):
+            row = record(await tx.get(path))
+            if row.get("dueMs", NEVER) > now:
+                return None
+            tx.update(path, {"lease": lease, "dueMs": now + 3 * MINUTE})
+            return {**row, "lease": lease}
+
+        return await self.store.transaction(take)
+
+    async def _finish(self, path, lease, fields):
+        async def save(tx):
+            current = record(await tx.get(path))
+            if current.get("lease") == lease:
+                tx.set(path, fields)
+        await self.store.transaction(save)
+
+    async def _send(self, device, uid, kind, tag):
+        path = f"{DEVICES}/{device}"
+        row = record(await self.store.read(path))
+        if (row.get("uid") != uid or row.get("expiresMs", 0) <= self.now()
+                or not row.get("token") or (kind != "plan" and not row.get("visits"))):
+            return True
+        try:
+            return await self._deliver(path, row, uid, kind, tag)
+        except Exception:
+            # No provider payloads or device identifiers in logs or errors.
+            return False
+
+    async def _deliver(self, path, row, uid, kind, tag):
+        response = await self.send({
+            "tokens": [row["token"]],
+            "notification": {"title": "TrustKeyper", "body": MESSAGES[kind]},
+            "data": {"kind": "tk2_reminder", "screen": "plan", "category": kind},
+            "android": {"priority": "high", "notification": {"tag": tag}},
+        })
+        result = response["responses"][0]
+        if result["success"]:
+            return True
+        if record(result.get("error")).get("code") in (
+            "messaging/registration-token-not-registered", "messaging/invalid-registration-token"
+        ):
+            await self.register_expired(path, uid)
+            return True
+        return False
+
+    async def register_expired(self, path, uid):
+        async def expire(tx):
+            current = record(await tx.get(path))
+            if current.get("uid") == uid:
+                tx.set(path, {"dueMs": NEVER})
+        await self.store.transaction(expire)
+
+    async def _visit(self, key, row, now):
+        visit = record(await self.store.read("tk2Visits/" + row["visitId"]))
+        kind = row["kind"]
+        valid = (visit.get("status") in ("customerCancelled", "customerCancelledLate")
+                 if kind == "cancelled" else visit.get("status") == "booked" and visit.get("at", 0) > now)
+        uid = visit.get("brokerUid")
+        if not uid or not valid or row["scheduledMs"] < now - 30 * MINUTE:
+            return {"dueMs": NEVER}
+        profile = record(await self.store.read("tk2Brokers/" + uid))
+        muted = record(profile.get("notify")).get("off", [])
+        if not profile or not isinstance(muted, list) or "visits" in muted:
+            return {"dueMs": NEVER}
+        failed = []
+        for device in row.get("retry", []) or await self.store.devices(uid):
+            if not await self._send(device, uid, kind, hashlib.sha256(key.encode()).hexdigest()):
+                failed.append(device)
+        if failed:
+            return {**row, "dueMs": now + 3 * MINUTE, "retry": failed}
+        return {"dueMs": NEVER}
+
+    async def _plan(self, key, row, now):
+        if row["expiresMs"] <= now or not record(await self.store.read("tk2Brokers/" + row["uid"])):
+            return {"dueMs": NEVER}
+        if any(now - 15 * MINUTE <= t <= now for t in row["slots"]):
+            if not await self._send(key, row["uid"], "plan", "tk2-plan"):
+                return {**row, "dueMs": now + 3 * MINUTE}
+        slots = [t for t in row["slots"] if t > now]
+        return {**row, "slots": slots, "dueMs": slots[0] if slots else row["expiresMs"]}
+
+    async def run(self):
+        now = self.now()
+        for collection, process in ((ALERTS, self._visit), (DEVICES, self._plan)):
+            for key in await self.store.due_ids(collection, now):
+                path = f"{collection}/{key}"
+                row = await self._claim(path, now)
+                if row:
+                    fields = await process(key, row, now)
+                    fields.pop("lease", None)
+                    await self._finish(path, row["lease"], fields)

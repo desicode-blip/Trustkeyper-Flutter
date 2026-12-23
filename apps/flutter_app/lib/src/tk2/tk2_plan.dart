@@ -101,8 +101,8 @@ class Tk2Notify {
 
   /// (kind, title, what pings)
   static const kinds = [
-    (today, "Today's work every morning", 'One ping with how many things are on your plate today'),
-    (visits, 'Visits', 'When a customer books, and an hour before each visit'),
+    (today, "Today's work every morning", 'A daily reminder to review your Plan'),
+    (visits, 'Visits', 'New bookings, customer cancellations and an hour before a visit'),
     (tasks, 'My tasks', 'At the time you set on a task you added'),
     (rent, 'Rent and owner payments', 'When rent or your fee is not marked paid after the due day'),
     (inspection, 'Inspections', 'On the day a house inspection is due'),
