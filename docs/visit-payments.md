@@ -30,8 +30,21 @@ without contacting Razorpay.
 
 Existing `tk2ConfirmVisit` still checks the tenant-only four-digit code and its
 lockout/window. For the new server-created visits it also requires a captured
-payment or a free booking. Completion records a **test broker entitlement**, not
-a bank transfer.
+payment or a free booking. Completion records a **Test broker entitlement**.
+The Test finance worker checks the beneficiary and transfer separately.
+
+New paid completions use `net_gateway_v1`. The broker earns the captured paise
+minus the verified Razorpay payment `fee`. The [payment API](https://razorpay.com/docs/api/payments/fetch-with-id/)
+defines that field as including GST. The separate `tax` field is recorded for
+audit. For example, a ₹137 capture with a ₹3.23 fee including ₹0.49 tax gives
+the broker ₹133.77 and assigns zero commission to TrustKeyper. This is a test
+fixture. It does not establish a merchant rate. Route transfer expenses have
+a separate reserve. Rent, consultancy and prior earned allocations are unchanged.
+
+When the fee is unknown the visit can finish with status `fee_pending`. The
+finance worker re-reads the provider payment before allowing a transfer. A
+changed fee or capture fails reconciliation. Free visits never enqueue money.
+See [the staging test guide](staging-testing-54.md) for the current checks.
 
 All five supporting collections are server-only: `tk2VisitPayments`,
 `tk2VisitOrders`, `tk2VisitCaptures`, `tk2VisitRefunds` and

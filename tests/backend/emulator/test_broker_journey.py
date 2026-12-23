@@ -1,0 +1,69 @@
+"""Firestore acceptance for visits with synthetic messaging and payment providers."""
+import os
+import re
+import uuid
+
+import pytest
+from google.auth.credentials import AnonymousCredentials
+from google.cloud.firestore_v1 import AsyncClient
+
+from backend.domain.notifications.reminders import ReminderService, MINUTE
+from backend.domain.payments.visit_payments import VisitPaymentService
+from backend.domain.tk2.tk2 import createTk2Service
+from backend.infrastructure.firebase.firestore import Database
+from backend.infrastructure.repositories.notifications import ReminderRepository
+from backend.shared.compat import resolve
+from unit.test_visit_payments import AUTH, NOW, Provider
+
+
+@pytest.mark.parametrize("fee", [0, 137])
+async def test_plan_and_visit_use_the_same_booking_and_private_code(fee):
+    assert re.fullmatch(r"127\.0\.0\.1:[0-9]+", os.environ.get("FIRESTORE_EMULATOR_HOST", ""))
+    assert os.environ.get("GCLOUD_PROJECT", "").startswith("demo-")
+    client = AsyncClient(project=f"demo-trustkeyper-journey-{fee}", credentials=AnonymousCredentials())
+    store = ReminderRepository(Database(client))
+    suffix = uuid.uuid4().hex
+    broker = {**AUTH, "uid": "broker_" + suffix}
+    tenant = {**AUTH, "uid": "tenant_" + suffix}
+    now = [NOW]
+    sent = []
+
+    async def send(payload):
+        sent.append(payload)
+        return {"responses": [{"success": True}]}
+
+    alerts = ReminderService(store, send, lambda: now[0])
+    await client.document("tk2Brokers/" + broker["uid"]).set({"name": "Synthetic broker"})
+    await client.document("tk2Listings/" + suffix).set({
+        "brokerUid": broker["uid"], "active": True, "fee": fee, "vf": 0, "vt": 23,
+    })
+    await alerts.register(broker, {"token": "demo-device-" + suffix, "visits": True, "slots": [NOW + MINUTE]})
+    provider = Provider()
+    checkout = VisitPaymentService(store, provider, now=lambda: now[0], code=lambda: "4821")
+    request = {"requestId": suffix, "listingId": suffix, "name": "Synthetic customer", "at": NOW + 120 * MINUTE}
+    result = await checkout.begin(tenant, request)
+    if fee:
+        provider.capture(result, fee=323, tax=49)
+    visit = (await checkout.status(tenant, {"paymentId": result["id"]}))["visit"]
+    assert visit["code"] == "4821"
+    path = "tk2Visits/" + result["id"]
+    assert "code" not in await store.read(path)
+    assert (await checkout.begin(tenant, request))["id"] == result["id"]
+    assert provider.created == int(fee > 0)
+    for delta in (0, 1, 60):
+        now[0] = NOW + delta * MINUTE
+        await alerts.run()
+        await alerts.run()
+    assert [p["data"]["category"] for p in sent] == ["booking", "plan", "visit"]
+    assert all(visit["customerName"] not in str(p) and visit["code"] not in str(p["notification"]) for p in sent)
+
+    now[0] = request["at"]
+    confirm = createTk2Service({"store": store, "now": lambda: now[0]})["confirmVisit"]
+    for code, expected in [("0001", "wrong"), (visit["code"], "done"), (visit["code"], "done")]:
+        checked = await resolve(confirm(broker, {"visitId": result["id"], "code": code}))
+        assert checked["result"] == expected
+    closed = await store.read(path)
+    assert closed["brokerEntitlementPaise"] == (13377 if fee else 0)
+    queued = await client.collection("tk2FinanceQueue").where("visitId", "==", result["id"]).get()
+    assert len(queued) == int(fee > 0)
+    client.close()
