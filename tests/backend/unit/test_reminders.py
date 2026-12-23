@@ -7,6 +7,7 @@ import pytest
 from firebase_functions.https_fn import FunctionsErrorCode, HttpsError
 
 from backend.api import reminders as api
+from backend.api.transport import Endpoint, bind_export
 from backend.domain.notifications.reminders import (
     ALERTS, DEVICES, MINUTE, NEVER, ReminderError, ReminderService, queue_visit,
 )
@@ -14,6 +15,21 @@ from backend.domain.notifications.reminders import (
 NOW = 1_800_000_000_000
 AUTH = {"uid": "broker", "token": {"phone_number": "+919000000123", "firebase": {"sign_in_provider": "phone"}}}
 DEVICE = {"token": "sample-token-for-synthetic-device", "visits": True, "slots": [NOW + MINUTE]}
+
+
+def test_staging_reminder_worker_has_its_own_identity(monkeypatch):
+    monkeypatch.setenv("GCLOUD_PROJECT", "trustkeyper-app-staging")
+    endpoint = api.ENDPOINTS["tk2SendReminders"]
+    settings = {**endpoint.settings, **api._worker_settings()}
+    worker = bind_export("tk2SendReminders", Endpoint("schedule", settings, api.dispatch))
+    assert worker.__firebase_endpoint__.serviceAccountEmail == (
+        "tk2-reminder-worker@trustkeyper-app-staging.iam.gserviceaccount.com"
+    )
+    assert "serviceAccount" not in api.ENDPOINTS["tk2RegisterReminders"].settings
+    monkeypatch.setenv("GCLOUD_PROJECT", "demo-local")
+    assert api._worker_settings() == {}
+    monkeypatch.setenv("GCLOUD_PROJECT", "unrelated-project")
+    assert api._worker_settings() == {}
 
 
 class Store:

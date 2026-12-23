@@ -33,6 +33,15 @@ def _registration_data(request):
     return data
 
 
+def _worker_settings():
+    # Firebase populates GCLOUD_PROJECT during function discovery. Only the
+    # staging scheduler should use the dedicated messaging identity.
+    project = os.getenv("GCLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT", "")
+    if project == "trustkeyper-app-staging":
+        return {"serviceAccount": f"tk2-reminder-worker@{project}.iam.gserviceaccount.com"}
+    return {}
+
+
 def service():
     project = os.getenv("GCLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT", "")
     if project != "trustkeyper-app-staging" and not project.startswith("demo-"):
@@ -56,6 +65,7 @@ ENDPOINTS = {
         {"region": "asia-south1", "maxInstances": 3, "invoker": "public"}, register
     ),
     "tk2SendReminders": Endpoint("schedule", {
+        **_worker_settings(),
         "region": "asia-south1", "maxInstances": 1, "timeoutSeconds": 120,
         "schedule": "every 1 minutes",
     }, dispatch),

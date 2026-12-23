@@ -56,6 +56,7 @@ def _options(settings):
         "region": "region",
         "cpu": "cpu",
         "concurrency": "concurrency",
+        "serviceAccount": "service_account",
         "secrets": "secrets",
         "invoker": "invoker",
         "document": "document",
