@@ -4,7 +4,9 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
+from firebase_functions.https_fn import FunctionsErrorCode, HttpsError
 
+from backend.api import reminders as api
 from backend.domain.notifications.reminders import (
     ALERTS, DEVICES, MINUTE, NEVER, ReminderError, ReminderService, queue_visit,
 )
@@ -63,6 +65,29 @@ async def test_device_authorization_and_schedule_bounds(env):
                         (AUTH, {**DEVICE, "slots": [NOW] * 129})]:
         with pytest.raises(ReminderError):
             await env.service.register(auth, value)
+
+
+@pytest.mark.parametrize("kind", ["Int64Value", "UInt64Value"])
+async def test_callable_accepts_mobile_epoch_milliseconds(env, monkeypatch, kind):
+    monkeypatch.setattr(api, "service", lambda: env.service)
+    slot = {"@type": f"type.googleapis.com/google.protobuf.{kind}", "value": str(NOW + MINUTE)}
+    data = {**DEVICE, "slots": [slot, NOW + MINUTE, NOW + 2 * MINUTE]}
+    assert await api.register({"auth": AUTH, "data": data}) == {"registered": True}
+    device, = [row for path, row in env.store.rows.items() if path.startswith(DEVICES + "/")]
+    assert device["slots"] == [NOW + MINUTE, NOW + 2 * MINUTE]
+    assert device["dueMs"] == NOW + MINUTE
+
+
+async def test_callable_rejects_malformed_or_out_of_bounds_wrapped_times(env, monkeypatch):
+    monkeypatch.setattr(api, "service", lambda: env.service)
+    slot = {"@type": "type.googleapis.com/google.protobuf.Int64Value", "value": str(NOW + MINUTE)}
+    for bad in (str(NOW + MINUTE), {**slot, "@type": "other"}, {**slot, "extra": True},
+                {**slot, "value": True}, {**slot, "value": "1" * 5000},
+                {**slot, "value": str(NOW + 1)}, {**slot, "value": str(NOW + 33 * 86400000)}):
+        with pytest.raises(HttpsError) as error:
+            await api.register({"auth": AUTH, "data": {**DEVICE, "slots": [bad]}})
+        assert error.value.code == FunctionsErrorCode.INVALID_ARGUMENT
+    assert not any(path.startswith(DEVICES + "/") for path in env.store.rows)
 
 
 async def test_repeated_sweep_and_private_notification_payloads(env):
