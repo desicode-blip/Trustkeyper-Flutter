@@ -31,3 +31,14 @@ class BrokerUpdateRepository(RecordRepository):
         return await self.database.doc(f"users/{uid}/pushDevices/{device_id}").update(
             {"enabled": False}
         )
+
+
+
+class ReminderRepository(RecordRepository):
+    async def due_ids(self, collection, now):
+        query = self.database.collection(collection).where("dueMs", "<=", now).orderBy("dueMs").limit(40)
+        return [doc.id for doc in (await query.get()).docs]
+
+    async def devices(self, uid):
+        query = self.database.collection("tk2ReminderDevices").where("uid", "==", uid).limit(10)
+        return [doc.id for doc in (await query.get()).docs]

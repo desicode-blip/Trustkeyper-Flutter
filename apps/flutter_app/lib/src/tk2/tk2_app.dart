@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,6 +18,7 @@ import '../features/broker/presentation/broker_property_screen.dart';
 import '../features/broker/presentation/onboarding_widgets.dart' show OnbOwnerMessages, onbDefaultVia;
 import '../tkweb/tkweb_auth.dart';
 import 'tk2_cloud.dart';
+import 'tk2_reminders.dart';
 import 'tk2_customer.dart';
 import 'tk2_deal.dart';
 import 'tk2_deal_page.dart';
@@ -369,6 +372,21 @@ class _Tk2ShellState extends State<Tk2Shell> {
   void initState() {
     super.initState();
     widget.store.addListener(_newVisits);
+    final sync = widget.store.sync;
+    if (sync != null && Tk2Cloud.hasPhoneSession) {
+      final client = Tk2RemindersClient(widget.store, () {
+        if (mounted) setState(() => tab = 3);
+      });
+      client.onPlanReminder = () {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: const Text('You have a reminder in Plan.'),
+          action: SnackBarAction(label: 'Open', onPressed: client.openPlan),
+        ));
+      };
+      sync.reminders = client;
+      unawaited(client.start());
+    }
     // Booked while the app was closed: already here when Home opens.
     WidgetsBinding.instance.addPostFrameCallback((_) => _newVisits());
   }
@@ -376,6 +394,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
   @override
   void dispose() {
     widget.store.removeListener(_newVisits);
+    unawaited(widget.store.sync?.reminders?.stop());
     super.dispose();
   }
 
@@ -386,7 +405,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
     final v = store.newVisits.last;
     final more = store.newVisits.length - 1;
     store.newVisits.clear();
-    if (!store.notify.isOn(Tk2Notify.visits)) return;
+    if (!store.notify.isOn(Tk2Notify.visits) || store.notesMuted.contains('visits')) return;
     tk2RingNewVisit();
     final at = DateTime.fromMillisecondsSinceEpoch(v.at);
     final who = v.customerName.isEmpty ? 'A customer' : v.customerName;

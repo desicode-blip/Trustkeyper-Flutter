@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import 'tk2_cloud.dart';
+import 'tk2_reminders.dart';
 import 'tk2_deal.dart';
 import 'tk2_link.dart';
 import 'tk2_store.dart';
@@ -21,6 +22,13 @@ import 'data/visit_payment_repository.dart';
 class Tk2Sync {
   Tk2Sync(this.store);
   final Tk2Store store;
+  Tk2RemindersClient? reminders;
+
+  Future<void> unregisterReminders() async {
+    final current = reminders;
+    reminders = null;
+    await current?.stop(logout: true);
+  }
   late final VisitPaymentRepository visitPayments = firebaseVisitPayments();
 
   FirebaseFirestore get _db => Tk2Cloud.db;

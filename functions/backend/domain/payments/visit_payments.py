@@ -16,6 +16,7 @@ from backend.domain.accounts.verified_phone import verifiedPhone
 from backend.domain.admin.holds import BOOKINGS_STOPPED, bookings_stopped
 from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
 from backend.shared.compat import DomainError
+from backend.domain.notifications.reminders import queue_visit
 
 
 class VisitPaymentError(DomainError):
@@ -338,6 +339,7 @@ class VisitPaymentService:
                     "changedAtMs": now,
                 }
             )
+        queue_visit(tx, payment["id"], visit, now)
         tx.set(f"tk2Visits/{payment['id']}", visit)
         tx.set(f"tk2Visits/{payment['id']}/secret/code", {"code": code})
 
@@ -520,6 +522,7 @@ class VisitPaymentService:
                 "settlementStatus": "test_only" if entitlement else "not_due",
             }
             tx.update(path, fields)
+            queue_visit(tx, visit_id, {**visit, **fields}, now)
             enqueue_earned_visit(tx, visit_id, {**visit, **fields}, now)
             return {**visit, **fields}
 
