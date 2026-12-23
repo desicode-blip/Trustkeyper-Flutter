@@ -9,6 +9,7 @@ import 'tk2_deal.dart';
 import 'tk2_link.dart';
 import 'tk2_store.dart';
 import 'data/broker_records.dart';
+import 'data/broker_closure.dart';
 import 'data/firebase_visit_payments.dart';
 import 'data/visit_payment_repository.dart';
 
@@ -443,23 +444,66 @@ class Tk2Sync {
     return url;
   }
 
-  /// Delete account: the broker's listings and profile go; visit records stay
-  /// (money history). Then the login itself is removed.
-  Future<void> deleteAccount() async {
-    final uid = _uid;
-    if (uid.isEmpty || uid != store.recordOwner) throw StateError('Sign in again');
-    stop();
-    await BrokerRecords.erase(_db, uid);
-    final mine = await _db.collection('tk2Private').where('brokerUid', isEqualTo: _uid).get();
-    for (final d in mine.docs) {
-      await d.reference.delete();
-      await _db.doc('tk2Listings/${d.id}').delete();
+  bool get _backupComplete =>
+      records?.status.value == BrokerBackup.current &&
+      store.pendingRecords.isEmpty && _pending.isEmpty && _queuedListings.isEmpty;
+
+  Future<Map<String, dynamic>> closure(String expectedUid) async {
+    final user = Tk2Cloud.auth.currentUser;
+    if (user == null || !Tk2Cloud.hasPhoneSession || user.uid != expectedUid ||
+        expectedUid.isEmpty || expectedUid != store.recordOwner) {
+      throw StateError('Sign in again');
     }
-    await _db.doc('tk2Brokers/$_uid').delete();
+    final token = await user.getIdTokenResult(true);
+    final visits = await _db.collection('tk2Visits').where('brokerUid', isEqualTo: expectedUid)
+        .get(const GetOptions(source: Source.server));
+    return brokerClosure(
+      owner: expectedUid,
+      session: store.recordOwner == expectedUid ? _uid : '',
+      authenticatedAt: token.authTime,
+      now: DateTime.now(),
+      synced: _backupComplete && !visits.metadata.hasPendingWrites,
+      booked: visits.docs.any((doc) => doc.data()['status'] == VisitStatus.booked),
+    );
+  }
+
+  /// Keep the login bound to the broker who opened the confirmation screen.
+  /// Never treat signing out after a failed Auth deletion as a successful close.
+  Future<void> deleteAccount(String uid) async {
+    final user = Tk2Cloud.auth.currentUser;
+    if (user == null || user.uid != uid || (await closure(uid))['canClose'] != true) {
+      throw StateError('Check account closure requirements again.');
+    }
+    void checkSession() {
+      if (uid != _uid || uid != store.recordOwner) throw StateError('Sign in again');
+    }
+    final mine = await _db.collection('tk2Private').where('brokerUid', isEqualTo: uid)
+        .get(const GetOptions(source: Source.server));
+    checkSession();
+    if (!_backupComplete || mine.metadata.hasPendingWrites) throw StateError('Sync first');
+    await unregisterReminders();
+    checkSession();
+    if (!_backupComplete) throw StateError('Sync first');
+    stop();
     try {
-      await Tk2Cloud.auth.currentUser?.delete();
+      await BrokerRecords.erase(_db, uid);
+      for (final d in mine.docs) {
+        checkSession();
+        final batch = _db.batch();
+        batch.delete(d.reference);
+        batch.delete(_db.doc('tk2Listings/${d.id}'));
+        await batch.commit();
+      }
+      checkSession();
+      await _db.doc('tk2Brokers/$uid').delete();
+      checkSession();
+      await user.delete();
     } catch (_) {
-      await Tk2Cloud.signOut(); // needs a fresh login to delete; data is already gone
+      // The user may still be signed in. Do not publish a success result.
+      if (uid == _uid && uid == store.recordOwner) {
+        error.value = 'Account closure incomplete. Sign in again to check your account.';
+      }
+      rethrow;
     }
   }
 

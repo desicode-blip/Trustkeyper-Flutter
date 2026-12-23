@@ -1394,9 +1394,15 @@ class Tk2Store extends ChangeNotifier {
 
   /// Delete account: everything on this phone is wiped (and, with the
   /// backend on, the broker's listings and profile).
-  Future<void> wipe() async {
-    await sync?.unregisterReminders();
-    await sync?.deleteAccount();
+  Future<void> wipe({String? expectedUid}) async {
+    final cloud = sync;
+    if (cloud != null) {
+      if (expectedUid == null || expectedUid.isEmpty || expectedUid != recordOwner) {
+        throw StateError('Account changed');
+      }
+      await cloud.deleteAccount(expectedUid);
+      if (recordOwner != expectedUid) return;
+    }
     await _clearDevice();
   }
 
