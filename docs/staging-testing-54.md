@@ -73,6 +73,23 @@ fail, check notification permission, the profile toggles, network and the
 device clock. Report the build, time, action and visible error with sensitive
 details covered. Never send an OTP, visit code or device token.
 
+### Staging delivery permissions
+
+The scheduled function uses the dedicated `tk2-reminder-worker` identity.
+Its project role `tk2ReminderDelivery` grants `cloudmessaging.messages.create`,
+`datastore.databases.get` for transactions, and `datastore.entities.create`,
+`get`, `list` and `update` for Firestore. Those data permissions apply across
+staging. The worker code limits its queries to the reminder, visit and broker
+records it needs. The identity has `roles/run.invoker` on the private
+`tk2sendreminders` service. Scheduler uses an OIDC token for that service.
+No downloaded service account key is needed.
+
+If registration succeeds but alerts remain queued, check the worker identity,
+the Scheduler caller, the latest run status and messaging permission. A
+successful Scheduler invocation alone does not prove delivery. Transient
+errors defer the item by three minutes. Plan reminders more than 15 minutes
+late are skipped. Set a fresh time for another test.
+
 ## Mac and iPhone
 
 Use [the existing Mac instructions](ios-macos-setup.md). After pulling staging,
@@ -86,9 +103,10 @@ Keep Apple signing material and APNs keys outside the repository.
 
 On 23 December 2026 the staging APK was built from `90adeb4` with the same
 Flutter source as `18349cd`. The backend used `34450d8` plus the mobile reminder
-registration fix in `3598d6a`. The changes passed 621 Flutter tests, 537
-backend tests, 35 website tests, 28 tooling tests and nine iOS setup tests.
-The 572 Python predeploy tests include the 35 website tests.
+registration fix in `3598d6a` and the worker change in `8b5b20e`.
+The changes passed 621 Flutter tests, 538 backend tests, 35 website tests,
+28 tooling tests and nine iOS setup tests.
+The 573 Python predeploy tests include the 35 website tests.
 The 14 focused security rules tests and four native Firestore emulator tests
 also passed. The emulator uses synthetic payment and messaging providers.
 Run the journey checks with the local emulators, for example
@@ -117,3 +135,9 @@ the signed-in Home screen and granted notifications. Firebase Android sends
 rejected these with HTTP 400. The registration fix decodes those values
 before validating the time window, minute boundaries and slot count. Reopen
 Plan and reschedule a task if its time passed before registration succeeded.
+
+After the registration and worker fixes, staging accepted a new reminder
+for 17:05 IST. The authenticated job ran, the slot left the due queue and
+Android recorded a TrustKeyper Plan notification on the OnePlus. A public
+request to the worker returned 403. Tapping the notification, iPhone delivery,
+visit alerts and the two-account payment journey still need hands-on checks.
