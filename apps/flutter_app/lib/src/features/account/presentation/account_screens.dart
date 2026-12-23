@@ -119,6 +119,7 @@ class AccountProfilePanel extends StatelessWidget {
     this.onSwitchRole,
     this.onManagerSupport,
     this.onLogout,
+    this.logoutWarning,
     this.extraRows = const [],
     this.header,
     this.onBank,
@@ -142,6 +143,7 @@ class AccountProfilePanel extends StatelessWidget {
   final AccountGateway? gateway;
   final VoidCallback? onUpdates, onSignedOut, onSwitchRole, onManagerSupport;
   final Future<void> Function()? onLogout;
+  final String? Function()? logoutWarning;
   Future<void> _logout(BuildContext context) async {
     final account = gateway;
     final expectedUid = account is FirebaseAccountGateway
@@ -170,10 +172,11 @@ class AccountProfilePanel extends StatelessWidget {
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'You will need your phone number and OTP to come back.',
+              Text(
+                logoutWarning?.call() ??
+                    'You will need your phone number and OTP to come back.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.muted, fontSize: 17),
+                style: const TextStyle(color: AppColors.muted, fontSize: 17),
               ),
               const SizedBox(height: 20),
               PrimaryButton(

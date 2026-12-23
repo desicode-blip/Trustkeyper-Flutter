@@ -8,6 +8,7 @@ import 'tk2_reminders.dart';
 import 'tk2_deal.dart';
 import 'tk2_link.dart';
 import 'tk2_store.dart';
+import 'data/broker_records.dart';
 import 'data/firebase_visit_payments.dart';
 import 'data/visit_payment_repository.dart';
 
@@ -22,6 +23,7 @@ import 'data/visit_payment_repository.dart';
 class Tk2Sync {
   Tk2Sync(this.store);
   final Tk2Store store;
+  BrokerRecords? records;
   Tk2RemindersClient? reminders;
 
   Future<void> unregisterReminders() async {
@@ -61,6 +63,8 @@ class Tk2Sync {
   }
 
   void stop() {
+    records?.stop();
+    records = null;
     for (final s in _subs) {
       s.cancel();
     }
@@ -85,13 +89,36 @@ class Tk2Sync {
   /// Returns true when this phone number already had a TK2 profile.
   Future<bool> startBroker() async {
     stop();
-    final doc = await _db.doc('tk2Brokers/$_uid').get();
+    final uid = _uid;
+    if (!Tk2Cloud.hasPhoneSession || uid.isEmpty) return false;
+    await store.bindRecords(uid, Tk2Cloud.auth.currentUser!.phoneNumber!);
+    if (_uid != uid) return false;
+    final broker = _db.doc('tk2Brokers/$uid');
+    final doc = await broker.get();
+    if (_uid != uid) return false;
     final saved = doc.data();
     if (saved != null && (saved['name'] as String? ?? '').isNotEmpty) {
       store.applyProfile(saved);
     } else {
       profile();
     }
+    var listening = false;
+    final backup = BrokerRecords(store, _db, uid, () => _uid == uid, () {
+      if (!listening) {
+        listening = true;
+        _followTenantLinks();
+      }
+    });
+    records = backup;
+    if (saved?['recordSchema'] != 1) {
+      void markMigrated() {
+        if (!backup.active || backup.status.value != BrokerBackup.current) return;
+        backup.status.removeListener(markMigrated);
+        _try(() => broker.set({'recordSchema': 1}, SetOptions(merge: true)), 'record migration');
+      }
+      backup.status.addListener(markMigrated);
+    }
+    backup.start();
     _subs.add(
       _db.collection('tk2Private').where('brokerUid', isEqualTo: _uid).snapshots().listen((q) {
         final listings = <Tk2Listing>[];
@@ -110,7 +137,6 @@ class Tk2Sync {
     _subs.add(_visits(_db.collection('tk2Visits').where('brokerUid', isEqualTo: _uid)));
     _subs.add(_deals('brokerUid', block: true));
     _followDrops();
-    _followTenantLinks();
     return saved != null && (saved['name'] as String? ?? '').isNotEmpty;
   }
 
@@ -141,7 +167,8 @@ class Tk2Sync {
   /// Name, phone, default token, contacts and account details.
   void profile() {
     if (_uid.isEmpty) return;
-    _try(() => _db.doc('tk2Brokers/$_uid').set({...store.profileJson(), 'updatedAt': FieldValue.serverTimestamp()}), 'profile');
+    final data = {...store.profileJson(includeRecords: false), 'updatedAt': FieldValue.serverTimestamp()};
+    _try(() => _db.doc('tk2Brokers/$_uid').set(data, SetOptions(mergeFields: data.keys.toList())), 'profile');
   }
 
   /// Houses an owner added from an invite (kept on every later save).
@@ -349,13 +376,20 @@ class Tk2Sync {
 
   /// Filled forms land on their tenant by themselves, then the link closes.
   void _followTenantLinks() {
+    final backup = records;
     _subs.add(
       _db.collection('tk2TenantLinks').where('brokerUid', isEqualTo: _uid).where('status', isEqualTo: 'filled').snapshots().listen((q) async {
         for (final d in q.docs) {
+          if (backup == null || !backup.active) return;
           final answers = d.data()['answers'];
           if (answers is! Map) continue;
+          final cards = store.tenants.where((t) => t.linkId == d.id);
+          if (cards.isEmpty) continue;
+          final key = 'tenants/${cards.first.id}';
           try {
             await store.takeTenantAnswers(d.id, Map<String, dynamic>.from(answers));
+            await _db.waitForPendingWrites();
+            if (!backup.active || store.pendingRecords.contains(key)) continue;
             await d.reference.update({'status': 'taken', 'updatedAt': FieldValue.serverTimestamp()});
           } catch (e) {
             error.value = 'tenant link: $e';
@@ -412,7 +446,10 @@ class Tk2Sync {
   /// Delete account: the broker's listings and profile go; visit records stay
   /// (money history). Then the login itself is removed.
   Future<void> deleteAccount() async {
+    final uid = _uid;
+    if (uid.isEmpty || uid != store.recordOwner) throw StateError('Sign in again');
     stop();
+    await BrokerRecords.erase(_db, uid);
     final mine = await _db.collection('tk2Private').where('brokerUid', isEqualTo: _uid).get();
     for (final d in mine.docs) {
       await d.reference.delete();

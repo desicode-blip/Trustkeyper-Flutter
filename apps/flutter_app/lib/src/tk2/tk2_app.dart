@@ -17,6 +17,7 @@ import '../features/broker/presentation/approved_broker_home.dart';
 import '../features/broker/presentation/broker_property_screen.dart';
 import '../features/broker/presentation/onboarding_widgets.dart' show OnbOwnerMessages, onbDefaultVia;
 import '../tkweb/tkweb_auth.dart';
+import 'data/broker_records.dart';
 import 'tk2_cloud.dart';
 import 'tk2_reminders.dart';
 import 'tk2_customer.dart';
@@ -447,7 +448,33 @@ class _Tk2ShellState extends State<Tk2Shell> {
               bankLast4: store.account['bankAccountLast4'] as String? ?? '',
               role: 'broker',
               gateway: account,
-              header: Tk2MoneyCards(store: store),
+              logoutWarning: () {
+                final backup = store.sync?.records;
+                if (backup == null || backup.status.value == BrokerBackup.current) return null;
+                return 'Backup is incomplete. Logging out now may erase unsynced tenants, properties or tasks. Stay signed in until backup finishes.';
+              },
+              header: Column(mainAxisSize: MainAxisSize.min, children: [
+                Tk2MoneyCards(store: store),
+                if (store.sync?.records case final records?)
+                  ValueListenableBuilder<BrokerBackup>(
+                    valueListenable: records.status,
+                    builder: (context, state, _) => ListTile(
+                      leading: Icon(state == BrokerBackup.current
+                          ? Icons.cloud_done_outlined
+                          : Icons.cloud_sync_outlined),
+                      title: const Text('Tenant, property and task backup'),
+                      subtitle: Text(switch (state) {
+                        BrokerBackup.current => 'Synced to your account',
+                        BrokerBackup.connecting => 'Checking cloud records. Keep this app installed.',
+                        BrokerBackup.saving => 'Saved here. Waiting for cloud backup.',
+                        BrokerBackup.retry => 'Backup incomplete. Connect to the internet and tap to retry.',
+                      }),
+                      onTap: state == BrokerBackup.retry || state == BrokerBackup.connecting
+                          ? records.start
+                          : null,
+                    ),
+                  ),
+              ]),
               bankSubtitle: Tk2Payout.of(store.account).summary,
               onBank: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2PayoutScreen(store: store))),
               extraRows: [

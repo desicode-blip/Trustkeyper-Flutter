@@ -16,8 +16,7 @@ import 'tk2_sync.dart';
 import 'tk2_tenant.dart';
 import 'tk2_widgets.dart';
 
-// TrustKeeper 2 – broker MVP. Everything is stored on the phone for now
-// (SharedPreferences). The backend plan is in docs/TRUSTKEEPER2.md.
+// Local app state and offline cache. Tk2Sync owns Firebase I/O.
 
 /// A property the broker shows to customers: the house facts plus rent,
 /// photos and the visit fee.
@@ -761,6 +760,63 @@ class Tk2Store extends ChangeNotifier {
   final List<Tk2Listing> _listings = [];
   final List<Tk2Visit> _visits = [];
   final List<Tk2Tenant> _tenants = [];
+  String recordOwner = '';
+  final _pendingRecords = <String, int>{};
+  int _revision = 0;
+  Iterable<String> get pendingRecords => _pendingRecords.keys;
+  int? recordRevision(String key) => _pendingRecords[key];
+
+  Future<void> bindRecords(String uid, String phone) async {
+    if (uid.isEmpty || phone.isEmpty) throw StateError('Phone login required');
+    final digits = RegExp(r'[^0-9]');
+    final matchingPhone = brokerPhone.replaceAll(digits, '') == phone.replaceAll(digits, '');
+    if (recordOwner.isNotEmpty ? recordOwner != uid : !matchingPhone) {
+      await forgetDevice();
+    }
+    recordOwner = uid;
+    await _save();
+  }
+
+  void _changed(String kind, String id) {
+    if (recordOwner.isNotEmpty) _pendingRecords['$kind/$id'] = ++_revision;
+  }
+
+  Future<void> acknowledgeRecord(String key, int? revision) async {
+    if (_pendingRecords[key] != revision || revision == null) return;
+    _pendingRecords.remove(key);
+    await _save();
+  }
+
+  Map<String, Map<String, Object?>> recordRows(String kind) => switch (kind) {
+    'tenants' => {for (final t in _tenants) t.id: t.toJson()},
+    'managed' => {for (final m in _managed) m.id: m.toJson()},
+    'tasks' => {for (final t in _planTasks) t.id: t.toJson()},
+    _ => throw ArgumentError.value(kind),
+  };
+
+  void applyRecords(String kind, Map<String, Map<String, dynamic>?> rows) {
+    void merge<T>(List<T> items, String Function(T) id, T Function(Map<String, dynamic>) parse) {
+      final next = {for (final item in items) id(item): item};
+      for (final entry in rows.entries) {
+        if (_pendingRecords.containsKey('$kind/${entry.key}')) continue;
+        final data = entry.value;
+        if (data == null) {
+          next.remove(entry.key);
+        } else {
+          if (data['id'] != entry.key) throw FormatException('Record ID mismatch');
+          next[entry.key] = parse(data);
+        }
+      }
+      items..clear()..addAll(next.values);
+    }
+    switch (kind) {
+      case 'tenants': merge(_tenants, (t) => t.id, Tk2Tenant.fromJson);
+      case 'managed': merge(_managed, (m) => m.id, Tk2Managed.fromJson);
+      case 'tasks': merge(_planTasks, (t) => t.id, Tk2PlanTask.fromJson);
+      default: throw ArgumentError.value(kind);
+    }
+    unawaited(_save());
+  }
   bool _loaded = false;
 
   /// True right after the broker's first own property replaced the sample.
@@ -797,6 +853,12 @@ class Tk2Store extends ChangeNotifier {
     if (raw != null) {
       try {
         final json = jsonDecode(raw) as Map<String, dynamic>;
+        recordOwner = json['recordOwner'] as String? ?? '';
+        for (final k in (json['pendingRecords'] as List? ?? const []).whereType<String>()) {
+          if (RegExp(r'^(tenants|tasks|managed)/[A-Za-z0-9_-]{1,128}$').hasMatch(k)) {
+            _pendingRecords[k] = ++_revision;
+          }
+        }
         brokerName = json['brokerName'] as String? ?? '';
         _contacts
           ..clear()
@@ -865,6 +927,8 @@ class Tk2Store extends ChangeNotifier {
     await prefs.setString(
       _key,
       jsonEncode({
+        'recordOwner': recordOwner,
+        'pendingRecords': _pendingRecords.keys.toList(),
         'brokerName': brokerName,
         'contacts': [
           for (final c in _contacts) {'name': c.name, 'phone': c.phone, 'email': c.email},
@@ -885,6 +949,7 @@ class Tk2Store extends ChangeNotifier {
         'notesMuted': notesMuted.toList(),
       }),
     );
+    if (_pendingRecords.isNotEmpty) sync?.records?.flush();
     notifyListeners();
   }
 
@@ -947,14 +1012,14 @@ class Tk2Store extends ChangeNotifier {
     } else {
       _planTasks[i] = out;
     }
-    sync?.profile();
+    _changed('tasks', out.id);
     await _save();
     return out;
   }
 
   Future<void> removePlanTask(String id) {
     _planTasks.removeWhere((t) => t.id == id);
-    sync?.profile();
+    _changed('tasks', id);
     return _save();
   }
 
@@ -989,14 +1054,14 @@ class Tk2Store extends ChangeNotifier {
         _managed[i] = m;
       }
     }
-    sync?.profile();
+    _changed('managed', out.id);
     await _save();
     return out;
   }
 
   Future<void> removeManaged(String id) {
     _managed.removeWhere((m) => m.id == id);
-    sync?.profile();
+    _changed('managed', id);
     return _save();
   }
 
@@ -1035,6 +1100,7 @@ class Tk2Store extends ChangeNotifier {
         _tenants[at] = out;
       }
     }
+    _changed('tenants', out.id);
     await _save();
     return out;
   }
@@ -1050,11 +1116,13 @@ class Tk2Store extends ChangeNotifier {
       updatedAt: now,
       notes: [...t.notes, (at: now, text: '${t.firstName} filled their home search')],
     );
+    _changed('tenants', t.id);
     await _save();
   }
 
   Future<void> removeTenant(String id) async {
     _tenants.removeWhere((t) => t.id == id);
+    _changed('tenants', id);
     await _save();
   }
 
@@ -1066,6 +1134,7 @@ class Tk2Store extends ChangeNotifier {
       final t = _tenants[i];
       if (t.phone.replaceAll(RegExp(r'\D'), '') != key || t.shared.contains(listingId)) continue;
       _tenants[i] = t.copyWith(shared: [...t.shared, listingId]);
+      _changed('tenants', t.id);
       changed = true;
     }
     if (changed) await _save();
@@ -1222,7 +1291,7 @@ class Tk2Store extends ChangeNotifier {
   }
 
   /// Profile as saved in the backend (tk2Brokers/{uid}).
-  Map<String, Object?> profileJson() => {
+  Map<String, Object?> profileJson({bool includeRecords = true}) => {
     'name': brokerName,
     'phone': brokerPhone,
     'defaultToken': defaultToken,
@@ -1231,7 +1300,10 @@ class Tk2Store extends ChangeNotifier {
     'contacts': [
       for (final c in _contacts) {'name': c.name, 'phone': c.phone, 'email': c.email},
     ],
-    ..._managementJson(),
+    if (includeRecords) ..._managementJson() else ...{
+      'reminders': reminders.toJson(),
+      'notify': notify.toJson(),
+    },
   };
 
   /// Backend → this device: the broker's saved profile.
@@ -1250,7 +1322,24 @@ class Tk2Store extends ChangeNotifier {
           if (c is Map) (name: c['name'] as String? ?? '', phone: c['phone'] as String? ?? '', email: c['email'] as String? ?? ''),
       ]);
     // Older profiles have no management part yet: keep what this phone has.
-    if (j.containsKey('managed') || j.containsKey('reminders')) _applyManagement(j);
+    if (j.containsKey('managed') || j.containsKey('reminders')) {
+      if (recordOwner.isEmpty) {
+        _applyManagement(j);
+      } else {
+        final local = _managementJson();
+        List<Object?> combined(String kind, String field) {
+          final current = local[field] as List;
+          final ids = current.map((item) => item['id']).toSet();
+          return [
+            ...current,
+            if (j['recordSchema'] != 1)
+              for (final row in (j[field] as List? ?? const []).whereType<Map>())
+                if (!ids.contains(row['id']) && !_pendingRecords.containsKey('$kind/${row['id']}')) row,
+          ];
+        }
+        _applyManagement({...j, 'managed': combined('managed', 'managed'), 'planTasks': combined('tasks', 'planTasks')});
+      }
+    }
     _save();
   }
 
@@ -1319,6 +1408,8 @@ class Tk2Store extends ChangeNotifier {
   }
 
   Future<void> _clearDevice() async {
+    recordOwner = '';
+    _pendingRecords.clear();
     // Houses being set up in the main app's "Onboard property" flow too.
     await PropertyOnboardingStore.instance.clear();
     notesReadBefore = 0;

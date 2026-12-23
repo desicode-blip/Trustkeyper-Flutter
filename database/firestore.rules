@@ -379,6 +379,27 @@ service cloud.firestore {
     // Broker profile: name, phone, default token, contacts, account details.
     match /tk2Brokers/{uid} {
       allow read, write: if signedIn() && tk2Uid() == uid;
+
+      // Private data from the signed-in broker's phone. Only the record
+      // owner can sync it. A tombstone contains no previous tenant details.
+      match /{kind}/{id} {
+        function owner() {
+          return kind in ['tenants', 'managed', 'tasks'] && signedIn()
+            && tk2Uid() == uid && verifiedPhoneProof(request.auth.token.phone_number);
+        }
+        function validRecord(row) {
+          return id.matches('^[A-Za-z0-9_-]{1,128}$')
+            && row.updatedAt == request.time
+            && row.keys().hasOnly(['deleted', 'updatedAt', 'data'])
+            && ((row.deleted == true && !('data' in row))
+              || (row.deleted == false && row.data is map && row.data.id == id
+                && ((kind == 'tenants' && row.data.name is string && row.data.phone is string)
+                  || (kind == 'managed' && row.data.title is string)
+                  || (kind == 'tasks' && row.data.title is string && row.data.day is string))));
+        }
+        allow read, delete: if owner();
+        allow create, update: if owner() && validRecord(request.resource.data);
+      }
     }
 
     function tk2RecipientProof(recipient) {

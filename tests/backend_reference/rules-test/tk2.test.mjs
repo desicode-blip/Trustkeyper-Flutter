@@ -36,6 +36,36 @@ before(async () => {
 });
 after(async () => env?.cleanup());
 
+test('private broker subcollections isolate accounts and validate record shape and deletes', async () => {
+  const mine = db('broker', phoneProof);
+  for (const [kind, fields] of Object.entries({
+    tenants: {name: 'Synthetic', phone: 'sample'},
+    managed: {title: 'Sample property'},
+    tasks: {title: 'Reminder', day: '2026-12-24'},
+  })) {
+    const path = 'tk2Brokers/broker/' + kind;
+    const ref = doc(mine, path + '/item1');
+    const value = {deleted: false, data: {id: 'item1', ...fields}, updatedAt: serverTimestamp()};
+    await assertSucceeds(setDoc(ref, value));
+    await assertSucceeds(getDocs(collection(mine, path)));
+    for (const other of [db(), db('another', phoneProof), db('broker'), db('broker', emailProof)]) {
+      const theirRef = doc(other, path + '/item1');
+      await assertFails(getDoc(theirRef));
+      await assertFails(getDocs(collection(other, path)));
+      await assertFails(setDoc(theirRef, value));
+      await assertFails(deleteDoc(theirRef));
+    }
+    await assertFails(setDoc(ref, {...value, data: {...fields, id: 'wrong'}}));
+    await assertFails(setDoc(ref, {...value, updatedAt: Timestamp.fromMillis(0)}));
+    await assertFails(setDoc(ref, {...value, deleted: true}));
+    await assertSucceeds(setDoc(ref, {deleted: true, updatedAt: serverTimestamp()}));
+    assert.equal((await getDoc(ref)).data().data, undefined);
+    await assertSucceeds(deleteDoc(ref));
+  }
+  await assertFails(setDoc(doc(mine, 'tk2Brokers/broker/payouts/item1'),
+    {deleted: true, updatedAt: serverTimestamp()}));
+});
+
 test('public listing: anyone reads one by id; only the broker writes; private fields are refused', async () => {
   await assertSucceeds(getDoc(doc(db(), 'tk2Listings/l1')));
   await assertSucceeds(setDoc(doc(db('broker'), 'tk2Listings/l2'), { ...pub, id: 'l2' }));
