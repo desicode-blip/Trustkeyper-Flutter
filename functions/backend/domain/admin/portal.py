@@ -12,6 +12,7 @@ from backend.domain.admin.problems import find_problems
 from backend.domain.admin.rows import (
     Snapshot, bank_rows, bank_state, broker_rows, history_rows, home_rows, money_rows, papers, record, request_rows, text, totals,
 )
+from backend.domain.payments.commissions import POLICY, SOURCES, effective, valid_rates
 from backend.domain.payments.finance.model import digest
 from backend.shared.compat import DomainError
 
@@ -69,10 +70,14 @@ class AdminPortal:
 
     async def overview(self, auth, data):
         admin = await self.admin(auth)
+        policy = record(await self.store.read(POLICY))
         snapshot, money, problems, brokers = await self.load()
+        for row in brokers:
+            row.update(effective(policy, snapshot.control(row["uid"])))
         operator = record(await self.store.read(f"tk2FinanceOperators/{admin['uid']}"))
         return {"mode": "test", "nowMs": snapshot.now, "truncated": snapshot.truncated,
                 "canMoveMoney": operator.get("enabled") is True and operator.get("mode") == "test",
+                "commissionDefaults": policy.get("defaultRates"), "commissionRevision": policy.get("revision", 0),
                 "totals": totals(money), "brokers": brokers, "money": money,
                 "requests": request_rows(snapshot), "problems": problems}
 
@@ -97,6 +102,52 @@ class AdminPortal:
             "action": action, "targetPath": target, "adminUid": admin["uid"], "adminEmail": admin["email"],
             "adminName": admin["name"], "brokerUid": uid, "metadata": {"text": detail},
             "atMs": self.now(), "createdAt": self.store.timestamp()})
+
+    async def save_commission(self, auth, data):
+        admin = await self.admin(auth)
+        data = record(data)
+        bulk = data.get("scope") == "all"
+        require(data.get("scope") in ("all", "broker") and set(data) == (
+            {"scope", "rates", "revision", "confirmAll"} if bulk else {"scope", "rates", "revision", "uid"}
+        ), "Select one broker or all brokers.")
+        if bulk:
+            require(data.get("confirmAll") is True, "Confirm replacing all individual rates.")
+        rate, expected = data["rates"], data["revision"]
+        require(rate is None or valid_rates(rate), "Use a percentage from 0 to 100.")
+        require(type(expected) is int and expected >= 0, "Refresh the commission page.")
+        uid = "" if bulk else document_id(data.get("uid"))
+        target = POLICY if bulk else broker_path(uid)
+
+        async def save(tx):
+            actor = record(await tx.get("users/" + admin["uid"]))
+            require(isinstance(actor.get("roles"), list) and "admin" in actor["roles"]
+                    and actor.get("paused") is not True, "Admin access changed.", "permission-denied")
+            policy = record(await tx.get(POLICY))
+            require(policy.get("revision", 0) == expected,
+                    "Rates changed. Review the latest rates before saving.", "failed-precondition")
+            now = self.now()
+            revision = expected + 1
+            changes = {**policy, "revision": revision, "updatedAtMs": now, "updatedBy": admin["uid"]}
+            if bulk:
+                # Advancing the epoch invalidates every override atomically, including
+                # brokers outside the bounded portal list. No fan-out writes.
+                before = policy.get("defaultRates")
+                changes.update({"epoch": revision, "defaultRates": rate})
+            else:
+                control = record(await tx.get(target))
+                profile = record(await tx.get("tk2Brokers/" + uid))
+                require(profile or await self.store.broker_exists(uid), "Broker not found.", "not-found")
+                before = effective(policy, control)["commissionRates"]
+                tx.set(target, {**control, "commissionEpoch": policy.get("epoch", 0),
+                                "commissionRates": rate, "updatedAtMs": now, "updatedBy": admin["uid"]})
+            tx.set(POLICY, changes)
+            def label(value):
+                return "inherit" if value is None else ", ".join(f"{k} {value[k] / 100:.2f}%" for k in SOURCES)
+            self.audit(tx, admin, "broker.commissionAll" if bulk else "broker.commission",
+                       target, uid, f"Revision {revision}: {label(before)} to {label(rate)}")
+            return {"saved": True, "revision": revision}
+
+        return await self.store.transaction(save)
 
     async def save_broker(self, auth, data):
         admin = await self.admin(auth)

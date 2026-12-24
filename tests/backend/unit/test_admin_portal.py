@@ -447,3 +447,42 @@ def test_the_repository_reads_newest_first_and_says_when_it_cut_rows():
 
     data = asyncio.run(repository.AdminPortalRepository(SimpleNamespace(collection=Query)).everything())
     assert data["truncated"] == ["visits"] and len(data["visits"]) == 3000 and len(data["brokers"]) == 1
+
+
+def rates(bps):
+    return {"visit": bps, "brokerage": 123, "rent": 234, "consultancy": 345}
+
+
+async def test_bulk_commission_reset_stale_writes_and_audit(store):
+    service = portal(store)
+    all_rates = {"scope": "all", "confirmAll": True, "rates": rates(1250), "revision": 0}
+    individual = {"scope": "broker", "uid": "ravi", "rates": rates(0), "revision": 1}
+    store.rows["tk2AdminBrokers/ravi"] = {"moneyPaused": True}
+    await service.save_commission(ADMIN, all_rates)
+    await service.save_commission(ADMIN, individual)
+    row = (await look(store))["brokers"][0]
+    assert row["commissionCustom"] and row["commissionRates"] == rates(0) and row["moneyPaused"]
+    with pytest.raises(AdminError) as stale:
+        await service.save_commission(ADMIN, all_rates)
+    assert stale.value.code == "failed-precondition"
+    await service.save_commission(ADMIN, {**all_rates, "revision": 2, "rates": rates(777)})
+    store.rows["tk2Brokers/new"] = {"name": "New"}
+    rows = (await look(store))["brokers"]
+    assert len(rows) == 2 and all(r["commissionRates"] == rates(777) and not r["commissionCustom"] for r in rows)
+    await service.save_commission(ADMIN, {**individual, "revision": 3, "rates": rates(150)})
+    await service.save_commission(ADMIN, {**individual, "revision": 4, "rates": None})
+    assert all(r["commissionRates"] == rates(777) for r in (await look(store))["brokers"])
+    await service.save_commission(ADMIN, {**all_rates, "revision": 5, "rates": None})
+    assert all(r["commissionRates"] is None for r in (await look(store))["brokers"])
+    assert len(store.under("adminAuditLogs")) == 6
+
+
+async def test_commission_requires_admin_valid_input_and_confirmation(store):
+    payload = {"scope": "all", "confirmAll": True, "rates": rates(500), "revision": 0}
+    for changes in [{"rates": rates(b)} for b in (True, -1, 10001, 1.5, "500")] + [
+            {"rates": {"visit": 0}}, {"confirmAll": False}, {"revision": False}, {"uid": "ravi"}, {"scope": "bad"}]:
+        with pytest.raises(AdminError):
+            await portal(store).save_commission(ADMIN, {**payload, **changes})
+    with pytest.raises(AdminError):
+        await portal(store).save_commission({**ADMIN, "uid": "ravi"}, payload)
+    assert "tk2FinanceConfig/brokerCommission" not in store.rows

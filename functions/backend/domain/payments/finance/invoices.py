@@ -2,9 +2,10 @@
 
 from datetime import datetime
 
+from backend.domain.payments.commissions import snapshot
 from backend.domain.payments.finance.base import path
 from backend.domain.payments.finance.model import (
-    IST, FinanceError, contract, digest, invoice_lines, money, record, reference, require,
+    IST, FinanceError, allocations, contract, digest, invoice_lines, money, record, reference, require,
 )
 from backend.domain.payments.visit_payments import verify_signature, VisitPaymentError
 
@@ -60,13 +61,16 @@ class Invoices:
             keys = [digest([agreement["id"], payer, purpose, period]) for period in periods] if purpose == "rent" else [digest([agreement["id"], payer, purpose])]
             previous = [await tx.get(path("Charges", key)) for key in keys]
             require(not any(previous), "This charge already has an invoice. Resume that invoice instead.")
-            value = {"id": id, "mode": "test", "contractId": agreement["id"], "revision": agreement["revision"],
+            pricing = await snapshot(tx, agreement["brokerUid"], purpose)
+            value = {**pricing, "brokerUid": agreement["brokerUid"], "id": id, "mode": "test", "contractId": agreement["id"], "revision": agreement["revision"],
                 "title": agreement["title"], "payerUid": payer, "participantUids": agreement["participantUids"],
                 "purpose": purpose, "lines": lines, "amountPaise": amount, "currency": "INR", "status": "draft",
                 "firstPayment": is_first, "requestHash": digest([agreement["id"], payer, purpose, periods]),
                 "createdBy": uid,
                 "refundedPaise": 0, "refundsByComponent": {}, "transferIds": [], "review": "",
                 "createdAtMs": self.now(), "updatedAtMs": self.now()}
+            # Reject an impossible owner/repair split before reserving or collecting.
+            allocations(value, agreement)
             tx.set(path("Invoices", id), value)
             for key in keys:
                 tx.set(path("Charges", key), {"invoiceId": id, "mode": "test"})

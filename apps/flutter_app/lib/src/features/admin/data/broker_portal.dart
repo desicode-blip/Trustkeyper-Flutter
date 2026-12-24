@@ -15,6 +15,8 @@ class Overview {
   final String mode;
   final int nowMs;
   final bool canMoveMoney;
+  final Json commissionDefaults;
+  final int? commissionRevision;
   final List<String> truncated;
   final Totals totals;
   final List<BrokerRow> brokers;
@@ -25,6 +27,8 @@ class Overview {
     : mode = _str(j['mode']),
       nowMs = _int(j['nowMs']) ?? 0,
       canMoveMoney = j['canMoveMoney'] == true,
+      commissionDefaults = _map(j['commissionDefaults']),
+      commissionRevision = _int(j['commissionRevision']),
       truncated = List.unmodifiable(_list(j['truncated']).whereType<String>()),
       totals = Totals.fromJson(_map(j['totals'])),
       brokers = List.unmodifiable(
@@ -71,6 +75,8 @@ class BrokerRow {
   final String rera;
   final String kind;
   final String note;
+  final Json commissionRates;
+  final bool commissionCustom;
   final bool moneyPaused;
   final String moneyPausedReason;
   final bool bookingsStopped;
@@ -101,6 +107,8 @@ class BrokerRow {
       rera = _str(j['rera']),
       kind = _str(j['kind']),
       note = _str(j['note']),
+      commissionRates = _map(j['commissionRates']),
+      commissionCustom = j['commissionCustom'] == true,
       moneyPaused = j['moneyPaused'] == true,
       moneyPausedReason = _str(j['moneyPausedReason']),
       bookingsStopped = j['bookingsStopped'] == true,
@@ -145,6 +153,7 @@ class MoneyRow {
   final int? feePaise;
   final int returnedPaise;
   final int? keptPaise;
+  final int? commissionBps, commissionPaise, brokerShareBps;
   final int brokerGetsPaise;
   final int sentPaise;
   final String stage;
@@ -166,6 +175,9 @@ class MoneyRow {
       feePaise = _int(j['feePaise']),
       returnedPaise = _int(j['returnedPaise']) ?? 0,
       keptPaise = _int(j['keptPaise']),
+      commissionBps = _int(j['commissionBps']),
+      commissionPaise = _int(j['commissionPaise']),
+      brokerShareBps = _int(j['brokerShareBps']),
       brokerGetsPaise = _int(j['brokerGetsPaise']) ?? 0,
       sentPaise = _int(j['sentPaise']) ?? 0,
       stage = _str(j['stage']),
@@ -376,6 +388,7 @@ class PortalFile {
 abstract interface class BrokerPortalGateway {
   Future<Overview> overview();
   Future<BrokerPage> broker(String uid);
+  Future<void> saveCommission(Json changes);
   Future<void> saveBroker(String uid, Json changes);
   Future<void> sortProblem(String id, String mark, String note, bool sorted);
   Future<PortalFile> file(String uid, String documentId);
@@ -402,6 +415,14 @@ class CallableBrokerPortalGateway implements BrokerPortalGateway {
   @override
   Future<BrokerPage> broker(String uid) async {
     return BrokerPage.fromJson(await _call('tk2AdminBroker', {'uid': uid}));
+  }
+
+  @override
+  Future<void> saveCommission(Json changes) async {
+    final result = await _call('tk2AdminSaveCommission', changes);
+    if (result['saved'] != true) {
+      throw StateError('Commission was not confirmed.');
+    }
   }
 
   @override

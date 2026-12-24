@@ -566,3 +566,18 @@ async def test_completed_visit_uses_gateway_cost_once_or_waits_for_verification(
     assert visit["brokerEntitlementPaise"] == (expected or 0)
     assert (visit["settlementStatus"] == "fee_pending") == (expected is None)
     assert any(k.startswith("tk2FinanceQueue/") for k in env.store.rows) == (expected != 0)
+
+
+async def test_broker_rate_overrides_default_and_is_locked_when_booking(env):
+    env.store.rows["tk2FinanceConfig/brokerCommission"] = {"defaultRates": {"visit": 500, "brokerage": 0, "rent": 0, "consultancy": 0}, "epoch": 1, "revision": 2}
+    env.store.rows["tk2AdminBrokers/broker"] = {"commissionRates": {"visit": 1000, "brokerage": 0, "rent": 0, "consultancy": 0}, "commissionEpoch": 1}
+    result = await booked(env)
+    env.store.rows["tk2AdminBrokers/broker"]["commissionRates"]["visit"] = 6000
+    visit = env.store.rows["tk2Visits/" + result["id"]]
+    assert visit["commissionRevision"] == 2 and visit["commissionBps"] == 1000
+    done = completion_fields({**visit, "gatewayFeePaise": 323})
+    assert done["commissionPaise"] == 1338 and done["brokerEntitlementPaise"] == 12039
+    env.clock[0] += 86_400_000 + 900_000
+    cancelled = await env.service.cancel(BROKER, {"visitId": result["id"], "status": "noShow"})
+    assert cancelled["visit"]["brokerEntitlementPaise"] == 6165
+    assert cancelled["visit"]["commissionPaise"] == 685

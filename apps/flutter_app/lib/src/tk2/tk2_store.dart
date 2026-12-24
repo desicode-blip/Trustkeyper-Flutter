@@ -522,6 +522,7 @@ class Tk2Visit {
     this.refundStatus = 'not_required',
     this.refundAmountPaise = 0,
     this.brokerEntitlementPaise,
+    this.commissionPaise,
     this.gatewayFeePaise,
     this.settlementStatus = '',
   });
@@ -553,7 +554,7 @@ class Tk2Visit {
   final String paymentStatus;
   final String refundStatus;
   final int refundAmountPaise;
-  final int? brokerEntitlementPaise, gatewayFeePaise;
+  final int? brokerEntitlementPaise, gatewayFeePaise, commissionPaise;
   final String settlementStatus;
 
   String get testAllocationLabel => settlementStatus == 'fee_pending' || brokerEntitlementPaise == null
@@ -627,6 +628,7 @@ class Tk2Visit {
     refundStatus: refundStatus,
     refundAmountPaise: refundAmountPaise,
     brokerEntitlementPaise: brokerEntitlementPaise,
+    commissionPaise: commissionPaise,
     gatewayFeePaise: gatewayFeePaise,
     settlementStatus: settlementStatus,
   );
@@ -649,6 +651,7 @@ class Tk2Visit {
     'refundStatus': refundStatus,
     'refundAmountPaise': refundAmountPaise,
     'brokerEntitlementPaise': brokerEntitlementPaise,
+    'commissionPaise': commissionPaise,
     'gatewayFeePaise': gatewayFeePaise,
     'settlementStatus': settlementStatus,
   };
@@ -671,6 +674,7 @@ class Tk2Visit {
     refundStatus: json['refundStatus'] as String? ?? 'not_required',
     refundAmountPaise: (json['refundAmountPaise'] as num?)?.toInt() ?? 0,
     brokerEntitlementPaise: (json['brokerEntitlementPaise'] as num?)?.toInt(),
+    commissionPaise: (json['commissionPaise'] as num?)?.toInt(),
     gatewayFeePaise: (json['gatewayFeePaise'] as num?)?.toInt(),
     settlementStatus: json['settlementStatus'] as String? ?? '',
   );

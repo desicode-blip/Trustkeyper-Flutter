@@ -15,6 +15,7 @@ part 'broker_portal_widgets.dart';
 part 'broker_portal_brokers.dart';
 part 'broker_portal_money.dart';
 part 'broker_portal_problems.dart';
+part 'broker_portal_commissions.dart';
 
 class BrokerPortalScreen extends StatefulWidget {
   const BrokerPortalScreen({
@@ -33,12 +34,13 @@ class BrokerPortalScreen extends StatefulWidget {
   State<BrokerPortalScreen> createState() => _Portal();
 }
 
-const _menu = ['Home', 'Brokers', 'Money', 'Problems'];
+const _menu = ['Home', 'Brokers', 'Money', 'Problems', 'Commissions'];
 const _icons = [
   Icons.home_outlined,
   Icons.people_outline,
   Icons.wallet_outlined,
   Icons.report_problem_outlined,
+  Icons.percent_rounded,
 ];
 
 class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
@@ -215,7 +217,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final items = [
-      for (int i = 0; i < 4; i++)
+      for (int i = 0; i < _menu.length; i++)
         ListTile(
           selected: section == i,
           selectedColor: AppColors.primary,
@@ -258,7 +260,8 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
             0 => _home(data!),
             1 => _brokers(data!),
             2 => _money(data!.money, searchable: true),
-            _ => _problems(data!.problems),
+            3 => _problems(data!.problems),
+            _ => _commissions(data!),
           },
       ],
     ];
@@ -286,7 +289,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                     top: false,
                     child: Row(
                       children: [
-                        for (int i = 0; i < 4; i++)
+                        for (int i = 0; i < _menu.length; i++)
                           Expanded(
                             child: InkWell(
                               onTap: () => go(i),

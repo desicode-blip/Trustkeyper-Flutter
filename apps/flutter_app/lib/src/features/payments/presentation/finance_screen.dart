@@ -379,6 +379,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
           const SizedBox(height: 8),
           Text('TEST · ${row['status']}'),
+          if (row['brokerSharePaise'] is int)
+            Text(
+              'Broker share of TrustKeyper’s fee · ${financeMoney(row['brokerSharePaise'])}',
+            ),
+          if (row['commissionPaise'] is int)
+            Text(
+              'TrustKeyper commission · ${financeMoney(row['commissionPaise'])}',
+            ),
           if (row['amountPaise'] is int)
             Text(
               'Customer payment ${financeMoney(row['amountPaise'])} · refunded ${financeMoney(row['refundedPaise'])}',

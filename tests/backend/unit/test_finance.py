@@ -665,7 +665,7 @@ async def test_modern_onboarding_cannot_bind_another_identity_to_existing_accoun
             'recipientUid': 'another_owner', 'role': 'owner'})
 
 
-@pytest.mark.parametrize("policy", ["legacy", "net", "pending", "changed"])
+@pytest.mark.parametrize("policy", ["legacy", "net", "pending", "changed", "commission", "mismatch"])
 async def test_earned_visit_is_atomically_queued_and_imported_for_broker_payout(env, policy):
     from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
     value = await invoice(env)
@@ -675,6 +675,11 @@ async def test_earned_visit_is_atomically_queued_and_imported_for_broker_payout(
     if policy != "legacy":
         visit.update(allocationPolicy="net_gateway_v1", gatewayFeePaise=100, gatewayTaxPaise=15,
                      settlementStatus="test_only", brokerEntitlementPaise=value["amountPaise"] - 100)
+    deduction = 0
+    if policy in ("commission", "mismatch"):
+        deduction = (value["amountPaise"] - 100) // 10
+        visit.update(commissionBps=1000, commissionRevision=3, commissionPaise=deduction,
+                     brokerEntitlementPaise=value["amountPaise"] - 100 - deduction)
     if policy == "pending":
         visit.pop("gatewayFeePaise")
         visit.update(settlementStatus="fee_pending", brokerEntitlementPaise=0)
@@ -684,22 +689,24 @@ async def test_earned_visit_is_atomically_queued_and_imported_for_broker_payout(
     env.store.rows.pop('tk2FinanceQueue/' + value['id'])
     env.store.rows['tk2Visits/synthetic_visit'] = visit
     env.store.rows['tk2VisitPayments/synthetic_visit'] = {'state': 'captured', 'orderId': value['orderId']}
+    if policy == "commission":
+        env.store.rows['tk2VisitPayments/synthetic_visit'].update(commissionBps=1000, commissionRevision=3)
     env.store.rows['tk2FinanceConfig/test'] = {'mode': 'test', 'enabled': True, 'visitRouteFeeBudgetPaise': 200}
     async def stage(tx):
         enqueue_earned_visit(tx, 'synthetic_visit', visit, NOW)
     await env.store.transaction(stage)
     await env.service.process_due()
     imported = await env.service.read('Invoices', digest(['visit', 'synthetic_visit']))
-    if policy == "changed":
+    if policy in ("changed", "mismatch"):
         assert not imported and env.provider.posts["transfer"] == 0
         return
     assert imported['currency'] == 'INR' and imported['purpose'] == 'visit'
     if policy != "legacy":
-        assert imported["retained"]["commission"] == 0
+        assert imported["retained"]["commission"] == deduction
         assert imported["retained"]["gatewayFee"] == 100
-        assert imported["brokerEntitlementPaise"] == value["amountPaise"] - 100
+        assert imported["brokerEntitlementPaise"] == value["amountPaise"] - 100 - deduction
         assert env.store.rows["tk2Visits/synthetic_visit"]["gatewayFeePaise"] == 100
-        assert next(iter(env.provider.transfers.values()))["amount"] == value["amountPaise"] - 100
+        assert next(iter(env.provider.transfers.values()))["amount"] == value["amountPaise"] - 100 - deduction
     assert env.provider.posts['transfer'] == 1 and env.provider.posts['release'] == 1
     # Repeated delivery imports the same invoice and does not pay twice.
     await env.store.transaction(stage)
@@ -746,3 +753,59 @@ async def test_external_refund_matching_an_active_budget_is_not_mistaken_for_our
     with pytest.raises(FinanceError):
         await env.service.run_refund(refund_id)
     assert env.provider.posts['refund'] == 0 and env.provider.posts['reversal'] == 0
+
+
+@pytest.mark.parametrize("purpose,rate,commission,disbursed", [
+    ("rent", 10000, 0, 100000), ("rent", 1250, 4375, 95625), ("brokerage", 1250, 1250, 8750),
+    ("brokerage", 0, 0, 10000), ("brokerage", 10000, 10000, 0)])
+async def test_rate_is_locked_at_invoice_and_never_reprices_owner_rent(env, purpose, rate, commission, disbursed):
+    config = "tk2FinanceConfig/brokerCommission"
+    env.store.rows[config] = {"defaultRates": {"visit": 0, "brokerage": rate, "rent": rate, "consultancy": 0}, "revision": 4}
+    value = await invoice(env, purpose=purpose)
+    env.store.rows[config] = {"defaultRates": None, "revision": 5}
+    await env.service.prepare_plan(value["id"])
+    final = await env.service.read("Invoices", value["id"])
+    lines = [await env.service.read("Transfers", key) for key in final["transferIds"]]
+    assert final["retained"]["commission"] == commission
+    assert sum(row["amountPaise"] for row in lines) == disbursed
+    if purpose == "rent":
+        assert final["retained"]["maintenance"] == 10000 and final["retained"]["deposit"] == 200000
+        assert sorted(line["amountPaise"] for line in lines if line["role"] == "owner") == [38000, 57000]
+        assert sum(line["amountPaise"] for line in lines if line["role"] == "broker") == 5000 - commission
+        assert env.service.view(final, lines, "broker")["brokerSharePaise"] == 5000 - commission
+        assert "commissionBps" not in final
+    else:
+        assert final["commissionRevision"] == 4
+        assert env.service.view(final, lines, "broker")["commissionPaise"] == commission
+        assert "commissionPaise" not in env.service.view(final, lines, "tenant")
+
+
+def test_no_show_and_gateway_payout_balance_with_commission():
+    from backend.domain.payments.finance.model import allocations
+    value = {"purpose": "visit", "id": "v", "commissionBps": 1000, "amountPaise": 13700,
+             "lines": [{"kind": "visit", "amountPaise": 13700}], "createdAtMs": NOW}
+    for extra, amount, fee in [
+        ({"visitOutcome": "noShow"}, 6165, 685),
+        ({"allocationPolicy": "net_gateway_v1", "gatewayFeePaise": 323}, 12039, 1338)]:
+        lines, retained, components = allocations({**value, **extra, "brokerEntitlementPaise": amount}, terms())
+        assert lines[0]["amountPaise"] == amount and retained["commission"] == fee
+        assert sum(components[0].values()) + amount == 13700
+
+
+async def test_consultancy_and_rent_share_reconcile_after_refund(env):
+    env.store.rows["tk2FinanceConfig/brokerCommission"] = {
+        "defaultRates": {"visit": 200, "brokerage": 300, "rent": 2500, "consultancy": 5000}, "revision": 7}
+    for purpose, payer, share, refund in [("rent", TENANT, 1250, 50000), ("consultancy", OWNER, 2500, 2500)]:
+        value = await invoice(env, purpose=purpose, payer=payer, request="charge_" + purpose)
+        await env.service.prepare_plan(value["id"])
+        current = await env.service.read("Invoices", value["id"])
+        lines = [await env.service.read("Transfers", key) for key in current["transferIds"]]
+        assert sum(row["amountPaise"] for row in lines if row["role"] == "broker") == share
+        assert len({row["lineId"] for row in lines}) == len(lines)
+        await env.service.request_refund(ADMIN, {"invoiceId": value["id"], "requestId": "refund_" + purpose,
+            "reason": "Synthetic allocation check", "components": {"0": refund}})
+        final = await env.service.read("Invoices", value["id"])
+        lines = [await env.service.read("Transfers", key) for key in final["transferIds"]]
+        assert final["refundedPaise"] == refund
+        assert env.service.view(final, lines, "broker")["brokerSharePaise"] == share // 2
+        assert sum(final["retained"].values()) + sum(row["amountPaise"] for row in lines) == value["amountPaise"] - refund

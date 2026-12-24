@@ -144,6 +144,12 @@ extension _Money on _Portal {
         else
           Text('− TrustKeyper keeps ${_cash(r.keptPaise)}'),
         const Divider(),
+        if (r.commissionPaise != null && r.commissionBps != null)
+          Text(
+            'TrustKeyper commission (${_rate(r.commissionBps)}) · ${_cash(r.commissionPaise)}',
+          ),
+        if (r.brokerShareBps != null)
+          Text('Broker share of TrustKeyper’s fee · ${_rate(r.brokerShareBps)}'),
         _title('Broker gets ${_cash(r.brokerGetsPaise)}'),
       ]),
       () => _card([

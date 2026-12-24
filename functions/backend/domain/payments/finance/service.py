@@ -117,7 +117,7 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
         visit = record(await self.store.read(f"tk2Visits/{visit_id}"))
         payment = record(await self.store.read(f"tk2VisitPayments/{visit_id}"))
         require(visit.get("paymentMode") == "test" and visit.get("paymentVersion") == 1 and visit.get("status") in ("done", "noShow")
-                and (visit.get("brokerEntitlementPaise", 0) > 0 or visit.get("settlementStatus") == "fee_pending")
+                and (visit.get("brokerEntitlementPaise", 0) > 0 or visit.get("commissionPaise", 0) > 0 or visit.get("settlementStatus") == "fee_pending")
                 and visit.get("refundStatus") == "not_required"
                 and payment.get("state") == "captured", "Only completed, captured Test visits can create a payout.")
         if data.get("contractId"):
@@ -144,6 +144,9 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
                 and actual.get("amount") == visit["amountPaise"] and
                 actual.get("status") == "captured" and actual.get("currency") == "INR" and actual.get("captured") is True and
                 not actual.get("amount_refunded"), "Visit gateway capture does not match.")
+        require(visit.get("commissionBps") == payment.get("commissionBps")
+                and visit.get("commissionRevision") == payment.get("commissionRevision"),
+                "Visit commission snapshot changed.")
         net = visit.get("allocationPolicy") == "net_gateway_v1"
         cost = gateway_cost(actual, visit["amountPaise"])
         if net:
@@ -158,7 +161,9 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
             previous = record(await tx.get(path("Invoices", id)))
             claim = record(await tx.get(path("Captures", actual["id"])))
             latest = record(await tx.get(f"tk2Visits/{visit_id}"))
-            require(latest.get("status") == visit["status"] and latest.get("brokerEntitlementPaise") == visit["brokerEntitlementPaise"], "Visit changed; refresh first.")
+            require(all(latest.get(key) == visit.get(key) for key in
+                        ("status", "brokerEntitlementPaise", "commissionBps", "commissionRevision", "brokerUid")),
+                    "Visit changed; refresh first.")
             require(not claim or claim.get("invoiceId") == id, "Capture is assigned elsewhere.")
             if previous:
                 require(previous["contractId"] == agreement["id"], "Visit already has another finance contract.")
@@ -166,8 +171,9 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
             if fields:
                 tx.update(f"tk2Visits/{visit_id}", fields)
             tx.set(path("Invoices", id), {"id": id, "mode": "test", "title": "Test visit payout", "purpose": "visit",
-                "allocationPolicy": visit.get("allocationPolicy", "legacy"),
-                "sourceVisitId": visit_id, "contractId": agreement["id"], "revision": agreement["revision"],
+                "allocationPolicy": visit.get("allocationPolicy", "legacy"), "visitOutcome": visit["status"],
+                "commissionBps": visit.get("commissionBps"), "commissionRevision": visit.get("commissionRevision"),
+                "brokerUid": visit["brokerUid"], "sourceVisitId": visit_id, "contractId": agreement["id"], "revision": agreement["revision"],
                 "payerUid": visit["customerUid"], "participantUids": sorted(set(agreement["participantUids"] + [visit["customerUid"]])),
                 "currency": "INR", "amountPaise": visit["amountPaise"], "brokerEntitlementPaise": fields.get("brokerEntitlementPaise", visit["brokerEntitlementPaise"]),
                 "lines": [{"kind": "visit", "period": "", "amountPaise": visit["amountPaise"]}], "status": "captured",

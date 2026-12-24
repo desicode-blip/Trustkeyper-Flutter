@@ -14,6 +14,8 @@ from datetime import datetime, timedelta, timezone
 
 from backend.domain.accounts.verified_phone import verifiedPhone
 from backend.domain.admin.holds import BOOKINGS_STOPPED, bookings_stopped
+from backend.domain.payments.commissions import snapshot
+from backend.domain.payments.finance.model import cut
 from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
 from backend.shared.compat import DomainError
 from backend.domain.notifications.reminders import queue_visit
@@ -66,11 +68,14 @@ def completion_fields(visit):
         return {"brokerEntitlementPaise": 0, "settlementStatus": "not_required"}
     fee = visit.get("gatewayFeePaise")
     known = type(fee) is int and 0 <= fee <= amount
+    earned = amount - fee if known else 0
+    commission = cut(earned, visit.get("commissionBps"))
     return {
         "allocationPolicy": "net_gateway_v1",
-        "brokerEntitlementPaise": amount - fee if known else 0,
+        **({"commissionPaise": commission} if known and visit.get("commissionBps") is not None else {}),
+        "brokerEntitlementPaise": earned - commission,
         "settlementStatus": "fee_pending" if not known else (
-            "test_only" if amount > fee else "not_required"
+            "test_only" if earned > commission else "not_required"
         ),
     }
 
@@ -155,6 +160,7 @@ class VisitPaymentService:
                     "Too many booking attempts. Try again in ten minutes.",
                 )
             payment = {
+                **(await snapshot(tx, broker) if fee else {}),
                 "id": payment_id,
                 "version": 1,
                 "mode": "test",
@@ -336,6 +342,7 @@ class VisitPaymentService:
                 "status": "booked",
                 "createdAt": self.store.timestamp(),
                 "createdAtMs": now,
+                **{key: payment[key] for key in ("commissionBps", "commissionRevision") if key in payment},
                 "paymentVersion": 1,
                 "paymentReference": payment["id"],
                 "paymentMode": "test" if payment["amountPaise"] else "free",
@@ -532,7 +539,10 @@ class VisitPaymentService:
                 status = "customerCancelled" if in_time else "customerCancelledLate"
                 refund = amount - (amount * 2 + 50) // 100 if in_time else 0
                 entitlement = 0
+            commission = cut(entitlement, visit.get("commissionBps"))
+            entitlement -= commission
             fields = {
+                **({"commissionPaise": commission} if visit.get("commissionBps") is not None else {}),
                 "status": status,
                 "updatedAt": self.store.timestamp(),
                 "changedAtMs": now,

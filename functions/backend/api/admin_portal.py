@@ -22,5 +22,6 @@ def callable_handler(action):
 
 ENDPOINTS = {name: callable_handler(action) for name, action in (
     ("tk2AdminOverview", "overview"), ("tk2AdminBroker", "broker"), ("tk2AdminSaveBroker", "save_broker"),
+    ("tk2AdminSaveCommission", "save_commission"),
     ("tk2AdminSortProblem", "sort_problem"), ("tk2AdminFile", "file"),
 )}

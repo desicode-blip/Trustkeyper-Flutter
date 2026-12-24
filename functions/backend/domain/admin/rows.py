@@ -207,6 +207,8 @@ def visit_money(snapshot, visit):
         "home": snapshot.home(visit.get("listingId")), "atMs": ms(payment.get("capturedAtMs")) or ms(visit.get("createdAtMs")),
         "paidPaise": paid, "feePaise": fee, "returnedPaise": returned,
         "keptPaise": paid - returned - broker - fee if finished and fee is not None else None,
+        "commissionBps": visit.get("commissionBps"),
+        "commissionPaise": record(invoice.get("retained")).get("commission", visit.get("commissionPaise")),
         "brokerGetsPaise": broker, "sentPaise": sent_to_broker(snapshot.lines.get(invoice.get("id"), [])),
         "stage": stage, "invoiceId": invoice.get("id", ""), "payouts": parts,
         "paymentId": text(visit.get("gatewayPaymentId")), "orderId": text(payment.get("orderId")),
@@ -238,7 +240,10 @@ def invoice_money(snapshot, invoice):
         "atMs": ms(invoice.get("createdAtMs")), "paidPaise": whole(invoice.get("amountPaise")), "feePaise": fee,
         "returnedPaise": whole(invoice.get("refundedPaise")),
         "keptPaise": kept - fee if planned and fee is not None else None,
-        "brokerGetsPaise": sum(whole(row.get("amountPaise")) for row in lines
+        "brokerShareBps": invoice.get("brokerShareBps"),
+        "commissionBps": invoice.get("commissionBps"),
+        "commissionPaise": retained.get("commission") if planned else None,
+        "brokerGetsPaise": sum(whole(row.get("amountPaise")) - whole(row.get("reversedPaise")) for row in lines
                                if row.get("role") == "broker" and row.get("state") not in DEAD),
         "sentPaise": sent_to_broker(lines), "stage": stage, "invoiceId": invoice["id"], "payouts": parts,
         "paymentId": text(invoice.get("gatewayPaymentId")), "orderId": text(invoice.get("orderId")),
@@ -372,6 +377,7 @@ def bank_rows(profile):
 
 
 ADMIN_ACTIONS = {
+    "broker.commission": "Commission changed",
     "broker.kind": "Badge changed", "broker.note": "Private note changed", "broker.moneyPaused": "Money paused",
     "broker.moneyResumed": "Money started again", "broker.bookingsStopped": "New bookings stopped",
     "broker.bookingsResumed": "New bookings started again", "broker.bankChecked": "Bank marked as checked",

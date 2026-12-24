@@ -3,6 +3,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'broker_portal.dart';
 
 class SampleBrokerPortalGateway implements BrokerPortalGateway {
+  int _revision = 0;
+  Json? _defaultRates;
   final bool canMoveMoney;
   final List<Json> brokers = [],
       money = [],
@@ -186,6 +188,8 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
     'mode': 'test',
     'nowMs': now,
     'canMoveMoney': canMoveMoney,
+    'commissionRevision': _revision,
+    'commissionDefaults': _defaultRates,
     'brokers': brokers.map(_row).toList(),
     'money': money,
     'requests': requests,
@@ -248,6 +252,21 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
     'atMs': DateTime.now().millisecondsSinceEpoch,
     'text': text,
   });
+  @override
+  Future<void> saveCommission(Json changes) async {
+    if (changes['revision'] != _revision) throw StateError('Refresh rates');
+    final all = changes['scope'] == 'all';
+    final rate = changes['rates'] as Json?;
+    if (all) _defaultRates = rate;
+    for (final b in brokers) {
+      if (all || b['uid'] == changes['uid']) {
+        b['commissionCustom'] = !all && rate != null;
+        b['commissionRates'] = rate ?? _defaultRates;
+      }
+    }
+    _revision++;
+  }
+
   @override
   Future<void> saveBroker(String uid, Json changes) async {
     final b = _find(uid);

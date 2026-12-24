@@ -151,6 +151,16 @@ def invoice_lines(agreement, payer, purpose, periods, first):
     return [{"kind": purpose, "period": "", "amountPaise": amount}]
 
 
+def checked_rate(value):
+    require(type(value) is int and 0 <= value <= 10000, "Review the broker commission rate.")
+    return value
+
+
+def cut(amount, bps):
+    """Round once per line, half up, without binary floating point."""
+    return (amount * checked_rate(bps) + 5000) // 10000 if bps is not None else 0
+
+
 def allocations(invoice, agreement):
     recipients, retained = [], {"deposit": 0, "maintenance": 0, "commission": 0, "consultancy": 0, "repairs": 0}
     net_visit = invoice.get("purpose") == "visit" and invoice.get("allocationPolicy") == "net_gateway_v1"
@@ -164,24 +174,52 @@ def allocations(invoice, agreement):
             retained[kind] += amount
             retained_by_component.append({kind: amount})
             continue
+        # Only split the pre-existing platform income. Owner proceeds and
+        # repair capacity use the full contractual fee, even at 100% share.
+        fee = cut(amount, agreement["ownerFeeBps"]) if kind == "rent" else 0
+        share = cut(fee if kind == "rent" else amount, invoice.get("brokerShareBps")) if kind in ("rent", "consultancy") else 0
+        if share:
+            broker = agreement["brokerUid"]
+            due = agreement["moveInAtMs"] + 172800000
+            if kind == "rent":
+                year, month = map(int, line["period"].split("-"))
+                due = max(due, int(datetime(year, month, 7, tzinfo=IST).timestamp() * 1000))
+            recipients.append({"lineId": digest([invoice["id"], index, broker, "share"]),
+                               "recipientUid": broker, "role": "broker", "component": index,
+                               "kind": kind, "amountPaise": share, "releaseAtMs": due})
         if kind == "consultancy":
-            retained[kind] += amount
-            retained_by_component.append({kind: amount})
+            retained[kind] += amount - share
+            retained_by_component.append({kind: amount - share})
             continue
         if kind in ("brokerage", "visit"):
-            portions = {agreement["brokerUid"]: amount if kind == "brokerage" else invoice["brokerEntitlementPaise"]}
-            if net_visit:
-                require(kind == "visit" and 0 <= invoice["brokerEntitlementPaise"] <= amount and
-                        amount - sum(portions.values()) == invoice["gatewayFeePaise"], "Visit allocation changed.")
-                retained["gatewayFee"] += invoice["gatewayFeePaise"]
+            bps = invoice.get("commissionBps")
+            if kind == "brokerage":
+                commission = cut(amount, bps)
+                payout = amount - commission
             else:
-                retained["commission"] += amount - sum(portions.values())
+                payout = money(invoice["brokerEntitlementPaise"])
+                require(payout <= amount, "Visit allocation exceeds payment.")
+                if net_visit:
+                    fee = money(invoice["gatewayFeePaise"])
+                    require(fee <= amount, "Visit cost exceeds payment.")
+                    commission = cut(amount - fee, bps)
+                    require(payout + commission + fee == amount, "Visit allocation changed.")
+                    retained["gatewayFee"] += fee
+                elif bps is not None:
+                    # The unearned half of a no-show is separate from commission.
+                    commission = cut(amount // 2, bps)
+                    require(invoice.get("visitOutcome") == "noShow" and payout + commission == amount // 2,
+                            "No-show allocation changed.")
+                    retained["noShowRetention"] = amount - amount // 2
+                else:
+                    commission = amount - payout
+            retained["commission"] += commission
+            portions = {agreement["brokerUid"]: payout}
         else:
-            fee = (amount * agreement["ownerFeeBps"] + 5000) // 10000 if kind == "rent" else 0
             repair = agreement["repairDeductions"].get(f"{line['period']}_{invoice['payerUid']}", 0) if kind == "rent" else 0
             # A per-invoice approved deduction is immutable and bounded by that invoice.
             require(repair <= amount - fee, "Repairs exceed the distributable rent.")
-            retained["commission"] += fee
+            retained["commission"] += fee - share
             retained["repairs"] += repair
             portions = split(amount - fee - repair, agreement["owners"])
         for uid, value in sorted(portions.items()):
@@ -194,6 +232,6 @@ def allocations(invoice, agreement):
                 recipients.append({"lineId": digest([invoice["id"], index, uid]), "recipientUid": uid,
                                    "role": "broker" if kind in ("brokerage", "visit") else "owner",
                                    "component": index, "kind": kind, "amountPaise": value, "releaseAtMs": due})
-        retained_by_component.append({key: retained[key] - before[key] for key in retained if retained[key] != before[key]})
+        retained_by_component.append({key: retained[key] - before.get(key, 0) for key in retained if retained[key] != before.get(key, 0)})
     require(sum(row["amountPaise"] for row in recipients) + sum(retained.values()) == invoice["amountPaise"], "Allocation does not balance.")
     return recipients, retained, retained_by_component

@@ -84,6 +84,13 @@ class FinanceBase:
             "lineId", "recipientUid", "kind", "amountPaise", "reversedPaise", "state", "releaseAtMs", "recipientSettlementId")}
             , "retryCount": len(row.get("retryRequests", []))}
             for row in transfers if operator or row.get("recipientUid") == uid]
+        if (operator or uid == invoice.get("brokerUid")) and invoice.get("planCreated") and invoice.get("commissionBps") is not None:
+            result.update({"commissionBps": invoice["commissionBps"],
+                           "commissionPaise": record(invoice.get("retained")).get("commission")})
+        if (operator or uid == invoice.get("brokerUid")) and invoice.get("planCreated") and invoice.get("brokerShareBps") is not None:
+            result["brokerShareBps"] = invoice["brokerShareBps"]
+            result["brokerSharePaise"] = sum(row["amountPaise"] - row.get("reversedPaise", 0)
+                                             for row in transfers if row.get("role") == "broker" and row.get("state") != "cancelled")
         if payer or operator:
             result.update({key: invoice.get(key) for key in (
                 "amountPaise", "refundedPaise", "lines", "orderId", "gatewayPaymentId", "gatewayFeePaise", "gatewayTaxPaise")})
