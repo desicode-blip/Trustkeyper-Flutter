@@ -113,6 +113,34 @@ test('a failed first import can resume without replacing the saved value',async(
   assert.equal(resumed.calls.filter(([,m])=>m==='POST').length,1);
 });
 
+test('stored recipient review requires a private file before any secret reads',async()=>{
+  const ctx = setup();
+  const reviewArgs = [args[0], '--review-recipients'];
+  await assert.rejects(execute(reviewArgs,env,ctx));
+  await assert.rejects(execute(reviewArgs,{...env,TRUSTKEYPER_ROUTE_REVIEW_FILE:__filename},ctx));
+  assert.deepEqual(ctx.calls,[]);
+});
+
+test('recipient review passes a pinned pair privately without reading a key file or writing',async t=>{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tk-live-check-'));
+  const file = path.join(folder, 'offline.json');
+  fs.writeFileSync(file, '{}');
+  t.after(()=>{ fs.unlinkSync(file); fs.rmdirSync(folder); });
+  const ctx = setup({existing:{[id]:{value:pair[0]},[secret]:{value:pair[1]}}});
+  ctx.read = ()=>assert.fail('unexpected export access');
+  ctx.review = (loaded,settings)=>{
+    assert.deepEqual(loaded,pair);
+    assert.equal(settings.TRUSTKEYPER_ROUTE_REVIEW_FILE,file);
+    return {reviewComplete:false, payoutAuthorized:false};
+  };
+  const result = await execute([args[0],'--review-recipients'],{...env,TRUSTKEYPER_ROUTE_REVIEW_FILE:file},ctx);
+  assert.equal(result.payoutAuthorized,false);
+  assert.deepEqual(ctx.calls.map(([,method])=>method),['GET','GET']);
+  assert.ok(ctx.calls.every(([url])=>url.startsWith(base)));
+});
+
 test('a conflicting shared key blocks both writes',async()=>{
   for (const item of [{value:'different'}, {labels:{integration:'trustkeyper-production'}, value:'different'}]) {
     const ctx = setup({existing:{[secret]:item}});

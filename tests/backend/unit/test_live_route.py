@@ -1,5 +1,7 @@
 """Offline only. The reader always uses our fake transport in successful cases."""
 import hashlib
+from io import StringIO
+import sys
 import json
 from pathlib import Path
 import runpy
@@ -218,6 +220,27 @@ def test_key_pin_required():
     for key, pin in ((KEY, "a" * 64), (KEY.replace("live", "test"), PIN), (None, None)):
         with pytest.raises(FinanceError):
             LiveRouteReader(key, "x" * 24, pin)
+
+
+async def test_cli_private_pipe_runs_only_approved_reader(tmp_path, case, monkeypatch):
+    run = runpy.run_path(str(CLI))["run"]
+    args = ["--project=trustkeyper", "--read-only", "--private-pipe"]
+    path = tmp_path / "recipient.json"
+    path.write_text(json.dumps(case.data))
+    env = {"TRUSTKEYPER_ROUTE_REVIEW_FILE": str(path), "TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256": PIN}
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps([KEY])))
+    with pytest.raises(FinanceError):
+        await run(args, env)
+    assert not case.calls
+
+    def build_reader(key, secret, pin):
+        return LiveRouteReader(key, secret, pin, fetcher=case.reader._fetch)
+
+    monkeypatch.setitem(run.__globals__, "LiveRouteReader", build_reader)
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps([KEY, "x" * 24])))
+    result = await run(args, env)
+    assert len(case.calls) == 9 and result["readOnly"] and not result["payoutAuthorized"]
+    assert KEY not in json.dumps(result)
 
 
 async def test_cli_requires_private_unique_input_and_explicit_target(tmp_path, case):

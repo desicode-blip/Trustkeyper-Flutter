@@ -42,10 +42,9 @@ For Live readiness I need these specific decisions/evidence from you:
    property/contract roles and completed secure Razorpay bank/name onboarding.
    Engineering will capture provider account/product references privately.
    Existing legacy Test fixtures are not real verified beneficiaries.
-5. Confirm who can complete the merchant OTP directly in Razorpay. The
-   dashboard supports a dedicated Live secret for TrustKeyper. Engineering
-   can provision it after Ajay approves. Leave the existing Primary secret
-   and webhook intact. No credentials or OTPs should be sent in chat.
+5. The dedicated Live credential is already stored and verified. Please
+   leave the original secret and webhook in place. You do not need to find
+   a key, send an OTP or create a separate fee settlement.
 6. Name payout/bank-change/refund/dispute approvers, reconciliation/support owner,
    approval limits and the reserve/float and recovery policy for fees, failed
    payouts, settled-fund refunds and chargebacks. Confirm tax/invoicing/withholding
@@ -55,5 +54,6 @@ Engineering can generate Test orders, signatures/webhook configuration,
 synthetic contracts, exact splits and audit records. Razorpay must enable
 restricted products and issue valid onboarding references; we cannot generate
 commercial approval, legal consent, real KYC or negotiated rates. Real bank/KYC
-data stays in Razorpay/private company channels. Ajay's separate approval is
-required for the concrete production credential/deployment and real-money test.
+data stays in Razorpay/private company channels. Ajay approved the dedicated
+Live API credential. Production deployment, webhook setup and real-money
+acceptance still require separate approval.

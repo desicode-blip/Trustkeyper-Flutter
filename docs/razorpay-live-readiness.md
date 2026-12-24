@@ -18,12 +18,23 @@ Do not change the existing subscription or rotate that secret.
 
 The separate Public keys and Secrets sections confirm that this merchant
 supports [multiple API secrets](https://razorpay.com/docs/payments/dashboard/account-settings/api-key-secrets).
-The original secret is no longer required for this setup. The operator can
-generate an independent secret for the same merchant after explicit approval.
-It carries Live API authority even if it is initially used only for lookups.
-A new secret does not change the merchant's product permissions.
+Ajay approved a separate secret. The dashboard confirmed both Primary
+and TrustKeyper Production were active with the original public key. The
+existing webhook retained its prior update time and three events. Do not
+repeat provisioning or rotate Primary.
 
-### Provisioning after credential approval
+### Verified credential storage on 24 December 2026
+
+The production project `trustkeyper` has one enabled version each of
+`RAZORPAY_LIVE_KEY_ID` and `RAZORPAY_LIVE_KEY_SECRET`. There were no
+additional secret-level IAM bindings. A fresh read from Secret Manager
+authenticated GET requests to the Live orders and transfers endpoints.
+This proves read access only. No checkout, beneficiary creation, transfer,
+refund, settlement or Live webhook was attempted. The 99 production functions
+inspected did not reference either new credential. The active Firestore rules
+had a default deny rule and no explicit Live ledger matches.
+
+### Initial provisioning procedure (already completed)
 
 1. Confirm the Paravent / TrustKeyper account, Live mode, approved site and
    the independent public ID fingerprint described below. Set the private
@@ -123,12 +134,12 @@ payment release approval or bank credit.
 | Visit webhook | One enabled staging configuration with `payment.captured`, `order.paid`, `refund.created`, `refund.processed`, `refund.failed`; read-only configuration lookup HTTP 200. No configuration changed in this audit. This is not a Route settlement webhook or rent acceptance test. |
 | Rent webhook | Added the missing dedicated **TEST** subscription to the deployed staging `razorpayTestWebhook`: `payment.captured`, `order.paid`, `payment.failed`. Registration and enabled events verified; unsigned request rejected with HTTP 400 and signed no-op event accepted with HTTP 200. A genuine rent-payment delivery/capture through this handler is still unverified. Other subscriptions were retained. |
 | Beneficiaries | Route dashboard has seven linked accounts: four show Activated and three show Contact Support. Two explicitly labelled Test owner/broker candidates were fetched with staging TEST credentials: HTTP 200, matching IDs, `type=route`, `status=created`. Engineering has their private references. No real app-identity binding, matching product activation or current bank/name verification was established. Saved app bank/UPI preferences do not establish a Route beneficiary. |
-| Live merchant | **Verified:** legal business Paravent, customer-facing brand Trustkeyper, merchant activated 22 July 2026 with Complete account access. `https://trustkeyper.com/` is Approved. The Live public key and masked secret are Active; no Live secret was revealed, created, rotated or installed. No new merchant account or KYC restart is needed based on this evidence. |
+| Live merchant | **Verified:** legal business Paravent, customer-facing brand Trustkeyper, merchant activated 22 July 2026 with Complete account access. `https://trustkeyper.com/` is Approved. Primary and the dedicated TrustKeyper Production secret are both active. No new merchant account or KYC restart is needed based on this evidence. |
 | Live webhook | The sole existing Live subscription targets a separate application. There is no dedicated TrustKeyper Live subscription in the inspected list. The other application's integration was not changed. |
-| Live credential storage | Read-only Secret Manager metadata for the existing `trustkeyper` project lists only the three `RAZORPAY_TEST_*` secrets, with no further results page. No Live credential values were accessed. This inspection does not select or approve a production deployment target. |
+| Live credential storage | The separate Live pair is stored and verified in `trustkeyper`. The three existing Test secrets remain separate. |
 | Contract pricing | No merchant-specific agreed PG/Route fee schedule was established from the inspected settings, onboarding support history, repository or reviewed connected work-mail search. Do not apply advertised/example rates as the account's contract. |
 | End-to-end payouts | Staging Test orchestration is now implemented: [design and recovery](test-finance.md), [current deployment/acceptance receipt](test-finance-release.md). Live release and real bank settlement remain blocked. |
-| Production | No production application, rules, secrets, provider settings or money changed during this audit. Staging remains Test-only. |
+| Production | Only the approved new API credential and its storage changed. Production application, rules, existing subscription and payouts were untouched. Staging remains Test-only. |
 
 The former checker read secrets from `trustkeyper`. It now rejects that target
 before authentication and is limited to `trustkeyper-app-staging`. It accepts a
@@ -189,10 +200,10 @@ creation, transfers, releases or refunds. It does not read Firestore or establis
 that a bank belongs to a user. Confirm identity, consent, roles, contract
 revision and bank ownership against the authoritative records separately.
 
-1. Use an approved private environment and the existing merchant's Live
-   credentials. Inject `TRUSTKEYPER_RAZORPAY_LIVE_KEY_ID` and
-   `TRUSTKEYPER_RAZORPAY_LIVE_KEY_SECRET` from secure storage for this process
-   only. Do not use Web or Flutter configuration, logs, shell history or Git.
+1. Use a trusted checkout and the authorized company Firebase CLI login
+   with Secret Manager read access. The Node command reads the pair directly
+   from the production project and pipes it to the isolated Python reviewer.
+   No credential file, manual key copy or client-side configuration is needed.
    Obtain `TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256` independently from the
    reviewed TrustKeyper dashboard key ID (lowercase SHA-256 hex of the exact
    public ID, UTF-8, no newline). Deriving it from an unverified input defeats
@@ -202,11 +213,12 @@ revision and bank ownership against the authoritative records separately.
    the linked account from the merchant dashboard and the product and bank
    references from approved onboarding records. Never supply raw bank details.
    The angle brackets below mark placeholders.
-3. From the repository root, run the command below using the backend Python
-   environment with no emulator or staging project selected.
+3. From the repository root, run the command below using Node with the
+   Firebase CLI module installed and the backend virtual environment in
+   `functions/venv`. Unset any emulator or staging project selection.
 
 ```sh
-python scripts/review-live-route.py --project=trustkeyper --read-only
+node scripts/live-merchant.cjs --project=trustkeyper --review-recipients
 ```
 
 A single owner or broker can be reviewed before the contract is available.
@@ -277,7 +289,7 @@ through Razorpay's secure onboarding, not source control or chat.
 | Merchant/activation | **Already verified in the dashboard:** Paravent / Trustkeyper, activated with Complete access and the TrustKeyper website approved. Aman only needs to confirm any changed legal/business scope and the intended production app/domain if it differs from the approved website. | Do not ask Aman to recreate this merchant or repeat completed KYC. Account activation is distinct from business sign-off for the new money flow. |
 | Route eligibility/use case | Route is accessible and existing linked accounts are present. Confirm the merchant's provider approval/declaration covers our rent, deposit, broker and visit-fee flow, including intended overseas-tenant payment methods; supply an existing approval reference rather than requesting activation from scratch. | The public Route eligibility page currently specifies domestic turnover **over ₹40 lakh** or export turnover **over ₹5 lakh**, plus payer-payee transparency evidence. Do not infer approval for long-term deposit custody from an enabled menu or manufacture declarations. |
 | First real owner and broker | Identify at least one consenting real owner and broker, their exact TrustKeyper app identities and contract/property roles, and completed provider bank/name verification. Engineering will capture and privately verify the correct provider account/product references from onboarding. Establish authority/verification procedure for later accounts and bank changes. | Existing Test candidate IDs have been found; Aman need not hunt for undisplayed product IDs. Their Test labels/legacy activation cannot authorize Live funds or a client-editable bank preference. Bank details remain with the provider/private records. |
-| Dedicated Live credential | Confirm the authorized operator for OTP verification. Engineering can provision a separate secret following Ajay's approval. | The merchant supports multiple secrets. The existing integration and Primary secret can remain unchanged. |
+| Dedicated Live credential | Completed. No action required from Aman. | Primary remained active and the new credential passed authenticated read checks. |
 | Destination and coverage | Bank settlement for initial sandbox tests; approve bank-only initial launch or separately request provider VPA capability. Confirm Indian INR destinations versus any intended foreign beneficiaries. | Bank holds and immediate VPA settlement differ. Global SMS/OTP does not activate international payment methods or foreign-bank payouts. |
 | Owner contract | Exact fee percentage **and calculation base**, GST-inclusive/exclusive treatment, effective contract revision, explicit co-owner percentages/amounts and approved repair deductions. Confirm target payout date, cutoff, bank holidays and failed-settlement procedure. | Historical requirements say a 5–20% contractual fee and the 7th payout; 5% is not a global default, and equal co-owner splits cannot be inferred. |
 | Brokerage and visit fees | Who pays brokerage (owner/tenant/split), how it is collected, total and each payer's share, when earned/released, cancellation/no-show treatment, and how provider fees reduce or do not reduce the broker entitlement. Confirm signed-original and move-in gates. | The current first tenant invoice is rent + deposit + maintenance, with no brokerage. A funding source is required; the security deposit cannot silently fund brokerage. Visit-fee Test entitlements are not bank transfers. |
@@ -285,12 +297,10 @@ through Razorpay's secure onboarding, not source control or chat.
 | Commercial schedule | Merchant-specific signed offer or dashboard rate card: PG by payment method, Route transfer fees/basis/minimums, taxes, settlement/instant/VPA charges, verification fees, refunds/reversals/returns, disputes/chargebacks, setup/annual/platform fees **where applicable**, and any waiver/negotiated duration. | Exact costs and margin cannot be established from public examples. Identify who absorbs each cost and who invoices whom. An accountant should confirm applicable GST/withholding treatment. |
 | Operations/sign-off | Named approvers for payouts, bank changes, refunds and disputes; thresholds, reserve/float source, recovery for insufficient balance or settled funds, daily reconciliation owner and support escalation. Explicit written approval of the final money-flow specification. | Failures/refunds can occur after a beneficiary was paid. An unverified callback or manual paid flag cannot authorize release. |
 
-Aman does not need to send API secrets to the developer in a message. Once the
-correct merchant, deployment target and concrete credential operation are
-approved, its authorized owner can provision the intended Live credentials by
-the approved secure process; engineering will wire Secret Manager and a
-dedicated Live webhook. Live credentials must never enter Flutter assets,
-Git, screenshots, release notes or test-mode secrets.
+The API credentials are in Secret Manager. Aman does not need to send them
+to engineering. The dedicated Live webhook requires a separate signing
+secret. Keep all credentials out of Flutter assets, Git, screenshots,
+release notes and Test settings.
 
 Ajay's separate approval remains necessary for the **concrete production
 release/credential operations and controlled real-money acceptance**. Aman's

@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const {spawnSync} = require('node:child_process');
 const PROJECT = 'trustkeyper';
 const BASE = 'https://secretmanager.googleapis.com/v1/projects/' + PROJECT + '/secrets';
 const NAMES = ['RAZORPAY_LIVE_KEY_ID', 'RAZORPAY_LIVE_KEY_SECRET'];
@@ -51,10 +52,35 @@ async function token() {
   return result.access_token;
 }
 
-async function execute(args, env, {getToken = token, request = fetch, read = loadPrivateExport} = {}) {
+function reviewRecipients(pair, env) {
+  const python = path.join(ROOT, 'functions', 'venv',
+    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const script = path.join(ROOT, 'scripts', 'review-live-route.py');
+  const childEnv = {
+    TRUSTKEYPER_ROUTE_REVIEW_FILE: env.TRUSTKEYPER_ROUTE_REVIEW_FILE,
+    TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256: env.TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256,
+  };
+  for (const name of ['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'LANG']) {
+    if (process.env[name]) childEnv[name] = process.env[name];
+  }
+  // The trusted child returns only the existing allowlisted, read-only review.
+  // No credential file, shell arguments, inherited secrets or stderr forwarding.
+  const child = spawnSync(python, ['-I', script, '--project=trustkeyper', '--read-only', '--private-pipe'], {
+    cwd: ROOT, encoding: 'utf8', windowsHide: true, shell: false, timeout: 180000,
+    env: childEnv, input: JSON.stringify(pair), maxBuffer: 128 * 1024,
+  });
+  ensure([0, 1].includes(child.status));
+  const report = JSON.parse(child.stdout);
+  ensure(report.readOnly === true && report.mode === 'live' && report.payoutAuthorized === false);
+  return {...report, reviewComplete: child.status === 0};
+}
+
+async function execute(args, env, {
+  getToken = token, request = fetch, read = loadPrivateExport, review = reviewRecipients,
+} = {}) {
   const [project, action] = args;
   ensure(args.length === 2 && project === '--project=' + PROJECT &&
-    ['--verify-stored', '--check-export', '--create-only'].includes(action));
+    ['--verify-stored', '--check-export', '--create-only', '--review-recipients'].includes(action));
   ensure(['GCLOUD_PROJECT', 'GOOGLE_CLOUD_PROJECT'].every(k => !env[k] || env[k] === PROJECT));
   ensure(!Object.keys(env).some(k => env[k] && (k.endsWith('_EMULATOR_HOST') || k === 'FUNCTIONS_EMULATOR')));
   const pin = env.TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256;
@@ -76,9 +102,17 @@ async function execute(args, env, {getToken = token, request = fetch, read = loa
     ensure(version.name.endsWith('/secrets/' + name + '/versions/1'));
     return Buffer.from(version.payload.data, 'base64').toString('utf8');
   }
-  const pair = action === '--verify-stored' ?
+  if (action === '--review-recipients') {
+    const source = env.TRUSTKEYPER_ROUTE_REVIEW_FILE;
+    ensure(typeof source === 'string' && path.isAbsolute(source));
+    const relative = path.relative(ROOT, fs.realpathSync(source));
+    ensure(relative.startsWith('..' + path.sep) || path.isAbsolute(relative));
+    ensure(fs.statSync(source).isFile() && fs.statSync(source).size <= 128 * 1024);
+  }
+  const pair = ['--verify-stored', '--review-recipients'].includes(action) ?
     [await stored(NAMES[0]), await stored(NAMES[1])] : read(env.TRUSTKEYPER_LIVE_EXPORT_FILE);
   verifyPair(pair, pin);
+  if (action === '--review-recipients') return review(pair, env);
   async function lookup(resource) {
     const res = await request('https://api.razorpay.com/v1/' + resource + '?count=1&skip=0', {
       method: 'GET', redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -127,7 +161,7 @@ module.exports = {parseExport, execute};
 if (require.main === module) {
   execute(process.argv.slice(2), process.env).then(result => {
     console.log(JSON.stringify(result));
-    if (result.transferAccess !== 'readable') process.exitCode = 1;
+    if (result.reviewComplete === false || result.transferAccess === 'denied') process.exitCode = 1;
   }).catch(() => {
     console.error('Live setup incomplete. Check the project, private export, approved key fingerprint and access. Inspect existing versions before retrying.');
     process.exitCode = 2;

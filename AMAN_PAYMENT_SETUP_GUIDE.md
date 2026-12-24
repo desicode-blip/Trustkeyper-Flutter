@@ -128,7 +128,7 @@ TrustKeyper; existing `tk2` code/scheme identifiers are internal project names.
 | Live use-case approval | Merchant owner confirms provider approval covers rent, deposit custody/holding duration, brokerage, visit fees and intended overseas payment methods | Written provider/business decision |
 | Business money-flow policy | Approve owner fee and base, co-owner shares, maintenance/repairs, brokerage/consultancy payers, release dates, signing/move-in authority, refunds and deposit deductions | Versioned approved specification |
 | First real owner and broker | Consenting participants sign in for their UIDs and complete provider-managed bank/name/KYC onboarding for the correct contract roles | Razorpay/private beneficiary records |
-| Original Live credential source | Authorized owner locates the existing saved secret or secure-store reference; secret is masked in the dashboard | Approved private secret store, never chat/Git |
+| Live API credential | Provisioned and verified against both order and transfer reads on 24 December 2026 | Google Secret Manager in the production project. No key handoff required. |
 | Finance operations | Name payout/bank-change/refund/dispute approvers, reconciliation/support owner, limits and reserve/recovery policy; accountant confirms tax/invoicing treatment | Written operating policy and business/compliance sign-off |
 
 The activated merchant and approved website were already checked. Aman is not
@@ -215,11 +215,11 @@ Test/Live mode. New keys are generated there by authorized users. The secret
 must be saved privately at creation; it is not subsequently displayed in full.
 See [Razorpay API keys](https://razorpay.com/docs/payments/dashboard/account-settings/api-keys).
 
-For this merchant, an active Live key already exists and another integration
-uses the merchant. Locate the existing approved private secret first. Missing
-access is not permission to regenerate/rotate that shared credential. Any new
-Live secret/rotation needs its own approved operation and coordination with
-every affected integration; no Live credential operation is requested here.
+On 24 December 2026, engineering verified the dedicated TrustKeyper Production
+secret in Google Secret Manager. Both it and Primary remained active with the
+same public key. The existing webhook remained enabled and unchanged. Keep
+these credentials out of the mobile app. Use the [read-only operator procedure](docs/razorpay-live-readiness.md#private-operator-check)
+for approved recipient checks. Successful reads do not authorize a payout.
 
 The currently used staging secret **names**, not their values, are:
 
@@ -367,12 +367,11 @@ Composite Test onboarding support reference/status:
 Approved rent/deposit/broker/visit use-case reference:
 Owner fee/base, shares, brokerage/consultancy payers and release/refund policy:
 Real participant onboarding status (details remain with provider):
-Approved private source/reference for the original Live secret (not its value):
 Named finance approvers, reserve/recovery owner and business/compliance sign-off:
 Mac/iOS build/device result:
 ```
 
 Only the staging UID/approved role and valid Test fixture configuration are
 needed to use the existing synthetic Test workspace. The remaining decisions
-are for Live readiness. Ajay's separate approval of the concrete production
-credentials/deployment and real-money acceptance is still required.
+are for Live readiness. The API credential is provisioned. Ajay's approval for
+production deployment, webhook changes and real-money acceptance is still required.

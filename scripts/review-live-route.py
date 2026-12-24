@@ -23,7 +23,9 @@ def unique_fields(pairs):
 
 
 async def run(args, env):
-    require(args == ["--project=trustkeyper", "--read-only"], "Explicit Live review target required.")
+    expected = ["--project=trustkeyper", "--read-only"]
+    use_pipe = args == [*expected, "--private-pipe"]
+    require(args == expected or use_pipe, "Explicit Live review target required.")
     for key in ("GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"):
         require(env.get(key, "trustkeyper") == "trustkeyper", "Conflicting Firebase project.")
     require(not any(v for k, v in env.items() if k.endswith("_EMULATOR_HOST")
@@ -33,10 +35,12 @@ async def run(args, env):
             and source.stat().st_size <= 128 * 1024, "Use a private review file outside the checkout.")
     request = json.loads(source.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
     validate_review(request)
-    reader = LiveRouteReader(
-        env.get("TRUSTKEYPER_RAZORPAY_LIVE_KEY_ID"), env.get("TRUSTKEYPER_RAZORPAY_LIVE_KEY_SECRET"),
-        env.get("TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256"),
-    )
+    if use_pipe:
+        pair = json.loads(sys.stdin.read(1024))
+        require(isinstance(pair, list) and len(pair) == 2, "Expected two private credential fields.")
+    else:
+        pair = [env.get("TRUSTKEYPER_RAZORPAY_LIVE_KEY_ID"), env.get("TRUSTKEYPER_RAZORPAY_LIVE_KEY_SECRET")]
+    reader = LiveRouteReader(*pair, env.get("TRUSTKEYPER_APPROVED_LIVE_KEY_SHA256"))
     return await review(reader, request)
 
 
