@@ -13,12 +13,12 @@ import '../features/document_requests/presentation/recipient_document_layout.dar
 import '../tk2/tk2_cloud.dart';
 import '../tk2/tk2_customer.dart';
 import '../tk2/tk2_deal.dart';
-import '../tk2/tk2_deal_screens.dart' show saveTk2PrivateFile;
 import '../tk2/tk2_designs.dart';
 import '../tk2/tk2_store.dart';
 import '../tk2/tk2_widgets.dart';
 import 'tkweb_auth.dart';
 import 'tkweb_deal.dart';
+import 'tkweb_gate_pass.dart';
 import 'tkweb_session.dart';
 
 /// Tenant steps on the web's own screens, in order (index = step number in
@@ -510,8 +510,13 @@ class _TkwStepState extends State<TkwStep> {
           ),
           action: ('Add to Google Calendar', Icons.calendar_month_outlined, () => launchUrl(_calendar(at), mode: LaunchMode.externalApplication)),
         ),
-        if (Tk2Cloud.isPrivateFile(v.gatePass))
-          OnbRow(icon: Icons.badge_outlined, title: 'Gate pass', subtitle: 'Tap to save', onTap: () => saveTk2PrivateFile(context, v.gatePass)),
+        if (Tk2Cloud.isPrivateFile(v.gatePass) && v.gatePass.startsWith('tk2/visits/${v.id}/'))
+          OnbRow(
+            icon: Icons.badge_outlined,
+            title: 'Gate pass',
+            subtitle: 'View or save',
+            onTap: () => Navigator.of(context).push(_route(TkwGatePass(path: v.gatePass))),
+          ),
         // 3. Where
         _block(
           'Where',

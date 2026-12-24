@@ -12,9 +12,15 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import 'gate_pass_read_stub.dart' if (dart.library.js_interop) 'gate_pass_read_web.dart';
 import 'tk2_auth_error.dart';
 import 'tk2_link.dart';
 import 'tk2_store.dart';
+
+class PrivateFileError implements Exception {
+  const PrivateFileError(this.status);
+  final int status;
+}
 
 /// TrustKeeper 2 backend (Firebase). OFF unless the app is built with the
 /// staging settings, e.g. `--dart-define-from-file=tk2_cloud.json`
@@ -258,17 +264,23 @@ class Tk2Cloud {
   static Future<Uint8List> readPrivateFile(String path, {int maxBytes = 10 * 1024 * 1024}) async {
     if (!isPrivateFile(path)) throw ArgumentError('Invalid TK2 file path');
     final token = await auth.currentUser?.getIdToken();
-    if (token == null) throw StateError('Sign in to open this file');
+    if (token == null) throw const PrivateFileError(401);
     final endpoint = '/v0/b/$_bucket/o/${Uri.encodeComponent(path)}?alt=media';
     final uri = Uri.parse('${_emulator.isEmpty ? 'https://firebasestorage.googleapis.com' : 'http://$_emulator:9199'}$endpoint');
+    if (kIsWeb && path.startsWith('tk2/visits/')) {
+      final (status, data) = await readGatePassBytes(uri, token, maxBytes);
+      if (status != 200) throw PrivateFileError(status);
+      return data;
+    }
     final client = http.Client();
     try {
       final request = http.Request('GET', uri)..headers['Authorization'] = 'Firebase $token';
       final response = await client.send(request).timeout(const Duration(seconds: 30));
-      if (response.statusCode != 200 || (response.contentLength ?? 0) > maxBytes) throw StateError('File unavailable');
+      if (response.statusCode != 200) throw PrivateFileError(response.statusCode);
+      if ((response.contentLength ?? 0) > maxBytes) throw const PrivateFileError(413);
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response.stream.timeout(const Duration(seconds: 30))) {
-        if (bytes.length + chunk.length > maxBytes) throw StateError('File is too large');
+        if (bytes.length + chunk.length > maxBytes) throw const PrivateFileError(413);
         bytes.add(chunk);
       }
       return bytes.takeBytes();
