@@ -210,17 +210,26 @@ class Tk2Cloud {
 
   /// Uploads photos that are still files on this device and returns the
   /// listing with web addresses in their place.
-  static Future<Tk2Listing> uploadPhotos(Tk2Listing l) async {
+  static Future<Tk2Listing> uploadPhotos(Tk2Listing l, {String? ownerInviteId}) async {
     if (l.photos.every((p) => p.startsWith('http'))) return l;
+    final folder = ownerInviteId == null ? 'tk2/listings/${l.id}' : 'tk2/ownerPhotos/$ownerInviteId';
     final out = <String>[];
     for (final p in l.photos) {
       if (p.startsWith('http')) {
         out.add(p);
         continue;
       }
-      out.add(await _upload('tk2/listings/${l.id}/${_name()}', p));
+      final file = XFile(p);
+      final bytes = await file.readAsBytes();
+      validateListingPhoto(bytes, file.mimeType);
+      out.add(await _put('$folder/${_name()}', bytes, file.mimeType));
     }
     return l.copyWith(photos: out);
+  }
+
+  static void validateListingPhoto(Uint8List bytes, String? hint) {
+    if (bytes.length > 10 * 1024 * 1024) throw const FormatException('photo-too-large');
+    if (bytes.isEmpty || !_type(bytes, hint).startsWith('image/')) throw const FormatException('invalid-photo');
   }
 
   /// "Link to upload photos": anyone with the link adds a photo to the

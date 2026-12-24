@@ -216,26 +216,35 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(jpeg|png|webp|heic)');
     }
 
-    // House photos are public (tenants see them from the link). The broker of
-    // the listing, or the owner who added it, uploads them.
+    // House photos are public via listing links. Storage can consult only two
+    // Firestore documents per request. signedIn() already checks the user.
     match /tk2/listings/{listingId}/{file} {
-      function listing() {
-        return firestore.get(/databases/(default)/documents/tk2Listings/$(listingId)).data;
-      }
-      function managesPhotos() {
-        let data = listing();
-        return request.auth.uid == data.brokerUid || (
-          request.auth.uid == data.get('ownerUid', '') && data.get('inviteId', null) is string
-          && approvedInvite(data.inviteId, data.brokerUid));
-      }
-      function approvedInvite(id, brokerUid) {
-        let invite = firestore.get(/databases/(default)/documents/tk2Invites/$(id)).data;
-        return invite.brokerUid == brokerUid && invite.get('recipient', '') != ''
-          && invite.get('ownerUid', '') == request.auth.uid && invite.get('listingId', null) in [null, listingId];
+      function listingBroker() {
+        return firestore.get(/databases/(default)/documents/tk2Listings/$(listingId)).data.brokerUid == request.auth.uid;
       }
       allow read: if true;
-      allow create, update: if signedIn() && tk2Image() && managesPhotos();
-      allow delete: if signedIn() && managesPhotos();
+      allow create, update: if signedIn() && tk2Image() && listingBroker();
+      allow delete: if signedIn() && listingBroker();
+    }
+
+    // The verified owner uploads before the atomic listing + invite commit.
+    // Never let a pending invite overwrite another listing's files.
+    match /tk2/ownerPhotos/{inviteId}/{file} {
+      function invite() {
+        return firestore.get(/databases/(default)/documents/tk2Invites/$(inviteId)).data;
+      }
+      function pendingOwner() {
+        let data = invite();
+        return data.get('ownerUid', '') == request.auth.uid && data.brokerUid != request.auth.uid
+          && data.get('recipient', '') != '' && data.get('listingId', null) == null;
+      }
+      allow create: if resource == null && signedIn() && tk2Image() && pendingOwner();
+      function participant() {
+        let data = invite();
+        return request.auth.uid in [data.brokerUid, data.get('ownerUid', '')];
+      }
+      allow get: if signedIn() && participant();
+      allow list, update, delete: if false;
     }
 
     function tk2Visit(id) {

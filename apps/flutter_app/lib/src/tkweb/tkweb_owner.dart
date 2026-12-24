@@ -385,7 +385,6 @@ class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
       await session.save();
       await Tk2Store.instance.sync?.submitOwnerListing(widget.houseId, a, name: session.name, contact: session.contact);
     } catch (e) {
-      debugPrint('owner submit failed: $e');
       if (!mounted) return;
       setState(() {
         sending = false;
@@ -702,9 +701,18 @@ String tkwOwnerDetailsText(Tk2Listing? l, Map<String, dynamic> a, String name, S
 
 /// Plain words for a failed owner submit, with what to do next.
 String tkwSubmitError(Object e) {
-  final t = e.toString();
-  if (t.contains('owner invite is required')) return 'This page was reloaded, so we lost the link. Open the link from your broker again; your answers are kept.';
-  if (t.contains('network') || t.contains('unavailable') || t.contains('offline')) return 'No internet right now. Check your connection and tap Save and submit again.';
-  if (t.contains('storage/') || t.contains('unauthorized')) return 'One of the photos could not be uploaded. Remove it, or use a JPG or PNG photo, and try again.';
-  return 'We could not save the house details. Tap Save and submit again. (${t.length > 80 ? t.substring(0, 80) : t})';
+  final t = e.toString().toLowerCase();
+  if (t.contains('photo-too-large')) return 'Each photo must be 10 MB or smaller. Go back to Photos and choose a smaller file.';
+  if (t.contains('invalid-photo') || t.contains('invalid-format')) return 'Go back to Photos and choose a valid photo, such as a JPG or PNG.';
+  if (t.contains('owner invite is required') || t.contains('unauthenticated')) {
+    return 'Open the original link and sign in with the phone number or email your broker invited.';
+  }
+  if (t.contains('network') || t.contains('unavailable') || t.contains('offline') || t.contains('retry-limit-exceeded')) {
+    return 'Check your connection and tap Save and submit again.';
+  }
+  if (t.contains('unauthorized') || t.contains('permission-denied')) {
+    return 'We could not verify access. Open the original link with the invited account. If this continues, ask your broker to check the invitation.';
+  }
+  if (t.contains('storage/')) return 'The photo upload failed. Tap Save and submit again. If this continues, contact TrustKeyper support.';
+  return 'We could not save the house details. Tap Save and submit again.';
 }

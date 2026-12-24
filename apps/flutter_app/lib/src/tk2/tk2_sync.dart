@@ -237,12 +237,12 @@ class Tk2Sync {
       inviteId: added?.inviteId,
     );
 
-    // Storage checks the listing's ownership. A new draft stays inactive until
-    // its photos and private answers have been saved.
-    if (listing.photos.any((p) => !p.startsWith('http')) && !(await ref.get(const GetOptions(source: Source.server))).exists) {
+    // Brokers need a listing for Storage authorization. Invited owners use
+    // their claimed invite, so no public draft is needed before the batch.
+    if (!owner && listing.photos.any((p) => !p.startsWith('http')) && !(await ref.get(const GetOptions(source: Source.server))).exists) {
       await ref.set(publicDoc(listing, active: false));
     }
-    final uploaded = await Tk2Cloud.uploadPhotos(listing);
+    final uploaded = await Tk2Cloud.uploadPhotos(listing, ownerInviteId: owner ? added!.inviteId : null);
     final batch = _db.batch()
       ..set(ref, publicDoc(uploaded, active: store.isActive(id)))
       ..set(_db.doc('tk2Private/$id'), {

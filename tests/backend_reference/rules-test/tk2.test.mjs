@@ -99,18 +99,43 @@ test('owner invite: a forwarded link cannot be opened or claimed with a differen
   await assertSucceeds(getDoc(doc(owner, invite)));
   await assertSucceeds(updateDoc(doc(owner, invite), { ownerUid: 'owner', ownerName: 'Hari' }));
   await assertFails(updateDoc(doc(db('stranger', emailProof), invite), { ownerUid: 'stranger' }));
-  const photo = 'tk2/listings/o1/photo.png';
+  const photo = 'tk2/ownerPhotos/bound/photo.png';
   const image = new Uint8Array([137, 80, 78, 71]);
   const ownerStorage = context('owner', emailProof).storage();
-  await assertFails(uploadBytes(ref(ownerStorage, photo), image, { contentType: 'image/png' }));
-  await assertSucceeds(setDoc(doc(owner, 'tk2Listings/o1'), { ...listing, active: false }));
-  await assertSucceeds(uploadBytes(ref(ownerStorage, photo), image, { contentType: 'image/png' }));
-  await assertFails(uploadBytes(ref(context('stranger').storage(), photo), image, { contentType: 'image/png' }));
+  const put = (storage, path, contentType = 'image/png') => uploadBytes(ref(storage, path), image, { contentType });
+  for (const uid of [null, 'broker', 'stranger']) {
+    await assertFails(put(context(uid).storage(), photo));
+  }
+  await assertFails(put(ownerStorage, 'tk2/listings/l1/foreign.png'));
+  await assertFails(put(ownerStorage, 'tk2/ownerPhotos/i1/unclaimed.png'));
+  await assertFails(put(ownerStorage, photo, 'application/pdf'));
+  await assertFails(uploadBytes(ref(ownerStorage, photo), new Uint8Array(10 * 1024 * 1024 + 1), {contentType: 'image/png'}));
+  const pause = paused => env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'users/owner'), {paused}));
+  await pause(true);
+  await assertFails(put(ownerStorage, photo));
+  await pause(false);
+  const revoked = 'tk2Invites/revoked';
+  await assertSucceeds(setDoc(doc(db('broker'), revoked), {brokerUid: 'broker', recipient: ownerEmail}));
+  await assertSucceeds(updateDoc(doc(owner, revoked), {ownerUid: 'owner'}));
+  await assertSucceeds(deleteDoc(doc(db('broker'), revoked)));
+  await assertFails(put(ownerStorage, 'tk2/ownerPhotos/revoked/photo.png'));
+  const ph = [];
+  for (const [path, type] of [[photo, 'image/png'], ['tk2/ownerPhotos/bound/second.jpeg', 'image/jpeg']]) {
+    await assertSucceeds(put(ownerStorage, path, type));
+    ph.push(await assertSucceeds(getDownloadURL(ref(ownerStorage, path))));
+  }
+  await assertFails(put(ownerStorage, photo));
+  await assertFails(getDownloadURL(ref(context('stranger').storage(), photo)));
   const batch = writeBatch(owner);
-  batch.set(doc(owner, 'tk2Listings/o1'), listing);
+  batch.set(doc(owner, 'tk2Listings/o1'), {...listing, ph});
   batch.set(doc(owner, 'tk2Private/o1'), { brokerUid: 'broker', ownerUid: 'owner', inviteId: 'bound', listing: { door: '402' } });
   batch.update(doc(owner, invite), { listingId: 'o1' });
   await assertSucceeds(batch.commit());
+  assert.deepEqual((await getDoc(doc(db(), 'tk2Listings/o1'))).data().ph, ph);
+  await assertSucceeds(getDownloadURL(ref(context('broker').storage(), photo)));
+  await assertFails(put(ownerStorage, 'tk2/ownerPhotos/bound/later.png'));
+  await assertSucceeds(put(context('broker').storage(), 'tk2/listings/o1/broker.png'));
+  await assertFails(put(ownerStorage, 'tk2/listings/o1/owner.png'));
   await assertFails(updateDoc(doc(owner, invite), { listingId: 'other' }));
   await assertFails(setDoc(doc(owner, 'tk2Listings/o2'), { ...listing, id: 'o2' }));
   await assertSucceeds(getDoc(doc(db('broker'), 'tk2Private/o1')));

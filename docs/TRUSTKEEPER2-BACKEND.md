@@ -92,8 +92,13 @@ How it fits together:
 | `tk2Visits/{id}/secret/code` | 4-digit visit code | **Tenant only** | Tenant, once |
 | `tk2Trips/{tenantUid}_{listingId}` | Tenant journey answers (step, liked, details) | Tenant; that broker | Tenant |
 
-Storage: `tk2/listings/{id}/…` holds house photos (public read; the broker or owner
-uploads). `tk2/visits/{id}/…` holds the gate pass (broker uploads; broker and tenant
+Brokers upload public house photos to `tk2/listings/{id}/…`. A verified owner
+can create photos under `tk2/ownerPhotos/{inviteId}/…` until submission. Storage
+checks the user and the invite within its two-document limit. The owner obtains
+download URLs for the public listing, then saves the listing, private answers
+and invite binding in one Firestore batch. Direct SDK reads require the owner
+or broker and directory listing is denied.
+`tk2/visits/{id}/…` holds the gate pass (broker uploads; broker and tenant
 read). `tk2/people/{uid}/…` holds private documents (owner only; not wired yet).
 
 Privacy rules the code and the rules enforce:
