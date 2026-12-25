@@ -58,7 +58,7 @@ Percentages are of the visit fee. **Razorpay and Route charges (and GST) come ou
 | --- | --- | --- | --- | --- |
 | Visit done | 0 | 95% | 5% | broker ₹475, platform ₹25 |
 | Tenant cancels | 10% | 50% | 40% | tenant ₹50, broker ₹250, platform ₹200 |
-| Broker cancels | 100% | 0 | bears Razorpay's charge now; keeps 100% of the broker's next paid visit | tenant ₹500; next visit platform ₹500, broker ₹0 |
+| Broker cancels | 100% | ₹0, and the next paid visit is free | ₹0 now, then 100% of that next visit | tenant ₹500 back; on the broker's next paid visit, broker ₹0 and platform ₹500 |
 
 - **Penalty visit:** the customer pays as usual, the broker earns nothing and the platform keeps it, which is how
   the platform recovers what it paid. In the broker's app it shows as one free visit.
