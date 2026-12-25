@@ -47,47 +47,40 @@ Answers to `AMAN_PAYMENT_SETUP_GUIDE.md` section 4, from Aman's own message on 2
    broker for payouts, and who approves payouts, bank changes, refunds and disputes. Aman says these will be run from the admin web panel. That panel is
    now built, see `docs/ADMIN-PORTAL.md`.
 
-### Visit-fee rules from Aman (25 Dec 2026)
+### Visit-fee rules from Aman (25 Dec 2026, simplified)
 
-From Aman's messages on 25 Dec. Aman asked for it to be simplified if it got complicated, so the coordinator
-simplified it. The lines marked *(simplified)* are not Aman's own words, and Aman may still change them.
-
-Percentages are of the visit fee. "4 hours" means 4 hours before the visit time, not after booking.
-**Razorpay and Route charges (and GST) always come out of the platform's part, never the broker's.**
+You asked for something simpler, so Aman gave these three rules on 25 Dec (06:32 UTC). They replace every earlier
+visit-fee rule, including the 4-hour limit and the 5% broker charge written here earlier the same day.
+Percentages are of the visit fee. **Razorpay and Route charges (and GST) come out of the platform's part.**
 
 | What happens | Tenant gets back | Broker gets | Platform gets | ₹500 visit |
 | --- | --- | --- | --- | --- |
 | Visit done | 0 | 95% | 5% | broker ₹475, platform ₹25 |
-| Tenant cancels 4+ hours before | 95% | 0 | 5% | tenant ₹475, platform ₹25 |
-| Tenant cancels under 4 hours before, or doesn't come *(simplified: same rule for both)* | 0 | 50% | 50% | broker ₹250, platform ₹250 |
-| Broker cancels 4+ hours before | 100% | 0, and owes 5% | 0 now, 5% from the broker's next paid visit | tenant ₹500; next visit broker ₹450, platform ₹50 |
-| Broker cancels under 4 hours before, or doesn't come *(simplified: same rule for both)* | 100% | 0 | pays Razorpay's charge; keeps 100% of the broker's next paid visit | tenant ₹500; next visit platform ₹500 |
+| Tenant cancels | 10% | 10% | 80% | tenant ₹50, broker ₹50, platform ₹400 |
+| Broker cancels | 100% | 0 | bears Razorpay's charge now; keeps 100% of the broker's next paid visit | tenant ₹500; next visit platform ₹500, broker ₹0 |
 
-- **Simplified late tenant cancel:** Aman said 10% back to the tenant, 50% broker, 50% platform, which adds up to
-  110%. The coordinator dropped the 10% and treated it like a no-show. Aman has been told and may change it.
-- **Aman's wording** for the broker's 4-hour cancel says the "owner" gets the full refund. We read that as the
-  customer (tenant).
-- **Penalty visit:** in the broker's app the next paid visit shows as one free visit with ₹0 earnings.
-- At Razorpay's listed rates (2% + GST per payment, Route 0.25% + GST per transfer), the platform's ₹25 on a
-  done ₹500 visit leaves about ₹11.80 before TrustKeyper's own GST. Check the merchant's actual rates.
+- **Penalty visit:** the customer pays as usual, the broker earns nothing and the platform keeps it, which is how
+  the platform recovers what it paid. In the broker's app it shows as one free visit.
+- *Coordinator's reading, not Aman's words:* there is no time limit, and not coming counts as cancelling, for both
+  the tenant and the broker.
 
 **Where the staging code differs** (`functions/backend/domain/payments/visit_payments.py`, `finance/model.py`,
-checked 25 Dec at 48976d1):
+checked 25 Dec):
 - Visit done: broker gets 100% (`brokerEntitlementPaise = amountPaise`). Should be 95%.
-- Tenant cancel: the window is 5 minutes after booking (`createdAtMs + 300_000`), refund 98%. Should be
-  4 hours before the visit time (`at`), refund 95%.
-- Tenant late cancel: refund 0 and broker 0, so the platform keeps 100%. Should be broker 50%, platform 50%.
-- Tenant no-show: broker 50%, platform 50%. **Already matches.**
-- Broker cancel: full refund, which matches, but there is no 5% charge carried to the next visit.
-- Broker no-show: there is no separate broker no-show status (the broker can only mark "cancelled"), and there is
-  no penalty visit. It needs a way for the tenant or admin to report it, and the penalty on the next paid visit.
+- Tenant cancel: refund 98% within 5 minutes of booking, otherwise 0, and the broker gets 0. Should be refund
+  10% and broker 10% at any time, with no 5-minute window.
+- Tenant no-show (broker marks "did not come"): broker 50%, platform 50%, refund 0. Should be the same as a tenant
+  cancel: tenant 10%, broker 10%, platform 80%.
+- Broker cancel: full refund, which matches. There is no penalty on the next paid visit yet.
+- Broker no-show: there is no status for it (the broker can only mark "cancelled"). It needs a way for the
+  tenant or admin to report it, then the same handling as a broker cancel.
 
 **To check with Razorpay:** can the visit payment be authorized at booking and captured only after the visit, so
 that a broker no-show is refunded at no cost? Razorpay's capture settings give a 3-day default maximum before an
 automatic refund. It doesn't say whether uncaptured payments are free, or whether this works with UPI.
 
 **Suggestions from the coordinator, not confirmed by Aman:**
-- Release the broker's money when the visit code is entered. For a tenant's late cancel or no-show, release it
+- Release the broker's money when the visit code is entered. For a tenant cancel or no-show, release it
   24 hours after the visit time, so either side can object in the admin portal.
 - If a penalty visit is cancelled and refunded, the penalty moves to the next paid visit.
 
