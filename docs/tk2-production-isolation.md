@@ -2,7 +2,7 @@
 
 ## Production inventory on 25 December 2026
 
-A read-only check found 99 active Node.js functions in `trustkeyper`. Staging had 121 active Python functions. Twelve production payment functions had all-traffic Direct VPC egress on the dedicated Mumbai subnet with one manual NAT address. No production function referenced either dedicated Live Razorpay API credential. The payment runtime had no direct Secret Manager accessor grant for those credentials, and the two dedicated webhook parameters were absent. Razorpay's allowlisting was reported by phone. Authenticated requests from that IP still need verification.
+A read-only check found 99 active Node.js functions in `trustkeyper`. Staging had 121 active Python functions. Twelve production payment functions had all-traffic Direct VPC egress on the dedicated Mumbai subnet with one manual NAT address. No production function referenced either dedicated Live Razorpay API credential. The payment runtime had no direct Secret Manager accessor grant for those credentials, and the two dedicated webhook parameters were absent. Razorpay confirmed the matching IP in writing in the resolved Integrations Support ticket. Authenticated requests from that IP still need verification.
 
 ## Before promotion
 

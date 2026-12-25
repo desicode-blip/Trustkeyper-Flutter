@@ -7,6 +7,23 @@ beneficiary onboarding, payment allocation, bank settlement or compliance.
 This file is a launch handoff, not approval to create credentials, activate a
 product, submit KYC, transfer money or deploy production.
 
+## IP confirmed on 25 December 2026
+
+The Paravent / TrustKeyper dashboard shows the Integrations Support case
+for Route Test onboarding HTTP 403 and pricing as resolved. Its last reply
+confirms that the requested production IPv4 address is active on Razorpay's
+allowlist. It matches the single manual NAT address in Mumbai. All twelve
+reviewed payment functions have all-traffic egress through that network.
+
+Support asked us to retry onboarding. The existing staging functions still
+use dynamic egress. Retrying there cannot verify the production address.
+The [private diagnostic](razorpay-static-egress.md) tests only Live reads.
+The original Test onboarding POST needs a separately approved, isolated
+Test-mode retry from the allowed IP. Never use a real beneficiary as a
+connectivity test or copy production secrets to staging. The ticket contained
+no merchant-specific rate card or written approval for holding rental funds.
+See [release boundaries](tk2-production-isolation.md) for the outstanding work.
+
 ## Live merchant check on 24 December 2026
 
 Razorpay listed the existing Integrations Support case as Active, with a

@@ -1,5 +1,23 @@
 # Message for Aman — draft, not sent
 
+## Short message for business approval
+
+Aman, Razorpay confirmed that our production IP is allowlisted. Engineering
+will handle the API retry. Please send written business and compliance
+approval for rent, consultancy and visit payments. For an example ₹20,000
+rent and ₹500 visit, please show what the tenant pays and how much the owner,
+broker and TrustKeyper each receive, including who absorbs payment fees and
+GST. Please confirm the commission base and rate, protection of the owner's
+rent, payout timing, refund and no-show rules, deposit custody and who can
+approve payouts or resolve disputes.
+
+Please share the applicable merchant pricing and evidence of Route approval
+for these uses if available. Identify a consenting broker and owner for secure
+onboarding through the private company process. No new manual fee settlement,
+password, OTP, key or bank information is needed in chat.
+
+## Detailed checklist
+
 Start with [the complete setup and generation guide](../AMAN_PAYMENT_SETUP_GUIDE.md).
 It includes the app/source links, exact Test steps, fee deductions, how to obtain
 each remaining item and a provider support draft.
@@ -20,10 +38,8 @@ For Live readiness I need these specific decisions/evidence from you:
 1. Confirm the existing Paravent / Trustkeyper Route approval covers rent,
    deposits, broker/visit fees, intended holding periods and any overseas tenant
    payment methods. The merchant and website are already activated/approved;
-   no new merchant or repeat KYC is requested. Ask Razorpay to enable composite
-   linked-account onboarding in Test mode: our documented synthetic request
-   returned HTTP 403 “Access is forbidden.” Engineering has the private request
-   reference; no API secret needs to be included in a support request.
+   no new merchant or repeat KYC is requested. Engineering will verify whether
+   the confirmed IP allowlisting resolves the previous Test onboarding 403.
 2. Share the currently applicable merchant fee schedule/standard plan (or an
    existing commercial offer if there actually is one): PG fees by
    payment method; Route fees and their basis/minimums; taxes; settlement/instant
