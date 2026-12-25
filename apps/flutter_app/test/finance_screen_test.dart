@@ -100,6 +100,9 @@ void main() {
 
       await refresh();
       expect(find.textContaining('below the ₹1'), findsOneWidget);
+      gateway.payout = 'refund_access_denied';
+      await refresh();
+      expect(find.textContaining('The transfer is paused'), findsOneWidget);
       gateway.payout = 'not_linked';
       await refresh();
       expect(find.textContaining('No Test account linked'), findsOneWidget);

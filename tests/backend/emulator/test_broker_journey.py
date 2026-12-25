@@ -107,3 +107,42 @@ async def test_concurrent_paid_confirmations_consume_a_single_cancellation_once(
     assert sorted(r["commissionPaise"] for r in rows) == [2500, 50000]
     assert (await store.read("tk2VisitPenalties/" + broker["uid"]))["waivers"] == 0
     client.close()
+
+
+async def test_staging_worker_finds_only_due_refunds_and_confirms_once():
+    from backend.domain.payments.visit_payments import RefundAccessDenied
+    from backend.infrastructure.repositories.finance_records import FinanceRepository
+
+    assert re.fullmatch(r"127\.0\.0\.1:[0-9]+", os.environ.get("FIRESTORE_EMULATOR_HOST", ""))
+    assert os.environ.get("GCLOUD_PROJECT", "").startswith("demo-")
+    client = AsyncClient(project="demo-trustkeyper-refund-retry", credentials=AnonymousCredentials())
+    store = FinanceRepository(Database(client))
+    suffix = uuid.uuid4().hex
+    await client.document("tk2Listings/" + suffix).set({
+        "brokerUid": "broker_" + suffix, "active": True, "fee": 10, "vf": 0, "vt": 23,
+    })
+    provider, now = Provider(), [NOW]
+    checkout = VisitPaymentService(store, provider, now=lambda: now[0])
+    request = {"requestId": suffix, "listingId": suffix, "name": "Test customer", "at": NOW + 120 * MINUTE}
+    started = await checkout.begin(AUTH, request)
+    provider.capture(started, fee=22, tax=3)
+    vid = started["id"]
+    await checkout.status(AUTH, {"paymentId": vid})
+    original = provider.create_refund
+
+    async def denied(*args):
+        raise RefundAccessDenied()
+
+    provider.create_refund = denied
+    result = await checkout.cancel(AUTH, {"visitId": vid, "status": "cancelled"})
+    assert result["visit"]["refundStatus"] == "pending"
+    assert await store.due_visit_refunds(now[0], 3) == []
+    now[0] += 5 * MINUTE
+    assert await store.due_visit_refunds(now[0], 3) == [vid]
+    provider.create_refund = original
+    await asyncio.gather(checkout.recover_refund(vid), checkout.recover_refund(vid))
+    assert provider.refund_posts == 1
+    assert (await store.read("tk2Visits/" + vid))["refundStatus"] == "processed"
+    assert await store.due_visit_refunds(now[0] + 3600000, 3) == []
+    assert len(await store.due(now[0], 3)) == 1
+    client.close()

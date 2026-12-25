@@ -519,6 +519,7 @@ class Tk2Visit {
     this.paymentMode = 'demo',
     this.paymentStatus = 'simulated',
     this.refundStatus = 'not_required',
+    this.refundIssue = '',
     this.refundAmountPaise = 0,
     this.brokerEntitlementPaise,
     this.commissionPaise,
@@ -557,6 +558,17 @@ class Tk2Visit {
   final String paymentMode;
   final String paymentStatus;
   final String refundStatus;
+  final String refundIssue;
+
+  String get pendingRefundMessage {
+    final amount = Tk2Store.moneyPaise(refundAmountPaise);
+    return switch (refundIssue) {
+      'provider_access_denied' => 'Razorpay blocked the $amount Test refund. We will check again automatically. Do not pay again.',
+      'review' => 'Support needs to check the $amount Test refund. Do not pay again.',
+      _ => 'Your $amount refund is pending. We will check again automatically.',
+    };
+  }
+
   final int refundAmountPaise;
   final int? brokerEntitlementPaise, gatewayFeePaise, commissionPaise;
   final String settlementStatus;
@@ -641,6 +653,7 @@ class Tk2Visit {
     paymentMode: paymentMode,
     paymentStatus: paymentStatus,
     refundStatus: refundStatus,
+    refundIssue: refundIssue,
     refundAmountPaise: refundAmountPaise,
     brokerEntitlementPaise: brokerEntitlementPaise,
     commissionPaise: commissionPaise,
@@ -667,6 +680,7 @@ class Tk2Visit {
     'paymentMode': paymentMode,
     'paymentStatus': paymentStatus,
     'refundStatus': refundStatus,
+    if (refundIssue.isNotEmpty) 'refundIssue': refundIssue,
     'refundAmountPaise': refundAmountPaise,
     'brokerEntitlementPaise': brokerEntitlementPaise,
     'commissionPaise': commissionPaise,
@@ -693,6 +707,7 @@ class Tk2Visit {
     paymentMode: json['paymentMode'] as String? ?? 'demo',
     paymentStatus: json['paymentStatus'] as String? ?? 'simulated',
     refundStatus: json['refundStatus'] as String? ?? 'not_required',
+    refundIssue: json['refundIssue'] as String? ?? '',
     refundAmountPaise: (json['refundAmountPaise'] as num?)?.toInt() ?? 0,
     brokerEntitlementPaise: (json['brokerEntitlementPaise'] as num?)?.toInt(),
     commissionPaise: (json['commissionPaise'] as num?)?.toInt(),

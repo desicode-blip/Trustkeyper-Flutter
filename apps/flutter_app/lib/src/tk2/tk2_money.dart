@@ -178,7 +178,7 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
         : '${v.upcoming ? 'Razorpay test capture confirmed; visit fee held in the test ledger.' : 'Visit ended. ${v.testAllocationLabel}.'} '
           '${v.adjustmentLabel.isEmpty ? '' : '${v.adjustmentLabel} '}'
           '${v.grossPolicy && v.gatewayFeePaise != null ? 'TrustKeyper covers the ${Tk2Store.moneyPaise(v.gatewayFeePaise!)} gateway fee including GST and any Route charges. ' : ''}'
-          'No real bank payout is made. Refund status: ${v.refundStatus.replaceAll('_', ' ')}.',
+          '${v.refundStatus == 'pending' ? v.pendingRefundMessage : 'Refund status: ${v.refundStatus.replaceAll('_', ' ')}.'} No real bank payout is made.',
     split: [
       (pilot ? 'Unverified pilot amount' : 'Test capture', amount),
       if (!pilot && v.gatewayFeePaise != null && !v.grossPolicy && v.status == VisitStatus.done)

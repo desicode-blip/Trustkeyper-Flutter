@@ -25,6 +25,11 @@ class VisitPaymentError(DomainError):
     pass
 
 
+class RefundAccessDenied(VisitPaymentError):
+    def __init__(self):
+        super().__init__("failed-precondition", "Razorpay denied Test refund access.")
+
+
 def fail(code, message):
     raise VisitPaymentError(code, message)
 
@@ -364,6 +369,7 @@ class VisitPaymentService:
                     "status": "cancelled",
                     "refundStatus": "pending",
                     "refundAmountPaise": payment["amountPaise"],
+                    "refundCheckAtMs": now + 300_000,
                     "changedAtMs": now,
                 }
             )
@@ -609,6 +615,7 @@ class VisitPaymentService:
                 "changedAtMs": now,
                 "refundAmountPaise": refund,
                 "refundStatus": "pending" if refund else "not_required",
+                **({"refundCheckAtMs": now + 300_000} if refund else {}),
                 "brokerEntitlementPaise": entitlement,
                 "settlementStatus": "test_only" if entitlement else "not_due",
             }
@@ -624,19 +631,99 @@ class VisitPaymentService:
             return {"reviewed": True}
         return await self._view(visit_id)
 
-    async def _refund(self, visit_id, visit):
+    async def _refund(self, visit_id, visit, *, recovery=False):
         if visit.get("refundStatus") == "processed":
             return
+        if not recovery and not visit.get("refundId") and visit.get("refundIssue") and visit.get("refundCheckAtMs", 0) > self.now():
+            return
+        try:
+            await self._confirm_refund(visit_id, visit, recovery=recovery)
+        except RefundAccessDenied:
+            # Cancellation is already committed. Report the refund separately.
+            await self._defer_refund(visit_id, "provider_access_denied")
+        except VisitPaymentError as exc:
+            if recovery or exc.code != "unavailable":
+                raise
+            await self._defer_refund(visit_id, "retry")
+
+    async def _defer_refund(self, visit_id, issue):
+        async def update(tx):
+            path = "tk2Visits/" + visit_id
+            latest = record(await tx.get(path))
+            if latest.get("refundStatus") != "pending":
+                return
+            attempts = min(5, latest.get("refundChecks", 0) + 1)
+            delay = min(3600_000, 300_000 * 2 ** (attempts - 1))
+            if issue == "review":
+                delay = 86400_000
+            tx.update(path, {"refundCheckAtMs": self.now() + delay,
+                             "refundChecks": attempts, "refundIssue": issue})
+        await self.store.transaction(update)
+
+    async def recover_refund(self, visit_id):
+        """Claim one due Test refund without relying on a customer reopening the app."""
+        identifier(visit_id)
+        async def claim(tx):
+            path = "tk2Visits/" + visit_id
+            visit = record(await tx.get(path))
+            if visit.get("refundCheckAtMs", 10**15) > self.now() or visit.get("refundStatus") != "pending":
+                return
+            payment = record(await tx.get("tk2VisitPayments/" + visit_id))
+            amount = visit.get("amountPaise")
+            refund = visit.get("refundAmountPaise")
+            outcome = visit.get("status")
+            valid = (visit.get("paymentVersion") == 1 and visit.get("paymentMode") == payment.get("mode") == "test"
+                     and visit.get("paymentReference") == visit_id and payment.get("id") == visit_id
+                     and visit.get("paymentStatus") == payment.get("state") == "captured"
+                     and payment.get("currency") == "INR" and visit.get("gatewayPaymentId")
+                     and type(amount) is int and type(refund) is int and 0 < refund <= amount <= 50000
+                     and all(visit.get(k) == payment.get(k) for k in
+                             ("gatewayPaymentId", "amountPaise", "customerUid", "brokerUid", "allocationPolicy")))
+            if valid and visit.get("allocationPolicy") == visit_policy.POLICY:
+                valid = (outcome in ("cancelled", *visit_policy.TENANT_CANCEL)
+                         and visit_policy.split(amount, outcome)[0] == refund)
+            elif valid:
+                valid = ((outcome == "cancelled" and refund == amount) or
+                         (outcome == "customerCancelled" and refund == amount - (amount * 2 + 50) // 100))
+            if not valid:
+                tx.update(path, {"refundCheckAtMs": 10**15, "refundIssue": "review"})
+                return
+            tx.update(path, {"refundCheckAtMs": self.now() + 300_000})
+            return visit
+
+        visit = await self.store.transaction(claim)
+        if visit:
+            try:
+                await self._refund(visit_id, visit, recovery=True)
+            except VisitPaymentError as exc:
+                await self._defer_refund(visit_id, "retry" if exc.code == "unavailable" else "review")
+
+    async def _confirm_refund(self, visit_id, visit, *, recovery=False):
         # Persisted visit ID and cancellation amount identify this one refund.
         key = f"vr_{visit_id}"
-        if visit.get("refundId"):
-            refund = await self.provider.refund(visit["refundId"])
+        refund_id = visit.get("refundId")
+        if not refund_id and (recovery or visit.get("refundIssue")):
+            # A response may have been lost. Never post over an unrelated refund.
+            rows = await self.provider.payment_refunds(visit["gatewayPaymentId"])
+            if rows:
+                if len(rows) != 1 or record(rows[0]).get("receipt") != key:
+                    fail("failed-precondition", "Review refund history before retrying.")
+                refund_id = identifier(rows[0].get("id"), "refund")
+            else:
+                capture = await self.provider.payment(visit["gatewayPaymentId"])
+                if (capture.get("id") != visit["gatewayPaymentId"] or capture.get("amount") != visit["amountPaise"]
+                        or capture.get("amount_refunded") != 0 or capture.get("status") != "captured"
+                        or capture.get("captured") is not True or capture.get("currency") != "INR"):
+                    fail("failed-precondition", "Review the original payment before retrying.")
+        if refund_id:
+            refund = await self.provider.refund(refund_id)
         else:
             refund = await self.provider.create_refund(
                 visit["gatewayPaymentId"], visit["refundAmountPaise"], key
             )
         if (
-            refund.get("payment_id") != visit["gatewayPaymentId"]
+            (refund_id and refund.get("id") != refund_id)
+            or refund.get("payment_id") != visit["gatewayPaymentId"]
             or refund.get("amount") != visit["refundAmountPaise"]
             or refund.get("currency") != "INR"
             or refund.get("status") not in ("pending", "processed", "failed")
@@ -647,10 +734,14 @@ class VisitPaymentService:
         async def save(tx):
             path = f"tk2Visits/{visit_id}"
             latest = record(await tx.get(path))
+            if latest.get("refundId") and latest["refundId"] != refund["id"]:
+                fail("failed-precondition", "Refund identity changed.")
             if latest.get("refundStatus") != "processed":
-                tx.update(
-                    path, {"refundId": refund["id"], "refundStatus": refund["status"]}
-                )
+                if latest.get("refundStatus") == "failed" and refund["status"] == "pending":
+                    return
+                tx.update(path, {"refundId": refund["id"], "refundStatus": refund["status"],
+                                 "refundIssue": "", "refundChecks": 0,
+                                 "refundCheckAtMs": self.now() + 300_000 if refund["status"] == "pending" else 10**15})
                 tx.set(f"tk2VisitRefunds/{refund['id']}", {"visitId": visit_id})
                 if refund["status"] == "processed" and latest.get("allocationPolicy") == visit_policy.POLICY:
                     enqueue_earned_visit(tx, visit_id, {**latest, "refundStatus": "processed"}, self.now())

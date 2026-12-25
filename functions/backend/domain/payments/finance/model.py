@@ -19,6 +19,12 @@ class FinanceError(DomainError):
     pass
 
 
+class RefundHistoryDenied(FinanceError):
+    def __init__(self):
+        super().__init__("failed-precondition",
+                         "Razorpay denied Test refund access. Transfers paused until refunds can be verified.")
+
+
 class RouteAccessDenied(FinanceError):
     def __init__(self):
         super().__init__("failed-precondition",

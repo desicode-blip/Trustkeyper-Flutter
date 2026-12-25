@@ -35,6 +35,8 @@ class _VisitPayoutStatusState extends State<VisitPayoutStatus> {
             'Waiting for the visit outcome. Confirm with the tenant’s code after the visit.',
           'refund_pending' =>
             'Refund pending. Transfers wait for Razorpay confirmation.',
+          'refund_access_denied' =>
+            'Razorpay blocked the Test refund check. The transfer is paused. We will check again automatically. Do not pay again.',
           'refund_failed' =>
             'Refund failed. Contact support before trying again.',
           'fee_pending' => 'Waiting for Razorpay to confirm charges.',

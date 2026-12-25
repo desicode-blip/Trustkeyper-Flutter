@@ -4,7 +4,7 @@ import base64
 import json
 from urllib.parse import urlencode
 
-from backend.domain.payments.visit_payments import VisitPaymentError
+from backend.domain.payments.visit_payments import RefundAccessDenied, VisitPaymentError
 from backend.infrastructure.http import fetch
 
 
@@ -43,6 +43,8 @@ class RazorpayVisitTestProvider:
                 "https://api.razorpay.com/v1/" + path, options
             )
             if not response["ok"]:
+                if response.get("status") == 403 and ("/refund" in path or path.startswith("refunds/")):
+                    raise RefundAccessDenied()
                 raise VisitPaymentError(
                     "unavailable",
                     "The gateway could not confirm this request. Check status before retrying.",
@@ -100,6 +102,9 @@ class RazorpayVisitTestProvider:
             },
             headers={"X-Refund-Idempotency": key},
         )
+
+    async def payment_refunds(self, payment_id):
+        return await self.collection(f"payments/{payment_id}/refunds?count=100")
 
     async def refund(self, refund_id):
         return await self.request(f"refunds/{refund_id}")

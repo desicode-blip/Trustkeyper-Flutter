@@ -117,6 +117,9 @@ class Provider:
     async def payment(self, payment_id):
         return deepcopy(self.payments[payment_id])
 
+    async def payment_refunds(self, payment_id):
+        return [dict(row, receipt=key) for key, row in self.refunds.items() if row["payment_id"] == payment_id]
+
     async def create_refund(self, payment_id, amount, key):
         self.refund_posts += 1
         self.refunds.setdefault(
@@ -456,11 +459,12 @@ async def test_refund_timeout_reuses_same_idempotency_key_and_never_marks_false_
 ):
     result = await booked(env)
     env.provider.timeout_refund = True
-    with pytest.raises(VisitPaymentError):
-        await env.service.cancel(
-            BROKER, {"visitId": result["id"], "status": "cancelled"}
-        )
+    cancelled = await env.service.cancel(BROKER, {"visitId": result["id"], "status": "cancelled"})
+    assert cancelled["visit"]["status"] == "cancelled"
     assert env.store.rows[f"tk2Visits/{result['id']}"]["refundStatus"] == "pending"
+    env.clock[0] += 300_000
+    await env.service.recover_refund(result["id"])
+    assert env.provider.refund_posts == 1
     status = await env.service.status(AUTH, {"paymentId": result["id"]})
     assert (
         status["visit"]["refundStatus"] == "processed"
@@ -713,3 +717,93 @@ async def test_dismissed_absence_restores_confirmation_without_a_penalty(env):
     await confirm()
     assert env.store.rows["tk2Visits/" + result["id"]]["brokerEntitlementPaise"] == 13015
     assert "tk2VisitPenalties/broker" not in env.store.rows and env.provider.refund_posts == 0
+
+
+@pytest.mark.parametrize("outcome", ["tenant", "broker", "noShow"])
+async def test_denied_refund_is_visible_and_recovers_exactly_once(env, outcome):
+    from backend.domain.payments.visit_payments import RefundAccessDenied
+    result = await booked(env)
+    visit_id = result["id"]
+    actor = AUTH if outcome == "tenant" else BROKER
+    request = {"visitId": visit_id, "status": "noShow" if outcome == "noShow" else "cancelled"}
+    if outcome == "noShow":
+        env.clock[0] = DATA["at"] + 900_000
+    original = env.provider.create_refund
+    calls = []
+
+    async def denied(*args):
+        calls.append(args)
+        raise RefundAccessDenied()
+
+    env.provider.create_refund = denied
+    for _ in range(2):
+        response = await env.service.cancel(actor, request)
+        assert response["visit"]["refundIssue"] == "provider_access_denied"
+        assert response["visit"]["refundStatus"] == "pending"
+        assert response["visit"]["status"] != "booked"
+    assert len(calls) == 1
+    assert not any(k.startswith("tk2FinanceQueue/") for k in env.store.rows)
+    await env.service.recover_refund(visit_id)
+    assert len(calls) == 1
+    env.clock[0] += 300_000
+    history = env.provider.payment_refunds
+    env.provider.payment_refunds = denied
+    await env.service.recover_refund(visit_id)
+    assert len(calls) == 2 and len(calls[-1]) == 1
+    env.provider.payment_refunds = history
+    env.provider.create_refund = original
+    env.clock[0] += 600_000
+    await asyncio.gather(*(env.service.recover_refund(visit_id) for _ in range(3)))
+    row = env.store.rows["tk2Visits/" + visit_id]
+    assert row["refundStatus"] == "processed" and row["refundIssue"] == ""
+    assert env.provider.refund_posts == 1
+    assert len(env.provider.refunds) == 1 and list(env.provider.refunds) == [calls[0][2]]
+    assert sum(k.startswith("tk2FinanceQueue/") for k in env.store.rows) == int(outcome != "broker")
+    if outcome == "broker":
+        assert env.store.rows["tk2VisitPenalties/broker"]["waivers"] == 1
+
+
+@pytest.mark.parametrize("invalid", ["unrelated", "changed_amount", "non_test", "wrong_capture"])
+async def test_scheduled_refund_fails_closed(env, invalid):
+    from backend.domain.payments.visit_payments import RefundAccessDenied
+    visit_id = (await booked(env))["id"]
+    original = env.provider.create_refund
+
+    async def denied(*args):
+        raise RefundAccessDenied()
+
+    env.provider.create_refund = denied
+    await env.service.cancel(AUTH, {"visitId": visit_id, "status": "cancelled"})
+    env.provider.create_refund = original
+    row = env.store.rows["tk2Visits/" + visit_id]
+    if invalid == "unrelated":
+        env.provider.refunds["other"] = {"payment_id": row["gatewayPaymentId"]}
+    if invalid == "changed_amount":
+        row["refundAmountPaise"] += 1
+    if invalid == "non_test":
+        row["paymentMode"] = "live"
+    if invalid == "wrong_capture":
+        row["gatewayPaymentId"] = "pay_wrong"
+    env.clock[0] += 300_000
+    await env.service.recover_refund(visit_id)
+    assert env.store.rows["tk2Visits/" + visit_id]["refundIssue"] == "review"
+    assert env.provider.refund_posts == 0
+    assert not any(k.startswith("tk2FinanceQueue/") for k in env.store.rows)
+
+
+async def test_test_refund_transports_report_denied_without_exposing_the_provider_response():
+    from backend.domain.payments.visit_payments import RefundAccessDenied
+    from backend.domain.payments.finance.model import RefundHistoryDenied
+    from backend.infrastructure.payments.finance_test_provider import FinanceTestProvider
+
+    async def denied(url, options):
+        return {"ok": False, "status": 403}
+
+    visit = RazorpayVisitTestProvider(Provider.key_id, Provider.key_secret, fetcher=denied)
+    with pytest.raises(RefundAccessDenied):
+        await visit.create_refund("pay_Test", 100, "vr_SyntheticTest")
+    with pytest.raises(RefundAccessDenied):
+        await visit.payment_refunds("pay_Test")
+    finance = FinanceTestProvider(Provider.key_id, Provider.key_secret, fetcher=denied)
+    with pytest.raises(RefundHistoryDenied):
+        await finance.refunds("pay_Test")

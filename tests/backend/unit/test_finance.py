@@ -901,6 +901,19 @@ async def test_checkout_to_visit_route_receipt(env, fee, outcome, share, refund)
     assert visit["brokerEntitlementPaise"] == share
     assert visit["commissionPaise"] + share + visit.get("refundAmountPaise", 0) == fee * 100
     iid = digest(["visit", result["id"]])
+    if fee == 500 and outcome == "done":
+        from backend.domain.payments.finance.model import RefundHistoryDenied
+        original = env.provider.refunds
+
+        async def denied(*args):
+            raise RefundHistoryDenied()
+
+        env.provider.refunds = denied
+        await env.service.process_due()
+        assert await receipt() == "refund_access_denied"
+        assert not env.provider.posts["transfer"]
+        env.provider.refunds = original
+        env.clock[0] += 300_000
     if fee == 10 and outcome == "done":
         key = "tk2FinanceBeneficiaries/" + digest(["broker", "broker"])
         original = env.store.rows.pop(key)

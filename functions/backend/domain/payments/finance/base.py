@@ -116,6 +116,11 @@ class FinanceBase:
             def result(state):
                 return {"mode": "test", "payoutStatus": state, "amountPaise": amount, "liveEnabled": False}
 
+            if visit.get("refundStatus") == "pending":
+                if visit.get("refundIssue") == "provider_access_denied":
+                    return result("refund_access_denied")
+                if visit.get("refundIssue") == "review":
+                    return result("review")
             if visit.get("refundStatus") in ("pending", "failed"):
                 return result("refund_" + visit["refundStatus"])
             if visit.get("status") == "booked":
@@ -142,6 +147,10 @@ class FinanceBase:
                         return result(line.get("state") or "review")
             if amount < ROUTE_MIN_PAISE:
                 return result("below_minimum")
+            queue_id = invoice_id if invoice else "visit_" + digest(visit_id)
+            queue = record(await tx.get(path("Queue", queue_id)))
+            if queue.get("refundAccessDenied"):
+                return result("refund_access_denied")
             key = digest([uid, "broker"])
             dest = record(await tx.get(path("Beneficiaries", key)))
             if not dest:
@@ -155,8 +164,6 @@ class FinanceBase:
                 return result("expired")
             if not dest.get("ready") or not dest.get("accountId"):
                 return result("onboarding_pending")
-            key = invoice_id if invoice else "visit_" + digest(visit_id)
-            queue = record(await tx.get(path("Queue", key)))
             return result("review" if queue.get("lastIssue") or not queue else "queued")
 
         return await self.store.transaction(snapshot)

@@ -484,7 +484,7 @@ class _TkwStepState extends State<TkwStep> {
             title: 'Visit cancelled',
             message: Tk2Cloud.on ? (v?.paymentMode == 'test'
                 ? '${v!.status == VisitStatus.noShow ? 'The broker marked you absent.' : v.automaticRefund ? 'Checkout closed before the booking could be confirmed.' : v.status == VisitStatus.cancelled ? 'The broker cancelled or was confirmed absent.' : 'You cancelled this visit.'} ${switch (v.refundStatus) {
-                  'pending' => 'Your ${Tk2Store.moneyPaise(v.refundAmountPaise)} refund is pending. Check again later.',
+                  'pending' => v.pendingRefundMessage,
                   'failed' => 'The ${Tk2Store.moneyPaise(v.refundAmountPaise)} refund failed. Contact support.',
                   'processed' => 'Refund processed · ${Tk2Store.moneyPaise(v.refundAmountPaise)}.',
                   _ => 'No refund recorded.',

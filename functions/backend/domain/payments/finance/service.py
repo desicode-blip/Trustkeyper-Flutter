@@ -8,7 +8,7 @@ from backend.domain.payments import visit_policy
 from backend.domain.payments.finance.base import FinanceBase, path
 from backend.domain.payments.finance.beneficiaries import Beneficiaries
 from backend.domain.payments.finance.invoices import Invoices
-from backend.domain.payments.finance.model import IST, FinanceError, digest, money, record, reference, require
+from backend.domain.payments.finance.model import IST, FinanceError, RefundHistoryDenied, digest, money, record, reference, require
 from backend.domain.payments.finance.refunds import Refunds
 from backend.domain.payments.finance.transfers import Transfers
 from backend.domain.payments.finance.scenarios import Scenarios
@@ -67,6 +67,7 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
             return
         issue = ""
         below_minimum = False
+        refund_access_denied = False
         try:
             await self.sync_payment(invoice_id)
             invoice = await self.read("Invoices", invoice_id)
@@ -78,6 +79,7 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
                     await self.release(invoice_id)
         except FinanceError as error:
             issue = error.message[:180]
+            refund_access_denied = isinstance(error, RefundHistoryDenied)
             below_minimum = error.code == "below-route-minimum"
         finally:
             latest = await self.read("Invoices", invoice_id)
@@ -88,7 +90,11 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
             async def unlock(tx):
                 value = record(await tx.get(path("Queue", invoice_id)))
                 if value.get("lease") == token:
-                    tx.update(path("Queue", invoice_id), {"leaseUntilMs": 0, "dueAtMs": self.now() + delay, "lastIssue": issue})
+                    blocked = min(5, value.get("accessFailures", 0) + 1) if refund_access_denied else 0
+                    retry = min(3600_000, 300_000 * 2 ** (blocked - 1)) if blocked else delay
+                    tx.update(path("Queue", invoice_id), {
+                        "leaseUntilMs": 0, "dueAtMs": self.now() + retry, "lastIssue": issue,
+                        "accessFailures": blocked, "refundAccessDenied": refund_access_denied})
             await self.store.transaction(unlock)
             await self.publish(invoice_id)
 

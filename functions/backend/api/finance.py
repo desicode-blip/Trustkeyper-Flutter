@@ -4,6 +4,7 @@ import os
 
 from backend.api.tk2_environment import sandbox
 from backend.api.common import execute, request_data
+from backend.api.visit_payments import service as visit_service
 from backend.api.options import DOCUMENT
 from backend.api.transport import Endpoint, onCall, onRequest
 from backend.domain.payments.finance.model import FinanceError
@@ -45,7 +46,20 @@ async def webhook(request, response):
 
 
 async def reconcile_due(_):
-    return await service().process_due()
+    finance = service()
+    visits = visit_service()
+    # Keep the authenticated, Test-only schedule. One denied request must
+    # not starve other visit refunds or otherwise eligible transfers.
+    try:
+        due = await finance.store.due_visit_refunds(finance.now(), 3)
+        for visit_id in due:
+            try:
+                await visits.recover_refund(visit_id)
+            except Exception as error:
+                report_failure(error, "finance.visit_refund")
+    except Exception as error:
+        report_failure(error, "finance.pending_refunds")
+    return await finance.process_due()
 
 
 ENDPOINTS = {name: callable_handler(action) for name, action in (
