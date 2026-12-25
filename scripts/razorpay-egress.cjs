@@ -172,13 +172,27 @@ async function probe(project, ip, api, identity) {
   }
 }
 
+// This tool has no IAM write operation. Require an operator-provisioned,
+// short-lived grant on each secret. Never grant access to a shared runtime.
+async function checkReader(api, secretUrl, identity) {
+  const policy = await api(secretUrl + ':getIamPolicy?options.requestedPolicyVersion=3');
+  const matching = (policy?.bindings || []).filter(b =>
+    b.members?.includes('serviceAccount:' + identity));
+  const binding = matching[0];
+  const until = /^request\.time < timestamp\("([\dT:.-]+Z)"\)$/.exec(binding?.condition?.expression || '');
+  const remaining = until && Date.parse(until[1]) - Date.now();
+  check(matching.length === 1 && binding.role === 'roles/secretmanager.secretAccessor' &&
+    binding.members.length === 1 && remaining > 60000 && remaining <= 20 * 60000,
+  'Require time-limited access to both dedicated secrets');
+}
+
 async function run(project, action = 'audit', confirm, expectedIP, id, api = google) {
   const steps = plan(project);
   check(['audit', 'provision', 'probe', 'attach', 'live-read'].includes(action), 'Invalid operation');
   if (action !== 'audit') check(confirm === '--apply=' + project, 'Explicit project confirmation required');
   if (action === 'live-read') check(project === PRODUCTION && isIPv4(expectedIP) &&
-    /^([a-z][a-z0-9-]+@trustkeyper\.iam|[0-9]+-compute@developer)\.gserviceaccount\.com$/.test(id),
-  'Require production, allowlisted IP and reviewed runtime identity');
+    /^tk-rzp-read-[0-9a-f]{12}@trustkeyper\.iam\.gserviceaccount\.com$/.test(id),
+  'Require production, allowlisted IP and dedicated temporary reader identity');
   const path = 'projects/' + project + '/';
   const functions = 'https://cloudfunctions.googleapis.com/v2/';
   const compute = 'https://compute.googleapis.com/compute/v1/' + path;
@@ -224,10 +238,12 @@ async function run(project, action = 'audit', confirm, expectedIP, id, api = goo
   const ip = address.address;
   if (action === 'live-read') {
     check(expectedIP === ip && !dynamic.length, 'Check IP and serving function networking');
-    check([...selected.values()].some(fn => fn.serviceConfig.serviceAccountEmail === id),
-      'Require an existing payment function identity');
+    check(!list.functions.some(fn => fn.serviceConfig?.serviceAccountEmail === id),
+      'Never reuse an application identity');
     for (const secret of ['RAZORPAY_LIVE_KEY_ID', 'RAZORPAY_LIVE_KEY_SECRET']) {
-      const version = await api('https://secretmanager.googleapis.com/v1/' + path + 'secrets/' + secret + '/versions/latest');
+      const secretUrl = 'https://secretmanager.googleapis.com/v1/' + path + 'secrets/' + secret;
+      await checkReader(api, secretUrl, id);
+      const version = await api(secretUrl + '/versions/latest');
       // Secret Manager may return a numeric project in the canonical resource name.
       const canonical = new RegExp('^projects/(trustkeyper|[0-9]+)/secrets/' + secret + '/versions/1$');
       check(version?.state === 'ENABLED' && canonical.test(version.name),

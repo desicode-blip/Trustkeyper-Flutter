@@ -127,11 +127,18 @@ test('private egress check requires a successful task and cleans up only the job
 });
 
 test('Live checks pin network, runtime identity and credential versions before job creation', async () => {
-  const identity = 'payments@trustkeyper.iam.gserviceaccount.com';
+  const identity = 'tk-rzp-read-012345abcdef@trustkeyper.iam.gserviceaccount.com';
+  let duration = 15;
   const { api, functions, writes } = fixture(prod);
   let version = 1, job, task, deleted = false;
   async function mock(url, method, body) {
     if (url.startsWith('https://secretmanager.googleapis.com/')) {
+      if (url.endsWith(':getIamPolicy?options.requestedPolicyVersion=3')) {
+        assert.equal(method, undefined);
+        const expiry = new Date(Date.now() + duration * 60000).toISOString();
+        return { bindings: [{ role: 'roles/secretmanager.secretAccessor', members: ['serviceAccount:' + identity],
+          condition: duration ? { expression: 'request.time < timestamp("' + expiry + '")' } : undefined }] };
+      }
       assert.match(url, /\/secrets\/RAZORPAY_LIVE_KEY_(ID|SECRET)\/versions\/latest$/);
       assert.equal(method, undefined);
       return { state: 'ENABLED', name: new URL(url).pathname.slice(4).replace('latest', version) };
@@ -157,8 +164,13 @@ test('Live checks pin network, runtime identity and credential versions before j
     directVpcNetworkInterface: [{ network: 'tk-razorpay-egress', subnetwork: 'tk-razorpay-egress' }],
     directVpcEgress: 'VPC_EGRESS_ALL_TRAFFIC',
   });
+  await assert.rejects(run(prod, 'live-read', '--apply=' + prod, address,
+    '123-compute@developer.gserviceaccount.com', mock), /identity/);
+  functions[0].serviceConfig.serviceAccountEmail = identity;
   await assert.rejects(read(), /identity/);
-  for (const fn of functions) fn.serviceConfig.serviceAccountEmail = identity;
+  delete functions[0].serviceConfig.serviceAccountEmail;
+  for (duration of [0, -1, 30]) await assert.rejects(read(), /time-limited/);
+  duration = 15;
   await assert.rejects(read(prod, '192.0.2.10'), /networking/);
   version = 2;
   await assert.rejects(read(), /metadata/);
