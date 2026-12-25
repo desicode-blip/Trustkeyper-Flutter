@@ -91,10 +91,20 @@ automatic refund. It doesn't say whether uncaptured payments are free, or whethe
   24 hours after the visit time, so either side can object in the admin portal.
 - If a penalty visit is cancelled and refunded, the penalty moves to the next paid visit.
 
-**Rent paid directly to the owner (Aman wants this):** the tenant pays the owner from the app without Razorpay,
-and the app only records that it was paid. Suggested way: open the tenant's UPI app with the owner's UPI ID and
-the amount filled in, the tenant enters the UPI reference, and the owner confirms receipt. UPI apps don't report
-back reliably, so the owner's confirmation is the proof. Needs testing on real phones.
+**Rent paid directly to the owner (Aman wants this):** the tenant pays the owner without Razorpay, and the app
+only records that it was paid. *Corrected 25 Dec:* the app **cannot** open the tenant's UPI app with the owner's
+UPI ID and amount already filled in. NPCI circular OC/76A (12 March 2024) makes UPI apps refuse such links when
+the payee is a personal UPI ID. The way that works:
+- **Owner gave a UPI ID:** the tenant copies the UPI ID (or scans the owner's QR from another phone), pays in
+  GPay or PhonePe, then enters the UPI reference in our app.
+- **Owner gave bank details:** the tenant copies the account number and IFSC, pays from the bank app, then enters
+  the UTR. UPI usually stops at ₹1 lakh a day, so higher rents need this. Ask owners for both.
+- The owner taps "Yes, received". That is the proof, because nothing reports back automatically without a bank
+  or payment company. The broker is told when the tenant says it's paid, when the owner confirms, and if the
+  owner says it hasn't arrived or doesn't reply within a day.
+- The owner gives these details at the rent agreement stage, not at property onboarding.
+- Clickable design (not built yet): https://claude.ai/artifact/WAADkNdcahHUUusJSvJv8L. Opening GPay and
+  PhonePe from the app needs testing on real phones.
 
 **Still open:** whether the 5% also applies to brokerage and consultancy, how deposits work, who approves
 payouts and refunds, and the first live broker.
