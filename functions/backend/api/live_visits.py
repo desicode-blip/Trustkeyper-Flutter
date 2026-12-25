@@ -1,0 +1,65 @@
+"""Production-only visit callable and private scheduler, separate from Test finance."""
+import os
+from functools import cache
+
+from backend.api.common import execute, request_data
+from backend.api.tk2_environment import PRODUCTION, target
+from backend.api.transport import Endpoint, onCall
+from backend.domain.payments.finance.model import FinanceError, require
+from backend.domain.payments.live_recovery import reconcile
+from backend.domain.payments.live_visits import LiveVisits
+from backend.domain.payments.visit_payments import VisitPaymentError, record
+from backend.domain.tk2.tk2 import Tk2Error
+from backend.infrastructure.firebase.app import initializeApp
+from backend.infrastructure.payments.visit_live_provider import LiveVisitProvider
+from backend.infrastructure.repositories.live_visit_records import LiveVisitRecords
+
+RUNTIME = "tk-live-visits@trustkeyper.iam.gserviceaccount.com"
+ACTIONS = ("verify_broker", "history", "listing", "publish", "begin", "confirm", "status", "abandon", "cancel", "complete", "receipt")
+
+
+def service():
+    require(target(os.environ) == PRODUCTION and initializeApp().project_id == PRODUCTION
+            and os.getenv("TK_LIVE_VISIT_EGRESS") == "tk-razorpay-egress"
+            and os.getenv("K_SERVICE") in ("tklivevisits", "tklivevisitrecovery"),
+            "Live visits are unavailable.", "unavailable")
+    return LiveVisits(LiveVisitRecords(), LiveVisitProvider(
+        os.getenv("RAZORPAY_LIVE_KEY_ID"), os.getenv("RAZORPAY_LIVE_KEY_SECRET")))
+
+
+async def handle(request):
+    async def operation():
+        data = record(request_data(request))
+        action = data.get("action")
+        require(action in ACTIONS, "Unknown visit action.", "invalid-argument")
+        auth = request.get("auth")
+        LiveVisits.identity(auth)
+        return await getattr(service(), action)(auth, data)
+
+    return await execute(operation, (VisitPaymentError, FinanceError, Tk2Error),
+                         "Check your booking status before paying again.",
+                         code="unavailable", label="live.visit")
+
+
+async def worker(_):
+    visits = service()
+    for ref in await visits.store.due(visits.now()):
+        await reconcile(visits, ref)
+
+
+@cache
+def _secrets():
+    from backend.infrastructure.firebase.secrets import defineSecret
+    return [defineSecret(name) for name in ("RAZORPAY_LIVE_KEY_ID", "RAZORPAY_LIVE_KEY_SECRET")]
+
+
+def endpoints(env):
+    if target(env) != PRODUCTION or env.get("TK_LIVE_VISIT_EGRESS") != "tk-razorpay-egress":
+        return {}
+    settings = {"region": "asia-south1", "serviceAccount": RUNTIME, "maxInstances": 2,
+                "memory": "512MiB", "secrets": _secrets(), "timeoutSeconds": 120}
+    return {
+        "tkLiveVisits": onCall({**settings, "invoker": "public"}, handle),
+        "tkLiveVisitRecovery": Endpoint("schedule", {**settings, "maxInstances": 1,
+            "timeoutSeconds": 540, "schedule": "every 5 minutes"}, worker),
+    }

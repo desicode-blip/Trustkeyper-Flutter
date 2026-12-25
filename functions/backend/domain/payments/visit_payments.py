@@ -27,7 +27,7 @@ class VisitPaymentError(DomainError):
 
 class RefundAccessDenied(VisitPaymentError):
     def __init__(self):
-        super().__init__("failed-precondition", "Razorpay denied Test refund access.")
+        super().__init__("failed-precondition", "Razorpay denied refund access.")
 
 
 def fail(code, message):
@@ -74,7 +74,7 @@ def completion_fields(visit):
     if visit.get("allocationPolicy") == visit_policy.POLICY:
         _, broker, platform = visit_policy.split(amount, "done", visit.get("penaltyAppliedPaise", 0))
         return {"commissionPaise": platform, "brokerEntitlementPaise": broker,
-                "settlementStatus": "test_only" if broker else "not_required"}
+                "settlementStatus": ("pending" if visit.get("paymentMode") == "live" else "test_only") if broker else "not_required"}
     fee = visit.get("gatewayFeePaise")
     known = type(fee) is int and 0 <= fee <= amount
     earned = amount - fee if known else 0
@@ -90,6 +90,11 @@ def completion_fields(visit):
 
 
 class VisitPaymentService:
+    mode = "test"
+
+    async def reservation_fields(self, tx, listing, data, payment_id):
+        return {}
+
     def __init__(self, store, provider, *, now=None, code=None):
         self.store = store
         self.provider = provider
@@ -106,9 +111,8 @@ class VisitPaymentService:
             fail("permission-denied", "Verify your own phone before booking.")
         return auth["uid"], phone
 
-    @staticmethod
-    def owned(payment, uid):
-        if not payment or payment.get("customerUid") != uid:
+    def owned(self, payment, uid):
+        if not payment or payment.get("customerUid") != uid or payment.get("mode") != self.mode:
             fail("permission-denied", "This payment does not belong to your account.")
 
     async def begin(self, auth, data):
@@ -131,6 +135,9 @@ class VisitPaymentService:
             existing = record(await tx.get(path))
             if existing:
                 self.owned(existing, uid)
+                if self.mode == "live" and (existing.get("mode") != self.mode
+                        or existing.get("amountPaise") != data.get("expectedAmountPaise")):
+                    fail("failed-precondition", "Check your earlier payment before changing the fee.")
                 if existing["state"] == "abandoned":
                     fail(
                         "failed-precondition",
@@ -168,11 +175,13 @@ class VisitPaymentService:
                     "resource-exhausted",
                     "Too many booking attempts. Try again in ten minutes.",
                 )
+            extra = await self.reservation_fields(tx, listing, data, payment_id)
             payment = {
+                **extra,
                 **({"allocationPolicy": visit_policy.POLICY, "commissionBps": visit_policy.BPS} if fee else {}),
                 "id": payment_id,
                 "version": 1,
-                "mode": "test",
+                "mode": self.mode,
                 "currency": "INR",
                 "listingId": listing_id,
                 "brokerUid": broker,
@@ -206,7 +215,7 @@ class VisitPaymentService:
                     "receipt": payment["receipt"],
                     "notes": {
                         "tk2_payment_id": payment_id,
-                        "purpose": "visit_fee_test",
+                        "purpose": "visit_fee_" + self.mode,
                     },
                 }
             )
@@ -354,7 +363,7 @@ class VisitPaymentService:
                 **{key: payment[key] for key in ("commissionBps", "commissionRevision", "allocationPolicy") if key in payment},
                 "paymentVersion": 1,
                 "paymentReference": payment["id"],
-                "paymentMode": "test" if payment["amountPaise"] else "free",
+                "paymentMode": self.mode if payment["amountPaise"] else "free",
                 "paymentStatus": "captured" if payment["amountPaise"] else "free",
                 "gatewayPaymentId": gateway_id,
                 **(cost or {}),
@@ -373,6 +382,8 @@ class VisitPaymentService:
                     "changedAtMs": now,
                 }
             )
+        if self.mode == "live" and visit["refundStatus"] == "pending":
+            tx.set("tkLiveVisitQueue/" + payment["id"], {"kind": "refund", "dueAtMs": now + 300000})
         queue_visit(tx, payment["id"], visit, now)
         tx.set(f"tk2Visits/{payment['id']}", visit)
         tx.set(f"tk2Visits/{payment['id']}/secret/code", {"code": code})
@@ -388,7 +399,7 @@ class VisitPaymentService:
             listing = record(
                 await tx.get(f"tk2Listings/{payment.get('listingId', 'missing')}")
             )
-            if not payment or (
+            if not payment or payment.get("mode") != self.mode or (
                 gateway.get("order_id") != payment.get("orderId")
                 or gateway.get("amount") != payment["amountPaise"]
                 or gateway.get("currency") != "INR"
@@ -474,6 +485,10 @@ class VisitPaymentService:
                 },
                 "readonly": {"name": True, "contact": True, "email": True},
             }
+            if self.mode == "live":
+                result["checkout"].pop("prefill")
+                result["checkout"].pop("readonly")
+                result["checkout"]["description"] = "TrustKeyper property visit"
         return result
 
     async def abandon(self, auth, data):
@@ -500,7 +515,7 @@ class VisitPaymentService:
                         "id": payment_id,
                         "customerUid": uid,
                         "state": "abandoned",
-                        "mode": "test",
+                        "mode": self.mode,
                     },
                 )
 
@@ -530,6 +545,8 @@ class VisitPaymentService:
                     fail("permission-denied", "An independent admin must review this visit.")
             elif uid not in (visit.get("customerUid"), visit.get("brokerUid")):
                 fail("permission-denied", "This is not your visit.")
+            if visit.get("paymentMode") not in (self.mode, "free"):
+                fail("failed-precondition", "Payment environment mismatch.")
             if visit.get("paymentVersion") != 1:
                 fail(
                     "failed-precondition",
@@ -617,8 +634,10 @@ class VisitPaymentService:
                 "refundStatus": "pending" if refund else "not_required",
                 **({"refundCheckAtMs": now + 300_000} if refund else {}),
                 "brokerEntitlementPaise": entitlement,
-                "settlementStatus": "test_only" if entitlement else "not_due",
+                "settlementStatus": ("pending" if self.mode == "live" else "test_only") if entitlement else "not_due",
             }
+            if self.mode == "live" and refund:
+                tx.set("tkLiveVisitQueue/" + visit_id, {"kind": "refund", "dueAtMs": now + 300000})
             tx.update(path, fields)
             queue_visit(tx, visit_id, {**visit, **fields}, now)
             enqueue_earned_visit(tx, visit_id, {**visit, **fields}, now)
@@ -666,13 +685,14 @@ class VisitPaymentService:
         async def claim(tx):
             path = "tk2Visits/" + visit_id
             visit = record(await tx.get(path))
-            if visit.get("refundCheckAtMs", 10**15) > self.now() or visit.get("refundStatus") != "pending":
+            states = ("pending", "failed") if self.mode == "live" else ("pending",)
+            if visit.get("refundCheckAtMs", 10**15) > self.now() or visit.get("refundStatus") not in states:
                 return
             payment = record(await tx.get("tk2VisitPayments/" + visit_id))
             amount = visit.get("amountPaise")
             refund = visit.get("refundAmountPaise")
             outcome = visit.get("status")
-            valid = (visit.get("paymentVersion") == 1 and visit.get("paymentMode") == payment.get("mode") == "test"
+            valid = (visit.get("paymentVersion") == 1 and visit.get("paymentMode") == payment.get("mode") == self.mode
                      and visit.get("paymentReference") == visit_id and payment.get("id") == visit_id
                      and visit.get("paymentStatus") == payment.get("state") == "captured"
                      and payment.get("currency") == "INR" and visit.get("gatewayPaymentId")
@@ -702,7 +722,10 @@ class VisitPaymentService:
         # Persisted visit ID and cancellation amount identify this one refund.
         key = f"vr_{visit_id}"
         refund_id = visit.get("refundId")
-        if not refund_id and (recovery or visit.get("refundIssue")):
+        if not refund_id and (self.mode == "live" or recovery or visit.get("refundIssue")):
+            if self.mode == "live":
+                if await self.provider.transfers(visit["gatewayPaymentId"]):
+                    fail("failed-precondition", "Review existing transfers before refunding.")
             # A response may have been lost. Never post over an unrelated refund.
             rows = await self.provider.payment_refunds(visit["gatewayPaymentId"])
             if rows:
@@ -741,7 +764,10 @@ class VisitPaymentService:
                     return
                 tx.update(path, {"refundId": refund["id"], "refundStatus": refund["status"],
                                  "refundIssue": "", "refundChecks": 0,
-                                 "refundCheckAtMs": self.now() + 300_000 if refund["status"] == "pending" else 10**15})
+                                 "refundCheckAtMs": self.now() + 300_000 if (
+                                     refund["status"] == "pending" or
+                                     (self.mode == "live" and refund["status"] == "failed")
+                                 ) else 10**15})
                 tx.set(f"tk2VisitRefunds/{refund['id']}", {"visitId": visit_id})
                 if refund["status"] == "processed" and latest.get("allocationPolicy") == visit_policy.POLICY:
                     enqueue_earned_visit(tx, visit_id, {**latest, "refundStatus": "processed"}, self.now())

@@ -32,7 +32,7 @@ def case():
         destination.append({"role": role, "uid": "private_" + role, "accountId": account,
                             "productId": product, "settlementAccountId": bank})
         path = "v2/accounts/" + account
-        paths[path] = {"id": account, "status": "created", "type": "route", "email": "private@example.invalid"}
+        paths[path] = {"id": account, "status": "created", "type": "route", "email": "private@example.com"}
         paths[path + "/products/" + product] = {
             "account_id": account, "id": product, "activation_status": "activated", "product_name": "route",
             "active_configuration": {"settlement_accounts": [

@@ -1,4 +1,9 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'firebase_options.dart';
+import 'src/core/startup/web_firebase_startup.dart';
+import 'src/core/theme/app_theme.dart';
+import 'src/features/payments/presentation/live_visit_screen.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'src/features/broker/presentation/broker_property_screen.dart';
@@ -21,6 +26,25 @@ Future<void> main() async {
   TkwSession.instance.openedLink = tk2ShareMark(Uri.base);
   setUrlStrategy(null);
   WidgetsFlutterBinding.ensureInitialized();
+  if (const bool.fromEnvironment('TK2_LIVE_VISITS')) {
+    const host = String.fromEnvironment('TK2_LIVE_VISIT_HOST');
+    if (host != 'trustkeyper-visits.web.app' ||
+        Uri.base.origin != 'https://$host' ||
+        DefaultFirebaseOptions.web.projectId != 'trustkeyper' ||
+        const String.fromEnvironment('TK2_EMULATOR_HOST').isNotEmpty ||
+        const String.fromEnvironment('TK2_FIREBASE_PROJECT_ID').isNotEmpty) {
+      throw StateError('Check the production visit host and Firebase project.');
+    }
+    await prepareWebFirebase();
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.web);
+    runApp(MaterialApp(
+      title: 'TrustKeyper',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      home: LiveVisitScreen(listingId: Uri.base.queryParameters['listing'] ?? ''),
+    ));
+    return;
+  }
   // Backend on only when built with tk2_cloud.json (docs/TRUSTKEEPER2-BACKEND.md).
   // Links made by a demo phone (#owner-…, #p-…, #deal-…) carry their own data:
   // they open in demo mode even on the backend site, so they never show "gone".

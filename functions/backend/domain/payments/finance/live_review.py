@@ -87,6 +87,7 @@ async def check_destination(provider, row):
     require(account.get("id") == account_id and account.get("type") == "route",
             "Linked account mismatch.")
     if (account.get("mode", "live") != "live" or "tk2_finance_synthetic" in record(account.get("notes"))
+            or str(account.get("email", "")).strip().lower().endswith((".test", ".invalid"))
             or str(account.get("reference_id", "")).lower().startswith("tk2test_")):
         return "excluded_test_account"
     if account.get("status") != "created":

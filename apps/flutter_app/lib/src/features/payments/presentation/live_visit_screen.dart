@@ -1,0 +1,469 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import '../../../tk2/tk2_cloud.dart';
+import '../../../tk2/tk2_store.dart';
+import '../../broker/data/private_documents.dart';
+import '../data/live_visit_gateway.dart';
+
+class LiveVisitScreen extends StatefulWidget {
+  const LiveVisitScreen({
+    super.key,
+    required this.listingId,
+    this.embedded = false,
+  });
+  final bool embedded;
+  final String listingId;
+  @override
+  State<LiveVisitScreen> createState() => _LiveVisitState();
+}
+
+class _LiveVisitState extends State<LiveVisitScreen> {
+  final phone = TextEditingController(text: '+91'),
+      pin = TextEditingController(),
+      title = TextEditingController(),
+      fee = TextEditingController(),
+      name = TextEditingController(),
+      code = TextEditingController();
+  bool sent = false, busy = false, pending = false;
+  String? notice;
+  LiveRow? listing, receipt;
+  List<LiveRow> visits = [];
+  DateTime? time;
+  late bool broker = widget.listingId.isEmpty;
+  late String id = broker ? LiveVisitGateway.newId() : widget.listingId;
+  LiveVisitGateway? gateway;
+  @override
+  void initState() {
+    super.initState();
+    if (FirebaseAuth.instance.currentUser != null) run(load);
+  }
+
+  @override
+  void dispose() {
+    for (final c in [phone, pin, title, fee, name, code]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> run(Future<void> Function() action) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      notice = null;
+    });
+    try {
+      await action();
+    } on DocumentFailure catch (e) {
+      notice = e.message;
+    } catch (_) {
+      notice = 'Could not confirm the result. Refresh before trying again.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> load() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    gateway = LiveVisitGateway(uid);
+    pending = await gateway!.pending() != null;
+    if (widget.listingId.isNotEmpty) {
+      listing = await gateway!.call('listing', {'listingId': id});
+      broker = listing!['isBroker'] == true;
+      title.text = listing!['title'] as String;
+      fee.text = listing!['fee'].toString();
+    }
+    await history();
+  }
+
+  Future<void> history() async {
+    final result = await gateway!.call('history', {'broker': broker});
+    visits =
+        (result['visits'] as List).map((e) => LiveRow.from(e as Map)).toList()
+          ..sort((a, b) => (b['at'] as int).compareTo(a['at'] as int));
+  }
+
+  Future<void> signIn() async {
+    final error = sent
+        ? await Tk2Cloud.verifyCode(pin.text.trim())
+        : await Tk2Cloud.sendCode(phone.text.trim());
+    if (error != null) throw DocumentFailure(error);
+    if (FirebaseAuth.instance.currentUser != null) {
+      await load();
+    } else {
+      sent = true;
+    }
+  }
+
+  Future<void> publish(bool active) async {
+    final amount = int.tryParse(fee.text);
+    if (amount == null ||
+        (active && amount > 0 && amount < 10) ||
+        amount < 0 ||
+        amount > 500 ||
+        title.text.trim().length < 2) {
+      throw const DocumentFailure(
+        'Enter a property name. Choose ₹0 or ₹10–₹500 so the 10% refund can be paid.',
+      );
+    }
+    final row = await gateway!.call('publish', {
+      'listingId': id,
+      'title': title.text.trim(),
+      'fee': amount,
+      'active': active,
+    });
+    listing = active ? row : null;
+    notice = active
+        ? 'Link ready. Share it with your tenant.'
+        : 'Listing closed. Existing visit receipts are still available.';
+    if (!active) {
+      id = LiveVisitGateway.newId();
+      fee.clear();
+      title.clear();
+    }
+  }
+
+  String date(int value) => DateFormat(
+    'd MMM, h:mm a',
+  ).format(DateTime.fromMillisecondsSinceEpoch(value));
+  Future<void> pick() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (!mounted || day == null) return;
+    final at = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 2))),
+    );
+    if (at != null && mounted) {
+      setState(
+        () => time = DateTime(day.year, day.month, day.day, at.hour, at.minute),
+      );
+    }
+  }
+
+  Future<void> book() async {
+    if (name.text.trim().length < 2 ||
+        time == null ||
+        time!.isBefore(DateTime.now().add(const Duration(hours: 1)))) {
+      throw const DocumentFailure(
+        'Enter your name and pick a time at least one hour ahead.',
+      );
+    }
+    pending = true;
+    try {
+      receipt = await gateway!.book(
+        id,
+        name.text.trim(),
+        time!,
+        listing!['fee'] * 100 as int,
+      );
+    } finally {
+      pending = await gateway!.pending() != null;
+    }
+  }
+
+  Future<void> open(String ref) async {
+    receipt = await gateway!.call('receipt', {'visitId': ref});
+    code.clear();
+  }
+
+  Future<void> change(String action, String warning) async {
+    final ref = receipt!['id'] as String;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Confirm visit update'),
+        content: Text(warning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Go back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    if (action == 'complete') {
+      final result = await gateway!.call('complete', {
+        'visitId': ref,
+        'code': code.text.trim(),
+      });
+      if (result['result'] != 'done') {
+        throw DocumentFailure(switch (result['result']) {
+          'locked' => 'Too many attempts. Wait 15 minutes.',
+          'window' => 'Visit confirmation is outside the allowed time.',
+          _ => 'Check the four-digit visit code.',
+        });
+      }
+    } else {
+      await gateway!.call('cancel', {'visitId': ref, 'status': action});
+    }
+    await open(ref);
+  }
+
+  Widget button(
+    String label,
+    Future<void> Function() fn, {
+    bool primary = false,
+  }) => primary
+      ? FilledButton(onPressed: busy ? null : () => run(fn), child: Text(label))
+      : OutlinedButton(
+          onPressed: busy ? null : () => run(fn),
+          child: Text(label),
+        );
+  Widget input(
+    String label,
+    TextEditingController controller, {
+    bool digits = false,
+  }) => TextField(
+    enabled: !busy,
+    controller: controller,
+    keyboardType: digits ? TextInputType.number : TextInputType.text,
+    inputFormatters: digits ? [FilteringTextInputFormatter.digitsOnly] : null,
+    decoration: InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+    ),
+  );
+  List<Widget> details(LiveRow row) {
+    final owner = row['isBroker'] == true, amount = row['amountPaise'] as int;
+    final share = Tk2Store.moneyPaise(
+      row['brokerEntitlementPaise'] as int? ?? 0,
+    );
+    final refund = Tk2Store.moneyPaise(row['refundAmountPaise'] as int? ?? 0);
+    return [
+      Text(
+        '${date(row['at'] as int)} · ${Tk2Store.moneyPaise(amount)}',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      Text('Visit · ${row['status']}   Payment · ${row['paymentStatus']}'),
+      if (row['refundStatus'] != 'not_required')
+        Text('Refund · $refund · ${row['refundStatus']}'),
+      if (owner && row['status'] != 'booked')
+        Text('Your share · $share · ${row['settlementStatus']}'),
+      if (owner && row['penaltyVisitOwed'] == true)
+        const Text('Your next completed paid visit earns ₹0.'),
+      if (row['brokerAbsence'] == 'reported')
+        const Text('Broker absence is under review.'),
+      if (row['status'] == 'booked' && row['brokerAbsence'] != 'reported') ...[
+        if (owner) ...[
+          input('Tenant’s visit code', code, digits: true),
+          button(
+            'Confirm visit',
+            () => change(
+              'complete',
+              'Confirm only after the visit. This releases any eligible broker share and ends cancellations.',
+            ),
+            primary: true,
+          ),
+          button(
+            'Cancel as broker',
+            () => change(
+              'cancelled',
+              amount == 0
+                  ? 'Cancel this free visit?'
+                  : 'The tenant gets the full fee back. You earn ₹0 on your next completed paid visit.',
+            ),
+          ),
+          button(
+            'Tenant did not arrive',
+            () => change(
+              'noShow',
+              'Wait at least 15 minutes. The tenant gets 10% back, you earn 50%, and TrustKeyper retains 40%.',
+            ),
+          ),
+        ] else ...[
+          Text(
+            'Visit code   ${row['code']}',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const Text('Share this code with your broker only after the visit.'),
+          button(
+            'Cancel visit',
+            () => change(
+              'customerCancelled',
+              amount == 0
+                  ? 'Cancel this free visit?'
+                  : 'You will get only ${Tk2Store.moneyPaise(amount ~/ 10)} back.',
+            ),
+          ),
+          if (amount > 0)
+            button(
+              'Report missing broker',
+              () => change(
+                'reportBrokerAbsent',
+                'Report after 15 minutes. A confirmed broker absence qualifies for a full refund.',
+              ),
+            ),
+        ],
+      ],
+      button('Check status', () => open(row['id'] as String)),
+      button('Back to visits', () async {
+        receipt = null;
+        await history();
+      }),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final linked = listing != null;
+    final price = listing?['fee'] as int? ?? 0;
+    final url = Uri.https('trustkeyper-visits.web.app', '/', {
+      'listing': id,
+    }).toString();
+    final items = <Widget>[
+      if (busy) const LinearProgressIndicator(),
+      if (notice != null)
+        Text(notice!, style: Theme.of(context).textTheme.titleMedium),
+      if (gateway == null) ...[
+        const Text('Verify your phone to manage or book a visit.'),
+        if (!sent)
+          input('Phone with country code', phone)
+        else
+          input('Six-digit login code', pin, digits: true),
+        button(
+          sent ? 'Verify and continue' : 'Send code',
+          signIn,
+          primary: true,
+        ),
+        if (sent)
+          button('Change number', () async {
+            sent = false;
+            pin.clear();
+          }),
+      ] else if (receipt != null)
+        ...details(receipt!)
+      else ...[
+        if (pending) ...[
+          const Text(
+            'An earlier checkout is still open. Check it before paying again.',
+          ),
+          button('Check earlier payment', () async {
+            receipt = await gateway!.recover();
+            pending = false;
+          }),
+          button('Close unfinished checkout', () async {
+            await gateway!.recover(abandon: true);
+            pending = false;
+            notice = 'Checkout closed. Late captures are refunded in full.';
+          }),
+        ],
+        if (broker) ...[
+          Text(
+            'Share a paid visit',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const Text(
+            'Use your reviewed Razorpay Route account. If your bank is not verified, contact TrustKeyper before accepting payments.',
+          ),
+          button('Verify payout account', () async {
+            await gateway!.call('verify_broker');
+            notice = 'Your payout account is verified.';
+          }),
+          input('Property name', title),
+          input('Visit fee in ₹', fee, digits: true),
+          const Text(
+            'Choose ₹0 for a free visit or ₹10–₹500 for a paid visit. After the code is verified you normally earn 95%. A cancellation by you makes your next completed paid visit free for you.',
+          ),
+          button(
+            linked ? 'Update listing' : 'Create visit link',
+            () => publish(true),
+            primary: true,
+          ),
+          if (linked) ...[
+            SelectableText(url),
+            button('Copy tenant link', () async {
+              await Clipboard.setData(ClipboardData(text: url));
+              notice = 'Link copied.';
+            }),
+            button('Close this listing', () => publish(false)),
+          ],
+        ] else if (linked) ...[
+          Text(title.text, style: Theme.of(context).textTheme.headlineSmall),
+          input('Your name', name),
+          button(
+            time == null
+                ? 'Choose a day and time'
+                : date(time!.millisecondsSinceEpoch),
+            pick,
+          ),
+          if (price > 0)
+            Text(
+              'Real payment. If you cancel or miss the visit, you get ${Tk2Store.moneyPaise(price * 10)} back. The broker earns 50% and TrustKeyper retains 40%. A broker cancellation returns the full fee.',
+            ),
+          if (!pending)
+            button(
+              price == 0 ? 'Book free visit' : 'Pay ₹$price and book',
+              book,
+              primary: true,
+            ),
+        ],
+        const Divider(),
+        button('Refresh my visits', history),
+        for (final v in visits)
+          ListTile(
+            title: Text(date(v['at'] as int)),
+            subtitle: Text('${v['status']} · ₹${v['fee']}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: busy ? null : () => run(() => open(v['visitId'] as String)),
+          ),
+      ],
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('TrustKeyper · Visits'),
+        actions: [
+          if (gateway != null && !widget.embedded)
+            IconButton(
+              tooltip: 'Sign out',
+              icon: const Icon(Icons.logout),
+              onPressed: busy
+                  ? null
+                  : () => run(() async {
+                      await FirebaseAuth.instance.signOut();
+                      gateway = null;
+                      listing = null;
+                      receipt = null;
+                      visits = [];
+                      sent = false;
+                      pin.clear();
+                      phone.text = '+91';
+                      title.clear();
+                      fee.clear();
+                      code.clear();
+                      name.clear();
+                      time = null;
+                      broker = widget.listingId.isEmpty;
+                      id = broker ? LiveVisitGateway.newId() : widget.listingId;
+                    }),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView.separated(
+              padding: const EdgeInsets.all(22),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 14),
+              itemBuilder: (_, i) => items[i],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

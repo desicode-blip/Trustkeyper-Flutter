@@ -1,0 +1,193 @@
+"""Production visit operations. Payers never supply a payout destination."""
+import hashlib
+from backend.domain.admin.holds import money_paused
+from backend.domain.payments.finance.live_review import check_destination, validate_destination
+from backend.domain.payments.finance.model import require, reference
+from backend.domain.payments.visit_payments import VisitPaymentService, identifier, record
+from backend.domain.tk2.tk2 import createTk2Service
+from backend.shared.compat import resolve
+
+
+def destination(document, broker):
+    row = record(document)
+    require(row.get("mode") == "live" and row.get("approved") is True
+            and row.get("uid") == broker and row.get("role") == "broker"
+            and row.get("ownershipVerified") is True,
+            "The broker must finish verified Route onboarding before taking payments.")
+    target = {k: row.get(k) for k in ("role", "uid", "accountId", "productId", "settlementAccountId")}
+    validate_destination(target)
+    return target
+
+
+def check_fee(amount):
+    # A normal refund and a Route payment transfer each require 100 paise.
+    # The tenant's 10% refund is the smallest nonzero amount in this policy.
+    require(amount == 0 or amount >= 1000,
+            "Use ₹0 for a free visit or at least ₹10 so a 10% refund can be processed.")
+
+
+class LiveVisits(VisitPaymentService):
+    mode = "live"
+
+    def __init__(self, store, provider, **kwargs):
+        require(provider.mode == "live", "Live provider required.")
+        super().__init__(store, provider, **kwargs)
+
+    async def verify_broker(self, auth, data):
+        """Broker can activate only an independently reviewed, preassigned destination."""
+        uid, phone = self.identity(auth)
+        path = "tkLiveBrokerReviews/" + reference(uid)
+        reviewed = record(await self.store.read(path))
+        target = destination(reviewed, uid)
+        require(reviewed.get("reviewerUid") and reviewed["reviewerUid"] != uid
+                and reviewed.get("verifiedPhone") == phone, "An independent review is required.")
+        require(await check_destination(self.provider, target) == "verified_provider_destination",
+                "Razorpay has not verified this payout bank.")
+        owner_path = "tkLiveRouteOwners/" + target["accountId"]
+        dest_path = "tkLiveBeneficiaries/" + uid
+
+        async def activate(tx):
+            current = record(await tx.get(path))
+            owner = record(await tx.get(owner_path))
+            previous = record(await tx.get(dest_path))
+            require(all(current.get(k) == reviewed.get(k) for k in
+                        (*target, "reviewerUid", "verifiedPhone", "approved", "ownershipVerified", "mode"))
+                    and (not owner or owner.get("uid") == uid)
+                    and (not previous or destination(previous, uid) == target)
+                    and not await money_paused(tx, uid),
+                    "This payout account needs independent review.")
+            tx.set(owner_path, {"uid": uid, "mode": "live"})
+            tx.set(dest_path, {**target, "approved": True, "mode": "live", "ownershipVerified": True,
+                               "verifiedAtMs": self.now(), "reviewerUid": reviewed["reviewerUid"]})
+            return {"verified": True}
+        return await self.store.transaction(activate)
+
+    async def history(self, auth, data):
+        uid, _ = self.identity(auth)
+        rows = await self.store.history(uid, data.get("broker") is True)
+        return {"visits": [{"visitId": key, "at": row.get("at"),
+                            "status": row.get("status"), "fee": row.get("fee")}
+                           for key, row in rows if row.get("paymentMode") in ("live", "free")]}
+
+    async def listing(self, auth, data):
+        self.identity(auth)
+        listing_id = identifier(data.get("listingId"))
+        row = record(await self.store.read("tk2Listings/" + listing_id))
+        require(row.get("active") is True and row.get("brokerUid"), "This listing is unavailable.")
+        return {"listingId": listing_id, "fee": row["fee"], "title": row.get("title", ""),
+                "isBroker": row.get("brokerUid") == auth["uid"],
+                "mode": "live"}
+
+    async def publish(self, auth, data):
+        uid, _ = self.identity(auth)
+        listing_id = identifier(data.get("listingId"))
+        fee, title = data.get("fee"), data.get("title")
+        require(type(fee) is int and 0 <= fee <= 500 and isinstance(title, str)
+                and 2 <= len(title.strip()) <= 100, "Check the listing title and whole rupee fee.")
+        if data.get("active", True) is True:
+            check_fee(fee * 100)
+        path = "tk2Listings/" + listing_id
+
+        async def save(tx):
+            old = record(await tx.get(path))
+            require(not old or old.get("brokerUid") == uid, "This listing belongs to another broker.",
+                    "permission-denied")
+            if data.get("active", True) is True:
+                destination(await tx.get("tkLiveBeneficiaries/" + reference(uid)), uid)
+            else:
+                require(old, "Listing unavailable.")
+            fields = {"title": title.strip(), "fee": fee, "brokerUid": uid,
+                      "active": data.get("active", True) is True, "updatedAtMs": self.now()}
+            if old:
+                tx.update(path, fields)
+            else:
+                tx.set(path, fields)
+            return {"listingId": listing_id, "active": fields["active"], "fee": fee}
+        return await self.store.transaction(save)
+
+    async def begin(self, auth, data):
+        uid, _ = self.identity(auth)
+        listing_id = identifier(data.get("listingId"))
+        request = identifier(data.get("requestId"))
+        ref = hashlib.sha256(f"{uid}:{request}".encode()).hexdigest()[:32]
+        prior = record(await self.store.read("tk2VisitPayments/" + ref))
+        expected = data.get("expectedAmountPaise")
+        require(type(expected) is int and 0 <= expected <= 50000,
+                "Review the payable fee before booking.")
+        target = None
+        if prior:
+            require(prior.get("mode") == "live" and prior.get("customerUid") == uid,
+                    "This order belongs to another environment.")
+        if not prior:
+            row = record(await self.store.read("tk2Listings/" + listing_id))
+            broker = reference(row.get("brokerUid"))
+            require(row.get("active") is True and broker != uid, "Use a separate tenant account.")
+            require(type(row.get("fee")) is int and row["fee"] * 100 == expected,
+                    "The fee changed. Review the listing before paying.")
+            if expected:
+                check_fee(expected)
+                target = destination(await self.store.read("tkLiveBeneficiaries/" + broker), broker)
+                require(await check_destination(self.provider, target) == "verified_provider_destination",
+                        "The broker payment destination is not ready.")
+        return await super().begin(auth, {**data, "_verified": target, "_payer": uid})
+
+    async def reservation_fields(self, tx, listing, data, payment_id):
+        broker, amount = reference(listing["brokerUid"]), listing["fee"] * 100
+        require(amount == data["expectedAmountPaise"] and listing.get("active") is True,
+                "The fee changed. Reopen the listing.")
+        # Across tabs and devices, only one payment can own the same visit slot.
+        slot = hashlib.sha256(f"{data['listingId']}:{data['at']}:{data['_payer']}".encode()).hexdigest()
+        slot_path = "tkLiveVisitSlots/" + slot
+        previous = record(await tx.get(slot_path))
+        if previous:
+            old = record(await tx.get("tk2VisitPayments/" + previous["paymentId"]))
+            booked = record(await tx.get("tk2Visits/" + previous["paymentId"]))
+            require(old.get("state") == "abandoned" or booked.get("status") in (
+                "customerCancelled", "cancelled"), "Check your existing booking before paying again.")
+        if not amount:
+            tx.set(slot_path, {"paymentId": payment_id})
+            return {}
+        target = destination(await tx.get("tkLiveBeneficiaries/" + broker), broker)
+        check_fee(amount)
+        require(target == data["_verified"] and not await money_paused(tx, broker),
+                "This broker cannot receive payments right now.")
+        tx.set(slot_path, {"paymentId": payment_id})
+        tx.set("tkLiveVisitQueue/" + payment_id, {"dueAtMs": self.now() + 300000, "kind": "capture"})
+        return {"route": target}
+
+    async def complete(self, auth, data):
+        self.identity(auth)
+        identifier(data.get("visitId"))
+        visit = record(await self.store.read("tk2Visits/" + data["visitId"]))
+        require(visit.get("paymentMode") in ("live", "free"), "Visit unavailable.")
+        service = createTk2Service({"store": self.store, "now": self.now})
+        return await resolve(service["confirmVisit"](auth, data))
+
+    async def receipt(self, auth, data):
+        uid, _ = self.identity(auth)
+        ref = identifier(data.get("visitId"))
+        visit = record(await self.store.read("tk2Visits/" + ref))
+        require(visit.get("paymentMode") in ("live", "free") and uid in
+                (visit.get("brokerUid"), visit.get("customerUid")), "Visit unavailable.", "permission-denied")
+        fields = ("status", "fee", "amountPaise", "paymentStatus", "brokerAbsence", "at",
+                  "refundStatus", "refundAmountPaise", "settlementStatus", "brokerEntitlementPaise",
+                  "commissionPaise", "penaltyVisit", "penaltyVisitOwed", "remainingPenaltyVisits")
+        result = {k: visit[k] for k in fields if k in visit}
+        if uid == visit["customerUid"] and visit["status"] == "booked":
+            result["code"] = record(await self.store.read(f"tk2Visits/{ref}/secret/code")).get("code")
+        return {**result, "id": ref, "mode": "live", "isBroker": uid == visit["brokerUid"]}
+
+    async def recover_capture(self, ref):
+        payment = record(await self.store.read("tk2VisitPayments/" + ref))
+        require(payment.get("mode") == "live" and payment.get("id") == ref,
+                "Check the booking reference.")
+        if payment["state"] == "captured":
+            return
+        await self._recover_order(payment)
+        payment = record(await self.store.read("tk2VisitPayments/" + ref))
+        if payment.get("orderId"):
+            rows = await self.provider.order_payments(payment["orderId"])
+            captured = [p for p in rows if p.get("status") == "captured"]
+            require(len(captured) <= 1, "Multiple captures require review.")
+            if captured:
+                await self._capture(ref, captured[0])

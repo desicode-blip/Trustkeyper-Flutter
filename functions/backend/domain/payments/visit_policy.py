@@ -1,4 +1,4 @@
-"""Server policy for new paid Test bookings. Amounts are integer INR paise."""
+"""Server policy for paid visit bookings. Amounts are integer INR paise."""
 
 POLICY = "gross_visit_v2"
 BPS = 500
@@ -29,12 +29,13 @@ def split(amount, outcome, deduction=0):
 async def penalty(tx, visit, outcome, now):
     """One waiver per broker cancellation. Only paid OTP completions consume one."""
     amount = visit["amountPaise"]
-    if not amount or visit.get("paymentMode") != "test" or outcome not in ("done", "cancelled"):
+    mode = visit.get("paymentMode")
+    if not amount or mode not in ("test", "live") or outcome not in ("done", "cancelled"):
         return {}
-    path = "tk2VisitPenalties/" + visit["brokerUid"]
+    path = ("tkLivePenalties/" if mode == "live" else "tk2VisitPenalties/") + visit["brokerUid"]
     prior = await tx.get(path) or {}
     waivers = prior.get("waivers", 0)
-    if type(waivers) is not int or waivers < 0 or prior.get("mode", "test") != "test":
+    if type(waivers) is not int or waivers < 0 or prior.get("mode", mode) != mode:
         raise ValueError("Invalid broker penalty balance")
     if outcome == "cancelled":
         waivers += 1
@@ -44,5 +45,5 @@ async def penalty(tx, visit, outcome, now):
         fields = {"penaltyAppliedPaise": amount - platform_fee(amount), "penaltyVisit": True}
     else:
         return {}
-    tx.set(path, {"mode": "test", "waivers": waivers, "updatedAtMs": now})
+    tx.set(path, {"mode": mode, "waivers": waivers, "updatedAtMs": now})
     return {**fields, "remainingPenaltyVisits": waivers}

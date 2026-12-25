@@ -28,7 +28,12 @@ function check(value, message) {
   if (!value) throw new Error(message);
 }
 function inventory(project, list) {
-  const targets = calls[project];
+  const targets = [...calls[project]];
+  if (project === PRODUCTION) {
+    for (const name of ['tkLiveVisits', 'tkLiveVisitRecovery']) {
+      if (list.some(f => f.name.endsWith('/' + name))) targets.push(name);
+    }
+  }
   const found = new Map();
   for (const fn of list) {
     const id = fn.name.split('/').pop();

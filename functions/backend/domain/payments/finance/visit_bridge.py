@@ -10,6 +10,9 @@ def enqueue_earned_visit(tx, visit_id, visit, now):
     if visit.get("allocationPolicy") == visit_policy.POLICY:
         eligible = visit.get("status") == "done" or (
             visit.get("status") in visit_policy.TENANT_CANCEL and visit.get("refundStatus") == "processed")
+    if eligible and visit.get("paymentMode") == "live" and visit.get("paymentStatus") == "captured":
+        tx.set("tkLiveVisitQueue/" + visit_id, {"dueAtMs": now, "kind": "payout"})
+        return
     if (eligible and visit.get("paymentVersion") == 1 and visit.get("paymentMode") == "test"
             and visit.get("paymentStatus") == "captured"
             and (visit.get("brokerEntitlementPaise", 0) > 0 or visit.get("commissionPaise", 0) > 0

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import 'approved_broker_home.dart';
+import '../../payments/presentation/live_visit_screen.dart';
 import '../../account/data/account_gateway.dart';
 import '../../account/presentation/account_screens.dart';
 import '../../../core/widgets/approved_navigation.dart';
@@ -149,6 +150,20 @@ class _BrokerShellState extends State<BrokerShell> {
             profile: profile,
             approvalPending: approvalPending,
             onOpenProfile: () => setState(() => selectedIndex = 4),
+            below: [
+              if (const bool.fromEnvironment('TK2_LIVE_VISITS') && !approvalPending)
+                ListTile(
+                  leading: const Icon(Icons.event_available_outlined),
+                  title: const Text('Visit payments'),
+                  subtitle: const Text('Share a visit, verify a code or check a refund'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LiveVisitScreen(listingId: '', embedded: true),
+                    ),
+                  ),
+                ),
+            ],
             updates: approvalPending ? null : updates,
             savedDrafts: approvalPending || progressRepository == null
                 ? null

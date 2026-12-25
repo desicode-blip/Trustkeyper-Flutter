@@ -1,0 +1,268 @@
+"""No credentials, network or real accounts. Drive the production domain against a fake."""
+import asyncio
+import pytest
+
+from backend.api import live_visits as api
+from backend.domain.payments.finance.model import FinanceError
+from backend.domain.payments.live_payouts import payout
+from backend.domain.payments.live_recovery import reconcile
+from backend.domain.payments.live_visits import LiveVisits
+from backend.domain.payments.visit_payments import VisitPaymentError
+from backend.infrastructure.payments.visit_live_provider import LiveVisitProvider
+from test_visit_payments import Store, Provider, NOW, AUTH, BROKER, DATA, signed
+from types import SimpleNamespace
+
+
+class Gateway(Provider):
+    mode = "live"
+
+    def __init__(self):
+        super().__init__()
+        self.sent = []
+        self.timeout = False
+
+    async def account(self, account):
+        return {"id": account, "type": "route", "status": "created"}
+
+    async def product(self, account, product):
+        return {"account_id": account, "id": product, "activation_status": "activated",
+                "product_name": "route", "active_configuration": {"settlement_accounts": [
+                    {"active": True, "method": "bank_account", "id": "sa_Example",
+                     "bank_account": {"currency": "INR"}, "verification_status": "verified"}]}}
+
+    async def transfers(self, pid):
+        return self.sent.copy()
+
+    async def send_share(self, pid, account, amount, ref):
+        self.sent.append({"id": "trf_Example", "amount": amount, "currency": "INR",
+                          "source": pid, "recipient": account, "status": "processed",
+                          "amount_reversed": 0, "notes": {"tk_visit": ref}})
+        if self.timeout:
+            raise VisitPaymentError("unavailable", "Lost response")
+
+    async def create_refund(self, payment_id, amount, key):
+        try:
+            return await super().create_refund(payment_id, amount, key)
+        finally:
+            self.payments[payment_id]["amount_refunded"] = amount
+
+
+@pytest.fixture
+def live():
+    store, gateway, clock = Store(), Gateway(), [NOW]
+    store.rows["tkLiveBeneficiaries/broker"] = {
+        "mode": "live", "role": "broker", "uid": "broker", "accountId": "acc_Example",
+        "productId": "acc_prd_Example", "settlementAccountId": "sa_Example",
+        "approved": True, "ownershipVerified": True}
+    return SimpleNamespace(store=store, provider=gateway, clock=clock,
+        service=LiveVisits(store, gateway, now=lambda: clock[0], code=lambda: "4821"))
+
+
+def request(fee=137):
+    return {**DATA, "expectedAmountPaise": fee * 100, "accountId": "acc_Attacker"}
+
+
+async def capture(live):
+    result = await live.service.begin(AUTH, request())
+    assert result["mode"] == "live" and "prefill" not in result["checkout"]
+    live.provider.capture(result)
+    confirmation = await live.service.confirm(AUTH, {"paymentId": result["id"],
+        "gatewayPaymentId": "pay_Synthetic01", "signature": signed(live, result)})
+    assert confirmation["visit"]["paymentMode"] == "live"
+    live.clock[0] = DATA["at"]
+    return result["id"]
+
+
+def test_registry_and_keys():
+    assert not api.endpoints({"GCLOUD_PROJECT": "trustkeyper-app-staging",
+                              "TK_LIVE_VISIT_EGRESS": "tk-razorpay-egress"})
+    assert not api.endpoints({"GCLOUD_PROJECT": "trustkeyper"})
+    assert len(api.endpoints({"GCLOUD_PROJECT": "trustkeyper",
+                              "TK_LIVE_VISIT_EGRESS": "tk-razorpay-egress"})) == 2
+    with pytest.raises(FinanceError):
+        LiveVisitProvider(Provider.key_id, Provider.key_secret)
+
+
+async def test_complete_replay_and_reconcile(live):
+    ref = await capture(live)
+    data = {"visitId": ref}
+    assert "code" not in await live.service.receipt(BROKER, data)
+    with pytest.raises(FinanceError):
+        await live.service.receipt({**AUTH, "uid": "unrelated"}, data)
+    assert (await live.service.complete(BROKER, {**data, "code": "0000"}))["result"] == "wrong"
+    with pytest.raises(FinanceError):
+        await payout(live.service, ref)
+    assert not live.provider.sent
+    for _ in range(2):
+        await live.service.complete(BROKER, {**data, "code": "4821"})
+    await asyncio.gather(*(reconcile(live.service, ref) for _ in range(3)))
+    assert len(live.provider.sent) == 1
+    assert live.provider.sent[0]["recipient"] == "acc_Example"
+    assert live.provider.sent[0]["amount"] == 13015
+    assert (await live.service.receipt(BROKER, data))["settlementStatus"] == "processed"
+    live.provider.sent[0].update(settlement_status="settled", recipient_settlement_id="setl_Example")
+    assert await payout(live.service, ref) == "settled"
+    assert len(live.provider.sent) == 1
+
+
+@pytest.mark.parametrize("who,action,refund,share", [
+    (BROKER, "cancelled", 13700, 0), (AUTH, "customerCancelled", 1370, 6850),
+    (BROKER, "noShow", 1370, 6850)])
+async def test_cancel_refund_then_payout(live, who, action, refund, share):
+    ref = await capture(live)
+    live.clock[0] += 900001
+    for _ in range(2):
+        await live.service.cancel(who, {"visitId": ref, "status": action})
+    assert live.provider.refund_posts == 1
+    assert live.provider.payments["pay_Synthetic01"]["amount_refunded"] == refund
+    await reconcile(live.service, ref)
+    if share:
+        assert live.provider.sent[0]["amount"] == share
+    else:
+        assert live.store.rows["tkLivePenalties/broker"]["waivers"] == 1
+        assert not live.provider.sent
+
+
+async def test_lost_callback_and_lost_transfer_response(live):
+    order = await live.service.begin(AUTH, request())
+    live.provider.capture(order)
+    ref = order["id"]
+    live.clock[0] = order_time = DATA["at"] - 1200000
+    assert await reconcile(live.service, ref) == "captured"
+    live.clock[0] = order_time + 1200000
+    await live.service.complete(BROKER, {"visitId": ref, "code": "4821"})
+    live.provider.timeout = True
+    assert await reconcile(live.service, ref) == "review"
+    live.clock[0] += 300001
+    assert await reconcile(live.service, ref) == "processed"
+    assert len(live.provider.sent) == 1
+
+
+async def test_changed_recipient_or_external_refund_pauses(live):
+    ref = await capture(live)
+    await live.service.complete(BROKER, {"visitId": ref, "code": "4821"})
+    row = live.store.rows["tkLiveBeneficiaries/broker"]
+    row["accountId"] = "acc_Changed"
+    with pytest.raises(FinanceError):
+        await payout(live.service, ref)
+    row["accountId"] = "acc_Example"
+    live.provider.payments["pay_Synthetic01"]["amount_refunded"] = 100
+    with pytest.raises(FinanceError):
+        await payout(live.service, ref)
+    assert not live.provider.sent
+
+
+async def test_changed_amount_unverified_bank_and_own_listing_block_checkout(live):
+    for who, data in [(AUTH, request(1)), (BROKER, request()), (AUTH, DATA)]:
+        with pytest.raises(FinanceError):
+            await live.service.begin(who, data)
+    live.store.rows["tkLiveBeneficiaries/broker"]["ownershipVerified"] = False
+    with pytest.raises(FinanceError):
+        await live.service.begin(AUTH, request())
+    assert live.provider.created == 0
+
+
+async def test_lost_refund_recovered_before_share(live):
+    ref = await capture(live)
+    live.provider.timeout_refund = True
+    await live.service.cancel(AUTH, {"visitId": ref, "status": "customerCancelled"})
+    assert not live.provider.sent
+    live.clock[0] += 300001
+    await reconcile(live.service, ref)
+    await reconcile(live.service, ref)
+    assert live.provider.refund_posts == 1 and len(live.provider.sent) == 1
+
+
+@pytest.mark.parametrize("fee", [1, 2, 9])
+async def test_refund_minimum_blocks_unsupported_amounts(live, fee):
+    live.store.rows["tk2Listings/home"]["fee"] = fee
+    with pytest.raises(FinanceError, match="10%"):
+        await live.service.begin(AUTH, request(fee))
+    assert live.provider.created == 0
+
+
+async def test_reviewed_broker_only_and_no_redirection(live):
+    row = live.store.rows.pop("tkLiveBeneficiaries/broker")
+    data = {"accountId": "acc_Attacker"}
+    with pytest.raises(FinanceError):
+        await live.service.verify_broker(BROKER, data)
+    live.store.rows["tkLiveBrokerReviews/broker"] = dict(
+        row, reviewerUid="operator", verifiedPhone=BROKER["token"]["phone_number"])
+    assert await live.service.verify_broker(BROKER, data) == {"verified": True}
+    assert live.store.rows["tkLiveBeneficiaries/broker"]["accountId"] == "acc_Example"
+    assert live.store.rows["tkLiveRouteOwners/acc_Example"]["uid"] == "broker"
+    live.store.rows["tkLiveRouteOwners/acc_Example"]["uid"] = "another"
+    with pytest.raises(FinanceError):
+        await live.service.verify_broker(BROKER, data)
+
+
+async def test_ten_rupee_link_and_cancellation(live):
+    listing = {"fee": 10, "listingId": "home", "title": "Sample visit"}
+    with pytest.raises(FinanceError):
+        await live.service.publish(AUTH, listing)
+    await live.service.publish(BROKER, listing)
+    result = await live.service.begin(AUTH, request(10))
+    live.provider.capture(result, fee=24, tax=4)
+    await live.service.status(AUTH, {"paymentId": result["id"]})
+    await live.service.cancel(AUTH, {"visitId": result["id"], "status": "customerCancelled"})
+    assert await reconcile(live.service, result["id"]) == "processed"
+    assert live.provider.sent[0]["amount"] == 500
+    assert live.provider.payments["pay_Synthetic01"]["amount_refunded"] == 100
+    assert live.store.rows["tk2Visits/" + result["id"]]["commissionPaise"] == 400
+
+
+async def test_test_domain_and_unverified_bank_rejected(live):
+    from unittest.mock import AsyncMock
+    live.provider.account = AsyncMock(return_value={"id": "acc_Example", "type": "route",
+        "status": "created", "email": "example@example.test"})
+    with pytest.raises(FinanceError):
+        await live.service.begin(AUTH, request())
+    assert not live.provider.created
+
+
+async def test_two_devices_cannot_charge_same_slot(live):
+    requests = [dict(request(), requestId=f"device_{x}") for x in range(2)]
+    results = await asyncio.gather(*(live.service.begin(AUTH, row) for row in requests),
+                                   return_exceptions=True)
+    assert sum(isinstance(row, FinanceError) for row in results) == 1
+    assert live.provider.created == 1
+
+
+async def test_no_transfer_if_payment_ambiguous(live):
+    ref = await capture(live)
+    await live.service.complete(BROKER, {"visitId": ref, "code": "4821"})
+    live.provider.timeout = True
+    with pytest.raises(VisitPaymentError):
+        await payout(live.service, ref)
+    assert len(live.provider.sent) == 1
+    live.provider.sent.clear()
+    assert await payout(live.service, ref) == "checking"
+    assert not live.provider.sent
+
+
+@pytest.mark.parametrize("ip", ["192.0.2.1", "34.14.214.239"])
+async def test_live_transport_checks_ip_before_sending_gateway_headers(monkeypatch, ip):
+    from backend.infrastructure.payments import visit_live_provider as adapter
+    import json
+    monkeypatch.setattr(adapter, "_verified_until", 0)
+    calls = []
+
+    async def fake(url, options):
+        if "razorpay" not in url:
+            assert set(options) == {"signal"}
+            return {"ok": True, "text": lambda: ip}
+        calls.append((url, options))
+        return {"ok": True, "json": lambda: {}}
+
+    gateway = LiveVisitProvider("rzp_live_Synthetic", Provider.key_secret, fetcher=fake)
+    if ip != "34.14.214.239":
+        with pytest.raises(FinanceError, match="network"):
+            await gateway.payment("pay_Example")
+        assert not calls
+        return
+    await gateway.create_refund("pay_Example", 100, "vr_Example1234")
+    await gateway.send_share("pay_Example", "acc_Example", 500, "operation1")
+    assert calls[0][0].endswith("/v1/payments/pay_Example/refund")
+    assert calls[0][1]["headers"]["X-Refund-Idempotency"] == "vr_Example1234"
+    assert calls[1][0].endswith("/v1/payments/pay_Example/transfers")
+    assert json.loads(calls[1][1]["body"])["transfers"][0]["amount"] == 500

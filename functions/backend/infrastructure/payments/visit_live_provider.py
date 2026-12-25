@@ -1,0 +1,60 @@
+"""Live visit adapter. No arbitrary URLs, recipient creation or Direct Transfers."""
+import asyncio
+import re
+import time
+
+from backend.domain.payments.finance.live_review import provider_id
+from backend.domain.payments.finance.model import require, ROUTE_MIN_PAISE
+from backend.infrastructure.http import fetch
+from backend.infrastructure.payments.visit_transport import VisitTransport
+
+
+# Echo requests carry no authorization or payment data. Cache only successful
+# checks briefly within the same Cloud Run revision.
+_verified_until = 0.0
+
+
+async def check_egress(fetcher):
+    global _verified_until
+    if time.monotonic() < _verified_until:
+        return
+    try:
+        results = await asyncio.gather(*(fetcher(url, {"signal": 5}) for url in (
+            "https://checkip.amazonaws.com/", "https://api.ipify.org/")))
+        valid = all(row["ok"] and row["text"]().strip() == "34.14.214.239" for row in results)
+    except Exception:
+        valid = False
+    require(valid, "The production payment network could not be verified.", "unavailable")
+    _verified_until = time.monotonic() + 300
+
+
+class LiveVisitProvider(VisitTransport):
+    mode = "live"
+
+    def __init__(self, key_id, key_secret, *, fetcher=fetch):
+        require(isinstance(key_id, str) and re.fullmatch(r"rzp_live_[a-zA-Z0-9]+", key_id)
+                and isinstance(key_secret, str) and len(key_secret) >= 20,
+                "Live visit gateway is unavailable.", "unavailable")
+        self.key_id, self.key_secret, self.fetcher = key_id, key_secret, fetcher
+
+    async def request(self, path, **options):
+        await check_egress(self.fetcher)
+        return await super().request(path, **options)
+
+    async def account(self, account):
+        return await self.request("accounts/" + provider_id(account, "acc"), version="v2")
+
+    async def product(self, account, product):
+        return await self.request("accounts/" + provider_id(account, "acc")
+                                  + "/products/" + provider_id(product, "acc_prd"), version="v2")
+
+    async def transfers(self, payment):
+        return await self.collection("payments/" + provider_id(payment, "pay") + "/transfers?count=100")
+
+    async def send_share(self, payment, account, amount, ref):
+        require(type(amount) is int and ROUTE_MIN_PAISE <= amount <= 50000,
+                "Review the broker transfer amount.")
+        return await self.request("payments/" + provider_id(payment, "pay") + "/transfers",
+                                  body={"transfers": [{"account": provider_id(account, "acc"),
+                                        "amount": amount, "currency": "INR", "on_hold": False,
+                                        "notes": {"tk_visit": ref}}]})

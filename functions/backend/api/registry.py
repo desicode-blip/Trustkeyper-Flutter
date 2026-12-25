@@ -14,6 +14,7 @@ from backend.api import (
     finance,
     inspections,
     live_finance,
+    live_visits,
     manager_callbacks,
     notifications,
     payments,
@@ -47,6 +48,7 @@ MODULES = (
 
 def endpoints():
     result = live_finance.endpoints(os.environ)
+    result.update(live_visits.endpoints(os.environ))
     for module in MODULES:
         # Never publish Test checkout, synthetic ledger tools or their timers
         # into production. Existing deployed functions require separate review.
