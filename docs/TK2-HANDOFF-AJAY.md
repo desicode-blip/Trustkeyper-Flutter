@@ -51,12 +51,13 @@ Answers to `AMAN_PAYMENT_SETUP_GUIDE.md` section 4, from Aman's own message on 2
 
 You asked for something simpler, so Aman gave these three rules on 25 Dec (06:32 UTC). They replace every earlier
 visit-fee rule, including the 4-hour limit and the 5% broker charge written here earlier the same day.
+Aman then raised the broker's share on a tenant cancel from 10% to 50% (06:34 UTC).
 Percentages are of the visit fee. **Razorpay and Route charges (and GST) come out of the platform's part.**
 
 | What happens | Tenant gets back | Broker gets | Platform gets | ₹500 visit |
 | --- | --- | --- | --- | --- |
 | Visit done | 0 | 95% | 5% | broker ₹475, platform ₹25 |
-| Tenant cancels | 10% | 10% | 80% | tenant ₹50, broker ₹50, platform ₹400 |
+| Tenant cancels | 10% | 50% | 40% | tenant ₹50, broker ₹250, platform ₹200 |
 | Broker cancels | 100% | 0 | bears Razorpay's charge now; keeps 100% of the broker's next paid visit | tenant ₹500; next visit platform ₹500, broker ₹0 |
 
 - **Penalty visit:** the customer pays as usual, the broker earns nothing and the platform keeps it, which is how
@@ -68,9 +69,9 @@ Percentages are of the visit fee. **Razorpay and Route charges (and GST) come ou
 checked 25 Dec):
 - Visit done: broker gets 100% (`brokerEntitlementPaise = amountPaise`). Should be 95%.
 - Tenant cancel: refund 98% within 5 minutes of booking, otherwise 0, and the broker gets 0. Should be refund
-  10% and broker 10% at any time, with no 5-minute window.
+  10%, broker 50% and platform 40% at any time, with no 5-minute window.
 - Tenant no-show (broker marks "did not come"): broker 50%, platform 50%, refund 0. Should be the same as a tenant
-  cancel: tenant 10%, broker 10%, platform 80%.
+  cancel: tenant 10%, broker 50%, platform 40%.
 - Broker cancel: full refund, which matches. There is no penalty on the next paid visit yet.
 - Broker no-show: there is no status for it (the broker can only mark "cancelled"). It needs a way for the
   tenant or admin to report it, then the same handling as a broker cancel.
