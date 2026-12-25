@@ -127,6 +127,14 @@ class Beneficiaries:
     async def verify_beneficiary(self, id):
         value = await self.read("Beneficiaries", id)
         require(value.get("mode") == "test" and value.get("synthetic") is True, "Only synthetic Test bank destinations are enabled.")
+        if not value.get("accountId") and value.get("state") == "route_access_denied":
+            raise RouteAccessDenied()
+        require(value.get("accountId"), "Test destination onboarding is incomplete.")
+        if value.get("kind") == "legacy_test_fixture":
+            require(value.get("evidenceExpiresAtMs", 0) > self.now(),
+                    "Refresh the operator's Test-only sandbox fixture evidence.")
+        else:
+            require(value.get("productId"), "Test Route product is not linked yet.")
         account = await self.provider.account(value["accountId"])
         if value.get("kind") == "legacy_test_fixture":
             require(account.get("id") == value["accountId"] and account.get("type") == "route" and

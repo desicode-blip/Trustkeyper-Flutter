@@ -479,7 +479,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
     ),
     const SizedBox(height: 4),
     const Text(
-      'The customer pays this to book. You get it after the visit. Type 0 for a free visit.',
+      'The customer pays when booking. Your usual share is 95% after code confirmation or 50% if the tenant cancels or misses the visit. Type 0 for a free visit.',
       style: TextStyle(fontSize: 15, height: 21 / 15, color: AppColors.muted),
     ),
     const SizedBox(height: 12),
@@ -495,6 +495,11 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
         errorText: feeError,
       ),
     ),
+    if (_num(fee) == 1)
+      const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text('₹1 tests checkout only. Both broker shares (95p and 50p) are below the ₹1 Route minimum. Use ₹10 in Test mode to check refunds and transfers without spending money.'),
+      ),
     const SizedBox(height: 28),
     const Text(
       'Token',

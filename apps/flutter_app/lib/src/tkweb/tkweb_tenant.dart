@@ -184,6 +184,8 @@ class _TkwPayState extends State<TkwPay> {
         ),
       ],
       children: [
+        if (Tk2Cloud.on && l.visitFee == 1)
+          const OnbBanner('₹1 Test booking. No real money moves. The broker share is too small for a Route transfer.', kind: 'wait', icon: Icons.info_outline),
         if (l.visitFee > 0) ...[
           const SizedBox(height: 10),
           OnbBanner('If you cancel at any time or miss the visit, you get only ${Tk2Store.moneyPaise(l.visitFee * 10)} (10%) back. The broker gets ${Tk2Store.moneyPaise(l.visitFee * 50)} (50%) and TrustKeyper keeps ${Tk2Store.moneyPaise(l.visitFee * 40)} (40%).', kind: 'wait', icon: Icons.info_outline),

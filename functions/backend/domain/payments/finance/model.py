@@ -10,6 +10,7 @@ from backend.domain.payments import visit_policy
 from backend.shared.compat import DomainError
 
 MAX_MONEY = 100_000_000
+ROUTE_MIN_PAISE = 100  # Razorpay /v1/payments/:id/transfers, per recipient
 KINDS = ("rent", "deposit", "maintenance", "brokerage", "consultancy", "visit")
 IST = timezone(timedelta(hours=5, minutes=30))
 

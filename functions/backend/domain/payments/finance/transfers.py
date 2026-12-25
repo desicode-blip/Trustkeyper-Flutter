@@ -2,7 +2,7 @@
 
 from backend.domain.admin.holds import MONEY_PAUSED, money_paused
 from backend.domain.payments.finance.base import path
-from backend.domain.payments.finance.model import FinanceError, allocations, digest, money, record, reference, require
+from backend.domain.payments.finance.model import ROUTE_MIN_PAISE, FinanceError, allocations, digest, money, record, reference, require
 
 
 class Transfers:
@@ -158,6 +158,10 @@ class Transfers:
                 if line["state"] in ("posting", "unknown", "failed", "review"):
                     break
                 continue
+            # Keep the allocation refundable, including after partial refunds.
+            # Do not round up, mark paid, or post an invalid transfer.
+            require(line["amountPaise"] >= ROUTE_MIN_PAISE,
+                    "Route requires at least 100 paise per transfer.", "below-route-minimum")
             beneficiary = await self.verify_beneficiary(line["beneficiaryId"])
             require(beneficiary["ready"] and (not line["accountId"] or beneficiary["accountId"] == line["accountId"]), "Destination changed; review before dispatch.")
             line["accountId"] = beneficiary["accountId"]
@@ -167,6 +171,9 @@ class Transfers:
                 require(not parent.get("review") and not parent.get("activeRefundId"), "Invoice is locked.")
                 if current["state"] != "reserved":
                     return False
+                require(current["amountPaise"] == line["amountPaise"]
+                        and current.get("attemptId") == line.get("attemptId"),
+                        "Transfer changed. Reconcile before posting.")
                 if await money_paused(tx, current["recipientUid"]):
                     return None
                 tx.update(path("Transfers", id), {"accountId": line["accountId"], "state": "posting", "postedAtMs": self.now(), "updatedAtMs": self.now()})

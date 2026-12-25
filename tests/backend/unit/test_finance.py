@@ -845,3 +845,99 @@ async def test_gross_visit_payout_after_provider_reconciliation(env, status, wai
         assert imported.get("visitRefundPaise", 0) == refund
         assert env.provider.posts["transfer"] == int(bool(broker))
         assert sum(t["amount"] for t in env.provider.transfers.values()) == broker
+
+
+@pytest.mark.parametrize("fee, outcome, share, refund", [
+    (1, "done", 95, 0), (1, "tenant", 50, 10), (1, "broker", 0, 100),
+    (2, "tenant", 100, 20), (10, "tenant", 500, 100), (10, "done", 950, 0),
+    (500, "noShow", 25000, 5000), (500, "done", 47500, 0),
+])
+async def test_checkout_to_visit_route_receipt(env, fee, outcome, share, refund):
+    import test_visit_payments as visits
+
+    # Use the booking and finance services against the same ledger. Only the
+    # provider is simulated. No hand-written visit or payment documents.
+    env.clock[0] = visits.NOW
+    env.store.timestamp = lambda: env.clock[0]
+    env.store.rows.update(visits.Store().rows)
+    env.store.rows["tk2Listings/home"]["fee"] = fee
+    env.store.rows["tk2FinanceConfig/test"] = dict(mode="test", enabled=True, visitRouteFeeBudgetPaise=200)
+    gateway = visits.Provider()
+    checkout = visits.VisitPaymentService(env.store, gateway, now=lambda: env.clock[0], code=lambda: "4821")
+    result = await checkout.begin(visits.AUTH, visits.DATA)
+    request = {"visitId": result["id"]}
+    assert result["amountPaise"] == fee * 100
+    payment = gateway.capture(result, fee=fee * 2, tax=0)
+    env.provider.payments = gateway.payments
+    await checkout.status(visits.AUTH, {"paymentId": result["id"]})
+
+    async def receipt():
+        row = await env.service.status(BROKER, request)
+        assert set(row) == {"mode", "payoutStatus", "amountPaise", "liveEnabled"}
+        assert row["mode"] == "test" and not row["liveEnabled"]
+        return row["payoutStatus"]
+
+    assert await receipt() == "awaiting_visit"
+    with pytest.raises(FinanceError):
+        await env.service.status(TENANT, request)
+    if outcome == "done":
+        tk = visits.createTk2Service({"store": env.store, "now": lambda: visits.DATA["at"]})
+        async def confirm(code):
+            return await visits.resolve(tk["confirmVisit"](visits.BROKER, {**request, "code": code}))
+        assert (await confirm("0000"))["result"] == "wrong"
+        assert (await env.service.process_due())["processed"] == 0
+        await asyncio.gather(confirm("4821"), confirm("4821"))
+    else:
+        if outcome == "noShow":
+            env.clock[0] = visits.DATA["at"] + 900000
+        actor = visits.AUTH if outcome == "tenant" else visits.BROKER
+        for _ in range(2):
+            await checkout.cancel(actor, {**request, "status": "noShow" if outcome == "noShow" else "cancelled"})
+        assert gateway.refund_posts == 1
+        env.provider.customer_refunds = gateway.refunds
+        payment["amount_refunded"] = refund
+    env.clock[0] = visits.DATA["at"] + 910000
+    visit = env.store.rows["tk2Visits/" + result["id"]]
+    assert visit["brokerEntitlementPaise"] == share
+    assert visit["commissionPaise"] + share + visit.get("refundAmountPaise", 0) == fee * 100
+    iid = digest(["visit", result["id"]])
+    if fee == 10 and outcome == "done":
+        key = "tk2FinanceBeneficiaries/" + digest(["broker", "broker"])
+        original = env.store.rows.pop(key)
+        await env.service.process_due()
+        assert await receipt() == "not_linked"
+        assert not env.provider.posts["transfer"]
+        contract = (await env.service.read("Invoices", iid))["contractId"]
+        setup = {"contractId": contract, "recipientUid": "broker", "role": "broker", "requestId": "setup"}
+        with pytest.raises(FinanceError):
+            await env.service.onboard(BROKER, setup)
+        for state, expected in [("creating", "onboarding_pending"), ("route_access_denied", "route_access_denied"),
+                                ("test_fixture", "expired")]:
+            dest = dict(original, state=state, ready=False)
+            if state == "test_fixture":
+                dest.update(kind="legacy_test_fixture", evidenceExpiresAtMs=env.clock[0])
+            else:
+                dest.pop("accountId")
+            env.store.rows[key] = dest
+            await env.service.process_invoice(iid, release=True)
+            assert await receipt() == expected
+            assert not env.provider.posts["transfer"]
+        env.store.rows[key] = dict(original, ready=False, state="creating", accountId="")
+        assert (await env.service.onboard(ADMIN, setup))["ready"]
+        await env.service.process(ADMIN, {"invoiceId": iid, "release": True})
+    await env.service.process_due()
+    if share < 100:
+        assert await receipt() == ("below_minimum" if share else "no_share")
+        assert not env.provider.posts["transfer"]
+        if share:
+            invoice = await env.service.read("Invoices", iid)
+            line = await env.service.read("Transfers", invoice["transferIds"][0])
+            assert line["state"] == "reserved" and line["amountPaise"] == share
+            assert (await env.service.read("Queue", iid))["dueAtMs"] == env.clock[0] + 86400000
+        return
+    assert await receipt() == "awaiting_settlement"
+    assert [t["amount"] for t in env.provider.transfers.values()] == [share]
+    env.provider.settled = True
+    await env.service.process_invoice(iid, release=True)
+    assert await receipt() == "settled"
+    assert env.provider.posts["transfer"] == env.provider.posts["release"] == 1

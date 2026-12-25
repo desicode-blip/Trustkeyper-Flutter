@@ -162,6 +162,49 @@ class _FinanceScreenState extends State<FinanceScreen> {
     );
   }
 
+  Future<void> setupVisitBroker(Map<String, dynamic> row) async {
+    final current = gateway.uid;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Set up Test broker?'),
+        content: const Text(
+          'Create or verify a synthetic Razorpay Route account for this visit’s broker. This can unlock queued Test transfers for that broker. No real bank details or funds are used.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Set up Test account'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || current != gateway.uid) return;
+    final requestId = await gateway.operation(
+      'visit.broker.${row['contractId']}',
+    );
+    if (!mounted || current != gateway.uid) return;
+    final result = await gateway.call('Onboard', {
+      'contractId': row['contractId'],
+      'recipientUid': row['brokerUid'],
+      'role': 'broker',
+      'requestId': requestId,
+    });
+    if (!mounted || current != gateway.uid) return;
+    if (result['mode'] != 'test' || result['synthetic'] != true) {
+      throw const FinanceFailure('Could not confirm Test account setup.');
+    }
+    await checkBank(
+      {'id': row['contractId']},
+      'broker',
+      row['brokerUid'] as String,
+    );
+  }
+
   Future<void> createInvoice(
     Map<String, dynamic> contract,
     String purpose, {
@@ -439,6 +482,23 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ? null
                   : () => act(() => gateway.pay(row['id'] as String)),
               child: const Text('Pay / resume in Razorpay Test'),
+            ),
+          if (operator &&
+              row['purpose'] == 'visit' &&
+              row['mode'] == 'test' &&
+              row['status'] == 'captured' &&
+              row['contractId'] is String &&
+              row['brokerUid'] is String &&
+              row['brokerEntitlementPaise'] is int &&
+              (row['brokerEntitlementPaise'] as int) >= 100 &&
+              (row['review'] ?? '') == '' &&
+              row['activeRefundId'] == null &&
+              (row['transfers'] as List).every(
+                (line) => line['state'] == 'reserved',
+              ))
+            TextButton(
+              onPressed: busy ? null : () => act(() => setupVisitBroker(row)),
+              child: const Text('Set up or check Test broker'),
             ),
           if (operator && row['status'] == 'captured')
             Wrap(

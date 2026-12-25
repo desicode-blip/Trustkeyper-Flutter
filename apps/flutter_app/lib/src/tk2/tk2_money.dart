@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import '../features/payments/presentation/visit_payout_status.dart';
 import 'tk2_deal.dart';
 import 'tk2_deal_page.dart';
 import 'tk2_status.dart';
@@ -31,6 +32,7 @@ class Tk2Txn {
     this.dealId,
     this.amountsInPaise = false,
     this.testSharePaise,
+    this.testVisit = false,
   });
 
   final String id;
@@ -54,6 +56,7 @@ class Tk2Txn {
   final String? visitId, dealId;
   final bool amountsInPaise;
   final int? testSharePaise;
+  final bool testVisit;
   String money(int value) => amountsInPaise ? Tk2Store.moneyPaise(value) : Tk2Store.money(value);
 
   static const kinds = {
@@ -169,6 +172,7 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
     id: 'v:${v.id}', kind: 'visit', at: v.upcoming ? v.createdAt : v.endedAt,
     title: 'Visit fee · $name', from: name, house: _house(store, v.listingId),
     paid: amount, yours: 0, state: state, amountsInPaise: true,
+    testVisit: !pilot,
     testSharePaise: v.grossPolicy && state == 'test' ? v.brokerEntitlementPaise : null,
     note: pilot ? 'Historical pilot booking. No gateway capture, refund or payout is verified.'
         : '${v.upcoming ? 'Razorpay test capture confirmed; visit fee held in the test ledger.' : 'Visit ended. ${v.testAllocationLabel}.'} '
@@ -747,6 +751,10 @@ class Tk2TxnDetail extends StatelessWidget {
         const SizedBox(height: 20),
         OnbBanner(x.note, kind: x.state == 'held' ? 'wait' : (x.state == 'received' ? 'ok' : 'mute'), icon: Icons.info_outline),
         const SizedBox(height: 18),
+        if (x.testVisit && x.visitId != null && store.sync != null) ...[
+          VisitPayoutStatus(key: ValueKey(x.visitId), visitId: x.visitId!),
+          const SizedBox(height: 16),
+        ],
         _heading('Where the money went'),
         OnbCard(
           child: Column(

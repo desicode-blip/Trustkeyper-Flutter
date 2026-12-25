@@ -66,6 +66,7 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
         if not await self.store.transaction(lease):
             return
         issue = ""
+        below_minimum = False
         try:
             await self.sync_payment(invoice_id)
             invoice = await self.read("Invoices", invoice_id)
@@ -77,12 +78,13 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
                     await self.release(invoice_id)
         except FinanceError as error:
             issue = error.message[:180]
+            below_minimum = error.code == "below-route-minimum"
         finally:
             latest = await self.read("Invoices", invoice_id)
             final_parts = [await self.read("Transfers", id) for id in latest.get("transferIds", [])]
             final = latest.get("status") == "refunded" or (latest.get("planCreated") and
                 all(row.get("state") in ("settled", "reversed", "cancelled") for row in final_parts))
-            delay = 86400000 if final or latest.get("review") else 300000
+            delay = 86400000 if below_minimum or final or latest.get("review") else 300000
             async def unlock(tx):
                 value = record(await tx.get(path("Queue", invoice_id)))
                 if value.get("lease") == token:

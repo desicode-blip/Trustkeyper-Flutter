@@ -3,7 +3,7 @@
 import time
 
 from backend.domain.accounts.verified_phone import verifiedPhone
-from backend.domain.payments.finance.model import digest, record, reference, require
+from backend.domain.payments.finance.model import ROUTE_MIN_PAISE, digest, record, reference, require
 
 PREFIX = "tk2Finance"
 
@@ -95,10 +95,75 @@ class FinanceBase:
             result.update({key: invoice.get(key) for key in (
                 "amountPaise", "refundedPaise", "lines", "orderId", "gatewayPaymentId", "gatewayFeePaise", "gatewayTaxPaise")})
         if operator:
+            if invoice.get("purpose") == "visit":
+                result.update({"brokerUid": invoice.get("brokerUid"), "brokerEntitlementPaise": invoice.get("brokerEntitlementPaise")})
             result.update({key: invoice.get(key) for key in ("payerUid", "retained", "refundsByComponent", "transferIds", "activeRefundId", "participantUids")})
         return result
 
+    async def visit_payout_status(self, auth, visit_id):
+        """Broker receipt read. No provider call, account IDs or other parties' data."""
+        uid, _ = await self.identity(auth)
+        visit_id = reference(visit_id)
+        invoice_id = digest(["visit", visit_id])
+
+        async def snapshot(tx):
+            visit = record(await tx.get(f"tk2Visits/{visit_id}"))
+            require(visit.get("brokerUid") == uid and visit.get("paymentMode") == "test"
+                    and visit.get("paymentVersion") == 1 and visit.get("paymentStatus") == "captured",
+                    "Only the assigned broker can check this Test visit.", "permission-denied")
+            amount = visit.get("brokerEntitlementPaise", 0)
+
+            def result(state):
+                return {"mode": "test", "payoutStatus": state, "amountPaise": amount, "liveEnabled": False}
+
+            if visit.get("refundStatus") in ("pending", "failed"):
+                return result("refund_" + visit["refundStatus"])
+            if visit.get("status") == "booked":
+                return result("awaiting_visit")
+            if visit.get("settlementStatus") == "fee_pending":
+                return result("fee_pending")
+            if not amount:
+                return result("no_share")
+            invoice = record(await tx.get(path("Invoices", invoice_id)))
+            if invoice:
+                if (invoice.get("mode") != "test" or invoice.get("brokerUid") != uid
+                        or invoice.get("sourceVisitId") != visit_id or invoice.get("brokerEntitlementPaise") != amount):
+                    return result("review")
+                if invoice.get("activeRefundId"):
+                    return result("refund_pending")
+                if invoice.get("review"):
+                    return result("review")
+                for line_id in invoice.get("transferIds", []):
+                    line = record(await tx.get(path("Transfers", line_id)))
+                    if (line.get("recipientUid") != uid or line.get("invoiceId") != invoice_id
+                            or line.get("mode") != "test" or line.get("role") != "broker"):
+                        return result("review")
+                    if line.get("state") != "reserved":
+                        return result(line.get("state") or "review")
+            if amount < ROUTE_MIN_PAISE:
+                return result("below_minimum")
+            key = digest([uid, "broker"])
+            dest = record(await tx.get(path("Beneficiaries", key)))
+            if not dest:
+                return result("not_linked")
+            if (dest.get("mode") != "test" or dest.get("synthetic") is not True
+                    or dest.get("recipientUid") != uid or dest.get("role") != "broker"):
+                return result("review")
+            if dest.get("state") == "route_access_denied":
+                return result("route_access_denied")
+            if dest.get("kind") == "legacy_test_fixture" and dest.get("evidenceExpiresAtMs", 0) <= self.now():
+                return result("expired")
+            if not dest.get("ready") or not dest.get("accountId"):
+                return result("onboarding_pending")
+            key = invoice_id if invoice else "visit_" + digest(visit_id)
+            queue = record(await tx.get(path("Queue", key)))
+            return result("review" if queue.get("lastIssue") or not queue else "queued")
+
+        return await self.store.transaction(snapshot)
+
     async def status(self, auth, data):
+        if "visitId" in record(data):
+            return await self.visit_payout_status(auth, data["visitId"])
         uid, admin, invoice = await self.invoice_access(auth, record(data).get("invoiceId"))
         transfers = [await self.read("Transfers", id) for id in invoice.get("transferIds", [])]
         value = self.view(invoice, transfers, uid, operator=admin)

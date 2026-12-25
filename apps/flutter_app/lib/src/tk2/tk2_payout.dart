@@ -312,7 +312,7 @@ class Tk2PayoutScreen extends StatelessWidget {
       context,
       'Remove ${m.isBank ? 'this bank account' : 'this UPI ID'}?',
       next.methods.isEmpty
-          ? 'You will have no way to receive money. Visit fees and brokerage wait with TrustKeyper until you add one.'
+          ? 'This removes your last saved preference. It does not change a linked Razorpay account.'
           : isMain
           ? 'Money will go to ${next.main!.summary} from now on.'
           : '${m.summary} will be removed.',
@@ -345,9 +345,7 @@ class Tk2PayoutScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
                   children: [
                     Text(
-                      p.methods.isEmpty
-                          ? 'Add where TrustKeyper should send your money – visit fees and your brokerage.'
-                          : 'Visit fees and brokerage go to your main one. If it ever fails, we use the next.',
+                      'These are saved preferences. Razorpay requires separate account verification. Test payments never reach your bank.',
                       style: _body,
                     ),
                     const SizedBox(height: 18),
