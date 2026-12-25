@@ -15,7 +15,7 @@ from backend.infrastructure.payments.visit_live_provider import LiveVisitProvide
 from backend.infrastructure.repositories.live_visit_records import LiveVisitRecords
 
 RUNTIME = "tk-live-visits@trustkeyper.iam.gserviceaccount.com"
-ACTIONS = ("verify_broker", "history", "listing", "publish", "begin", "confirm", "status", "abandon", "cancel", "complete", "receipt")
+ACTIONS = ("onboard", "bank_status", "verify_broker", "history", "my_listings", "listing", "publish", "begin", "confirm", "status", "abandon", "cancel", "complete", "receipt")
 
 
 def service():
@@ -43,7 +43,13 @@ async def handle(request):
 
 async def worker(_):
     visits = service()
-    for ref in await visits.store.due(visits.now()):
+    jobs = await visits.store.due(visits.now())
+    if not jobs and visits.now() < int(os.getenv("TK_PREFLIGHT_UNTIL_MS", "0")):
+        # Short rollout check, read-only. Never log provider responses.
+        await visits.provider.request("orders?count=1")
+        await visits.provider.request("transfers?count=1")
+        print("Live visit network, credentials and Route reads verified.", flush=True)
+    for ref in jobs:
         await reconcile(visits, ref)
 
 

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../auth/data/account_roles.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,6 +42,49 @@ class LiveVisitGateway {
         e.message ?? 'Check your visit status before retrying.',
       );
     }
+  }
+
+  Future<LiveRow> payoutStatus() async {
+    final result = await call('bank_status');
+    if (result['state'] != 'profile') return result;
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .get();
+    check();
+    final profile = doc.data();
+    if (profile == null) return {'state': 'register'};
+    if (profile['paused'] == true) return {'state': 'paused'};
+    if (!(profile['roles'] as List? ?? []).contains('broker')) {
+      return {'state': 'addRole'};
+    }
+    return {
+      'state': profile['approvalStatus'] == 'rejected' ? 'review' : 'profile',
+    };
+  }
+
+  Future<LiveRow> registerBroker(String name, {required bool existing}) async {
+    check();
+    if (existing) {
+      await FirebaseAccountRoleGateway().add('broker');
+    } else {
+      final user = FirebaseAuth.instance.currentUser!;
+      final db = FirebaseFirestore.instance;
+      final doc = db.collection('users').doc(uid);
+      await db.runTransaction((tx) async {
+        if ((await tx.get(doc)).exists) return;
+        check();
+        tx.set(doc, {
+          'displayName': name,
+          'email': '',
+          'phone': user.phoneNumber,
+          'roles': ['broker'],
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    }
+    return payoutStatus();
   }
 
   static String newId() {

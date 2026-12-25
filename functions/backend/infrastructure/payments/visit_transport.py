@@ -28,6 +28,12 @@ class VisitTransport:
                 f"https://api.razorpay.com/{version}/" + path, options
             )
             if not response["ok"]:
+                if path == "accounts" and version == "v2" and body is not None:
+                    if response.get("status") in (400, 422):
+                        raise VisitPaymentError("invalid-argument",
+                            "Razorpay declined registration. Check your bank details or contact support if already registered.")
+                    raise VisitPaymentError("unavailable",
+                        "Razorpay did not confirm registration. Check payout status before retrying.")
                 if response.get("status") == 403 and ("/refund" in path or path.startswith("refunds/")):
                     raise RefundAccessDenied()
                 raise VisitPaymentError(

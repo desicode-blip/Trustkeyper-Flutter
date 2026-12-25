@@ -6,6 +6,7 @@ import '../../../tk2/tk2_cloud.dart';
 import '../../../tk2/tk2_store.dart';
 import '../../broker/data/private_documents.dart';
 import '../data/live_visit_gateway.dart';
+import 'broker_payout_card.dart';
 
 class LiveVisitScreen extends StatefulWidget {
   const LiveVisitScreen({
@@ -28,8 +29,8 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       code = TextEditingController();
   bool sent = false, busy = false, pending = false;
   String? notice;
-  LiveRow? listing, receipt;
-  List<LiveRow> visits = [];
+  LiveRow? listing, receipt, bank;
+  List<LiveRow> visits = [], saved = [];
   DateTime? time;
   late bool broker = widget.listingId.isEmpty;
   late String id = broker ? LiveVisitGateway.newId() : widget.listingId;
@@ -61,7 +62,14 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     } catch (_) {
       notice = 'Could not confirm the result. Refresh before trying again.';
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (notice != null) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(notice!)));
+        }
+      }
     }
   }
 
@@ -70,12 +78,49 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     gateway = LiveVisitGateway(uid);
     pending = await gateway!.pending() != null;
     if (widget.listingId.isNotEmpty) {
-      listing = await gateway!.call('listing', {'listingId': id});
+      try {
+        listing = await gateway!.call('listing', {'listingId': id});
+      } on DocumentFailure {
+        await history();
+        rethrow;
+      }
       broker = listing!['isBroker'] == true;
       title.text = listing!['title'] as String;
       fee.text = listing!['fee'].toString();
     }
     await history();
+    if (broker) await checkBank();
+  }
+
+  Future<void> checkBank() async {
+    bank = null;
+    bank = await gateway!.payoutStatus();
+    await loadListings();
+  }
+
+  Future<void> loadListings() async {
+    final rows = await gateway!.call('my_listings');
+    saved = (rows['listings'] as List)
+        .map((e) => LiveRow.from(e as Map))
+        .toList();
+  }
+
+  void selectListing(LiveRow? row) {
+    listing = row;
+    id = row?['listingId'] as String? ?? LiveVisitGateway.newId();
+    title.text = row?['title'] as String? ?? '';
+    fee.text = row?['fee']?.toString() ?? '';
+  }
+
+  Future<void> switchRole(bool showBroker) async {
+    setState(() {
+      broker = showBroker;
+      visits = [];
+      bank = null;
+      selectListing(null);
+    });
+    await history();
+    if (broker) await checkBank();
   }
 
   Future<void> history() async {
@@ -86,6 +131,11 @@ class _LiveVisitState extends State<LiveVisitScreen> {
   }
 
   Future<void> signIn() async {
+    if (!sent && !RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone.text.trim())) {
+      throw const DocumentFailure(
+        'Include the country code, for example +91, followed by your mobile number.',
+      );
+    }
     final error = sent
         ? await Tk2Cloud.verifyCode(pin.text.trim())
         : await Tk2Cloud.sendCode(phone.text.trim());
@@ -118,11 +168,8 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     notice = active
         ? 'Link ready. Share it with your tenant.'
         : 'Listing closed. Existing visit receipts are still available.';
-    if (!active) {
-      id = LiveVisitGateway.newId();
-      fee.clear();
-      title.clear();
-    }
+    if (!active) selectListing(null);
+    await loadListings();
   }
 
   String date(int value) => DateFormat(
@@ -324,9 +371,13 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       'listing': id,
     }).toString();
     final items = <Widget>[
-      if (busy) const LinearProgressIndicator(),
-      if (notice != null)
-        Text(notice!, style: Theme.of(context).textTheme.titleMedium),
+      Column(
+        children: [
+          if (busy) const LinearProgressIndicator(),
+          if (notice != null)
+            Text(notice!, style: Theme.of(context).textTheme.titleMedium),
+        ],
+      ),
       if (gateway == null) ...[
         const Text('Verify your phone to manage or book a visit.'),
         if (!sent)
@@ -346,6 +397,17 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       ] else if (receipt != null)
         ...details(receipt!)
       else ...[
+        if (widget.listingId.isEmpty && !widget.embedded)
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: true, label: Text('Broker')),
+              ButtonSegment(value: false, label: Text('My bookings')),
+            ],
+            selected: {broker},
+            onSelectionChanged: busy
+                ? null
+                : (values) => run(() => switchRole(values.single)),
+          ),
         if (pending) ...[
           const Text(
             'An earlier checkout is still open. Check it before paying again.',
@@ -361,38 +423,79 @@ class _LiveVisitState extends State<LiveVisitScreen> {
           }),
         ],
         if (broker) ...[
-          Text(
-            'Share a paid visit',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const Text(
-            'Use your reviewed Razorpay Route account. If your bank is not verified, contact TrustKeyper before accepting payments.',
-          ),
-          button('Verify payout account', () async {
-            await gateway!.call('verify_broker');
-            notice = 'Your payout account is verified.';
-          }),
-          input('Property name', title),
-          input('Visit fee in ₹', fee, digits: true),
-          const Text(
-            'Choose ₹0 for a free visit or ₹10–₹500 for a paid visit. After the code is verified you normally earn 95%. A cancellation by you makes your next completed paid visit free for you.',
-          ),
-          button(
-            linked ? 'Update listing' : 'Create visit link',
-            () => publish(true),
-            primary: true,
-          ),
-          if (linked) ...[
-            SelectableText(url),
-            button('Copy tenant link', () async {
-              await Clipboard.setData(ClipboardData(text: url));
-              notice = 'Link copied.';
+          BrokerPayoutCard(
+            key: ValueKey((gateway!.uid, bank?['state'])),
+            busy: busy,
+            status: bank,
+            refresh: () => run(checkBank),
+            register: (value) => run(() async {
+              bank = await gateway!.registerBroker(
+                value,
+                existing: bank?['state'] == 'addRole',
+              );
             }),
-            button('Close this listing', () => publish(false)),
+            submit: (data) => run(() async {
+              bank = await gateway!.call('onboard', data);
+            }),
+          ),
+          if (saved.isNotEmpty)
+            ExpansionTile(
+              title: const Text('My active visit links'),
+              children: [
+                for (final row in saved)
+                  ListTile(
+                    title: Text(row['title'] as String),
+                    subtitle: Text('₹${row['fee']}'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: busy
+                        ? null
+                        : () => setState(() => selectListing(row)),
+                  ),
+                ListTile(
+                  title: const Text('New property'),
+                  leading: const Icon(Icons.add),
+                  onTap: busy
+                      ? null
+                      : () => setState(() => selectListing(null)),
+                ),
+              ],
+            ),
+          if (bank?['state'] == 'verified') ...[
+            Text(
+              'Share a visit',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            input('Property name', title),
+            input('Visit fee in ₹', fee, digits: true),
+            const Text(
+              'Choose ₹0 for a free visit or ₹10–₹500 for a paid visit. Share the link with your tenant.',
+            ),
+            const Text(
+              'After the visit, enter the tenant’s code to earn 95%. TrustKeyper covers gateway fees. If the tenant cancels or misses the visit, you earn 50% and they receive 10% back. If you cancel, they receive a full refund and your next completed paid visit earns ₹0.',
+            ),
+            const Text(
+              'Open your visit below to check transfer progress. A processed transfer can still be waiting for bank settlement.',
+            ),
+            button(
+              linked ? 'Update listing' : 'Create visit link',
+              () => publish(true),
+              primary: true,
+            ),
+            if (linked) ...[
+              SelectableText(url),
+              button('Copy tenant link', () async {
+                await Clipboard.setData(ClipboardData(text: url));
+                notice = 'Link copied.';
+              }),
+            ],
           ],
+          if (linked) button('Close this listing', () => publish(false)),
         ] else if (linked) ...[
           Text(title.text, style: Theme.of(context).textTheme.headlineSmall),
           input('Your name', name),
+          const Text(
+            'Book at least one hour ahead, between 7 am and 11 pm India time.',
+          ),
           button(
             time == null
                 ? 'Choose a day and time'
@@ -434,9 +537,11 @@ class _LiveVisitState extends State<LiveVisitScreen> {
                   : () => run(() async {
                       await FirebaseAuth.instance.signOut();
                       gateway = null;
+                      bank = null;
                       listing = null;
                       receipt = null;
                       visits = [];
+                      saved = [];
                       sent = false;
                       pin.clear();
                       phone.text = '+91';

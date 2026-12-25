@@ -50,6 +50,7 @@ class Gateway(Provider):
 @pytest.fixture
 def live():
     store, gateway, clock = Store(), Gateway(), [NOW]
+    store.rows["users/broker"] = {"roles": ["broker"], "approvalStatus": "approved"}
     store.rows["tkLiveBeneficiaries/broker"] = {
         "mode": "live", "role": "broker", "uid": "broker", "accountId": "acc_Example",
         "productId": "acc_prd_Example", "settlementAccountId": "sa_Example",

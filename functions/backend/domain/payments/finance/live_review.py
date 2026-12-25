@@ -81,9 +81,10 @@ def validate_review(request):
         require(total <= amount, "Transfers exceed the reviewed payment.")
 
 
-async def check_destination(provider, row):
+async def check_destination(provider, row, *, account=None):
     account_id = row["accountId"]
-    account = await provider.account(account_id)
+    if account is None:
+        account = await provider.account(account_id)
     require(account.get("id") == account_id and account.get("type") == "route",
             "Linked account mismatch.")
     if (account.get("mode", "live") != "live" or "tk2_finance_synthetic" in record(account.get("notes"))
@@ -104,6 +105,12 @@ async def check_destination(provider, row):
     if product.get("activation_status") != "activated":
         return "product_review"
     entries = record(product.get("active_configuration")).get("settlement_accounts")
+    if entries is None and embedded == product_id:
+        # Some product responses only include legacy settlements. Accept bank
+        # evidence only from the matching product in a fresh linked-account GET.
+        config = record(account.get("product_config"))
+        if config.get("product_name") == "route" and config.get("activation_status") == "activated":
+            entries = record(config.get("active_configuration")).get("settlement_accounts")
     if not isinstance(entries, list) or not entries:
         return "bank_verification_unavailable"
     if any(type(record(entry).get("active")) is not bool for entry in entries):
@@ -118,6 +125,8 @@ async def check_destination(provider, row):
         return "bank_changed"
     if record(bank.get("bank_account")).get("currency") != "INR":
         return "currency_review"
+    if bank.get("verification_status") in ("failed", "rejected"):
+        return "bank_rejected"
     if bank.get("verification_status") != "verified":
         return "bank_review"
     return "verified_provider_destination"

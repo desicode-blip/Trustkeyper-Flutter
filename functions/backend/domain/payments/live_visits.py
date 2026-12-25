@@ -1,5 +1,6 @@
 """Production visit operations. Payers never supply a payout destination."""
 import hashlib
+from backend.domain.payments import live_onboarding
 from backend.domain.admin.holds import money_paused
 from backend.domain.payments.finance.live_review import check_destination, validate_destination
 from backend.domain.payments.finance.model import require, reference
@@ -33,6 +34,12 @@ class LiveVisits(VisitPaymentService):
         require(provider.mode == "live", "Live provider required.")
         super().__init__(store, provider, **kwargs)
 
+    async def onboard(self, auth, data):
+        return await live_onboarding.submit(self, auth, data)
+
+    async def bank_status(self, auth, data):
+        return await live_onboarding.status(self, auth)
+
     async def verify_broker(self, auth, data):
         """Broker can activate only an independently reviewed, preassigned destination."""
         uid, phone = self.identity(auth)
@@ -47,6 +54,7 @@ class LiveVisits(VisitPaymentService):
         dest_path = "tkLiveBeneficiaries/" + uid
 
         async def activate(tx):
+            await live_onboarding.eligible(tx, uid)
             current = record(await tx.get(path))
             owner = record(await tx.get(owner_path))
             previous = record(await tx.get(dest_path))
@@ -68,6 +76,13 @@ class LiveVisits(VisitPaymentService):
         return {"visits": [{"visitId": key, "at": row.get("at"),
                             "status": row.get("status"), "fee": row.get("fee")}
                            for key, row in rows if row.get("paymentMode") in ("live", "free")]}
+
+    async def my_listings(self, auth, data):
+        uid, _ = self.identity(auth)
+        rows = await self.store.listings(uid)
+        return {"listings": [{"listingId": key, "title": row["title"], "fee": row["fee"]}
+                              for key, row in rows if row.get("active") is True
+                              and row.get("brokerUid") == uid and row.get("title")]}
 
     async def listing(self, auth, data):
         self.identity(auth)
@@ -93,6 +108,7 @@ class LiveVisits(VisitPaymentService):
             require(not old or old.get("brokerUid") == uid, "This listing belongs to another broker.",
                     "permission-denied")
             if data.get("active", True) is True:
+                await live_onboarding.eligible(tx, uid)
                 destination(await tx.get("tkLiveBeneficiaries/" + reference(uid)), uid)
             else:
                 require(old, "Listing unavailable.")
@@ -148,6 +164,7 @@ class LiveVisits(VisitPaymentService):
             tx.set(slot_path, {"paymentId": payment_id})
             return {}
         target = destination(await tx.get("tkLiveBeneficiaries/" + broker), broker)
+        await live_onboarding.eligible(tx, broker)
         check_fee(amount)
         require(target == data["_verified"] and not await money_paused(tx, broker),
                 "This broker cannot receive payments right now.")

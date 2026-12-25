@@ -3,6 +3,7 @@ from backend.domain.admin.holds import money_paused
 from backend.domain.payments.finance.live_review import check_destination, provider_id
 from backend.domain.payments.finance.model import require, ROUTE_MIN_PAISE
 from backend.domain.payments.live_visits import destination
+from backend.domain.payments.live_onboarding import eligible
 from backend.domain.payments.visit_payments import identifier, record
 from backend.domain.payments import visit_policy
 
@@ -65,6 +66,7 @@ async def payout(service, ref):
             latest = record(await tx.get(visit_path))
             order = record(await tx.get(payment_path))
             uid = payment["brokerUid"]
+            await eligible(tx, uid)
             recipient = destination(await tx.get("tkLiveBeneficiaries/" + uid), uid)
             require(allocation(ref, order, latest) == (amount, refund)
                     and order["gatewayPaymentId"] == pid and order["route"] == target == recipient

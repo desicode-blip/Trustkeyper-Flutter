@@ -1,4 +1,4 @@
-"""Live visit adapter. No arbitrary URLs, recipient creation or Direct Transfers."""
+"""Live visit adapter. Broker onboarding and payment-bound transfers only."""
 import asyncio
 import re
 import time
@@ -40,6 +40,9 @@ class LiveVisitProvider(VisitTransport):
     async def request(self, path, **options):
         await check_egress(self.fetcher)
         return await super().request(path, **options)
+
+    async def create_linked(self, body, operation):
+        return await self.request("accounts", version="v2", body=body, headers={"Idempotency-Key": operation})
 
     async def account(self, account):
         return await self.request("accounts/" + provider_id(account, "acc"), version="v2")
