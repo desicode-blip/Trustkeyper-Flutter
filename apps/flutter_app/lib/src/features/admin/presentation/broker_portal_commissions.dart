@@ -34,13 +34,13 @@ extension _Commissions on _Portal {
         ]),
         _summaryRates(d.commissionDefaults),
         const Text(
-          'TrustKeyper takes a percentage of visit earnings after Razorpay fees and of separate brokerage. For a no-show, the base is the broker’s half.',
+          'Visit rates are fixed. After the code, the broker earns 95% and TrustKeyper keeps 5% before costs. If the tenant cancels or misses the visit, 10% goes back, 50% goes to the broker and 40% stays with TrustKeyper. A broker cancellation gives a full refund and makes the next completed paid visit free for the broker.',
         ),
         const Text(
           'The broker can receive a share of TrustKeyper’s existing rent fee and consultancy fee. Owner proceeds, deposits, maintenance and repairs stay unchanged.',
         ),
         const Text(
-          'Only new bookings and invoices use these rates. Standard rules set all four to 0%.',
+          'These editable rates apply only to new invoices.',
         ),
         _button(
           'Set for all brokers',
@@ -127,7 +127,7 @@ extension _Commissions on _Portal {
                     _summaryRates(all ? {} : d.commissionDefaults)
                   else
                     for (final k in _sources.keys) ...[
-                      if (k == 'visit') _title('TrustKeyper takes from broker'),
+                      if (k == 'brokerage') _title('TrustKeyper takes from broker'),
                       if (k == 'rent')
                         _title('Broker receives from TrustKeyper'),
                       const SizedBox(height: 14),
@@ -198,14 +198,13 @@ extension _Commissions on _Portal {
         'revision': d.commissionRevision,
         'rates': reset
             ? null
-            : {for (final e in inputs.entries) e.key: _parseRate(e.value)!},
+            : {'visit': 500, for (final e in inputs.entries) e.key: _parseRate(e.value)!},
       }),
     );
   }
 }
 
 const _sources = {
-  'visit': 'Visit earnings',
   'brokerage': 'Brokerage',
   'rent': 'Rent fee only',
   'consultancy': 'Consultancy fee',

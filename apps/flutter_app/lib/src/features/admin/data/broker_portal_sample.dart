@@ -253,6 +253,11 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
     'text': text,
   });
   @override
+  Future<void> reviewAbsence(String visitId, bool confirm) async {
+    throw StateError('Only a signed-in administrator can review a real report.');
+  }
+
+  @override
   Future<void> saveCommission(Json changes) async {
     if (changes['revision'] != _revision) throw StateError('Refresh rates');
     final all = changes['scope'] == 'all';

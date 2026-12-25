@@ -216,7 +216,7 @@ def visit_money(snapshot, visit):
         "home": snapshot.home(visit.get("listingId")), "atMs": ms(payment.get("capturedAtMs")) or ms(visit.get("createdAtMs")),
         "paidPaise": paid, "feePaise": fee, "returnedPaise": returned,
         "keptPaise": paid - returned - broker - fee if finished and fee is not None else None,
-        "brokerAbsence": visit.get("brokerAbsence", ""),
+        "brokerAbsence": visit.get("brokerAbsence", ""), "refundStatus": visit.get("refundStatus", ""),
         "penaltyAppliedPaise": visit.get("penaltyAppliedPaise", 0),
         "commissionBps": visit.get("commissionBps"),
         "commissionPaise": record(invoice.get("retained")).get("commission", visit.get("commissionPaise")),

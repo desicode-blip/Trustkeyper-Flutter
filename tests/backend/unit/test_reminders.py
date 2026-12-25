@@ -165,3 +165,24 @@ async def test_invalid_token_is_retired(env):
     env.service.send = expired
     await env.service.run()
     assert await env.store.devices("broker") == []
+
+
+@pytest.mark.parametrize("fields,kind", [
+    (dict(status="customerCancelled"), "tenant_cancel"),
+    (dict(status="noShow"), "tenant_cancel"),
+    (dict(status="cancelled", penaltyVisitOwed=True), "waiver_due"),
+    (dict(status="done", penaltyVisit=True), "waiver_used"),
+    (dict(status="done", penaltyVisit=True, remainingPenaltyVisits=1), "more_waivers"),
+    (dict(status="done"), "earned"),
+    (dict(brokerAbsence="reported"), "absence"),
+    (dict(brokerAbsence="rejected"), "review_closed"),
+])
+async def test_outcome_notification_is_delivered_once_and_opens_private_history(env, fields, kind):
+    await env.service.register(AUTH, DEVICE)
+    env.visit.update(allocationPolicy="gross_visit_v2", **fields)
+    queue_visit(env.store, "visit", env.visit, NOW)
+    await env.service.run()
+    await env.service.run()
+    update, = [p for p in env.sent if p["data"]["category"] == kind]
+    assert update["data"] == {"kind": "tk2_reminder", "screen": "notifications", "category": kind}
+    assert update["notification"]["body"]

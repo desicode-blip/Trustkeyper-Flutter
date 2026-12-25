@@ -385,6 +385,18 @@ class _Tk2ShellState extends State<Tk2Shell> {
           action: SnackBarAction(label: 'Open', onPressed: client.openPlan),
         ));
       };
+      void openUpdates() {
+        if (!mounted) return;
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Tk2Notifications(store: widget.store)));
+      }
+      client.openNotifications = openUpdates;
+      client.onVisitUpdate = (message) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(message),
+          action: SnackBarAction(label: 'Open', onPressed: openUpdates),
+        ));
+      };
       sync.reminders = client;
       unawaited(client.start());
     }

@@ -527,7 +527,6 @@ class Tk2Visit {
     this.allocationPolicy = '',
     this.brokerAbsence = '',
     this.penaltyAppliedPaise = 0,
-    this.penaltyOwedPaise = 0,
     this.penaltyVisitOwed = false,
     this.penaltyVisit = false,
   });
@@ -562,21 +561,25 @@ class Tk2Visit {
   final int? brokerEntitlementPaise, gatewayFeePaise, commissionPaise;
   final String settlementStatus;
   final String allocationPolicy, brokerAbsence;
-  final int penaltyAppliedPaise, penaltyOwedPaise;
+  final int penaltyAppliedPaise;
   final bool penaltyVisitOwed, penaltyVisit;
 
   bool get grossPolicy => allocationPolicy == 'gross_visit_v2' || paymentMode == 'demo';
   bool get underReview => brokerAbsence == 'reported';
+  // A late capture after an abandoned checkout also gets a full refund.
+  // It never creates a broker penalty.
+  bool get automaticRefund => paymentMode == 'test' && grossPolicy &&
+      status == VisitStatus.cancelled && !penaltyVisitOwed;
   int get regularSharePaise => fee * 95;
   String get adjustmentLabel {
-    if (penaltyVisit) return 'Penalty visit · ₹0 earnings';
+    if (penaltyVisit) return 'Free visit · You earned ₹0. The tenant paid the normal fee.';
     if (penaltyAppliedPaise > 0) return '${Tk2Store.moneyPaise(penaltyAppliedPaise)} deducted for a previous cancellation.';
-    if (penaltyVisitOwed) return 'Your next completed paid visit earns ₹0.';
-    if (penaltyOwedPaise > 0) return '${Tk2Store.moneyPaise(penaltyOwedPaise)} due from your next completed paid visit.';
+    if (penaltyVisitOwed) return 'This cancellation added one free visit. Check Plan for your current balance.';
+    if (automaticRefund) return 'Checkout did not complete in time. No free visit was charged.';
     return '';
   }
 
-  String get testAllocationLabel => settlementStatus == 'fee_pending' || brokerEntitlementPaise == null
+  String get testAllocationLabel => penaltyVisit ? 'Free visit · ₹0 earnings' : settlementStatus == 'fee_pending' || brokerEntitlementPaise == null
       ? 'Test allocation pending'
       : 'Test allocation · ${Tk2Store.moneyPaise(brokerEntitlementPaise!)}';
 
@@ -589,27 +592,27 @@ class Tk2Visit {
   String get feeStatus => paymentMode == 'pilot' ? 'pilot' : refundStatus == 'pending' ? 'refundPending' : refundStatus == 'failed' ? 'refundReview' : switch (status) {
     VisitStatus.done => 'released',
     VisitStatus.noShow => 'half',
+    VisitStatus.customerCancelled when grossPolicy => 'half',
     VisitStatus.customerCancelledLate => grossPolicy ? 'half' : 'kept',
     VisitStatus.cancelled || VisitStatus.customerCancelled => 'refunded',
     _ => 'held',
   };
 
   int get brokerSharePaise => paymentMode != 'demo' ? brokerEntitlementPaise ?? 0 : switch (status) {
-    VisitStatus.done => regularSharePaise,
-    VisitStatus.noShow || VisitStatus.customerCancelledLate => fee * 50,
+    VisitStatus.done => penaltyVisit ? 0 : regularSharePaise,
+    VisitStatus.noShow || VisitStatus.customerCancelled => fee * 50,
     _ => 0,
   };
 
   int get customerRefundPaise => paymentMode != 'demo' ? refundAmountPaise : switch (status) {
     VisitStatus.cancelled => fee * 100,
-    VisitStatus.customerCancelled => regularSharePaise,
+    VisitStatus.customerCancelled || VisitStatus.noShow => fee * 10,
     _ => 0,
   };
 
-  int get earlyRefundPaise => grossPolicy ? regularSharePaise : fee * 98;
-  bool inRefundWindow(DateTime now) => grossPolicy
-      ? at - now.millisecondsSinceEpoch >= const Duration(hours: 4).inMilliseconds
-      : now.millisecondsSinceEpoch < createdAt + const Duration(minutes: 5).inMilliseconds;
+  int get earlyRefundPaise => grossPolicy ? fee * 10 : fee * 98;
+  bool inRefundWindow(DateTime now) => grossPolicy ||
+      now.millisecondsSinceEpoch < createdAt + const Duration(minutes: 5).inMilliseconds;
 
   /// The visit code works from 24 hours before to 24 hours after the visit time.
   static const codeWindow = Duration(hours: 24);
@@ -621,7 +624,8 @@ class Tk2Visit {
 
   Tk2Visit withStatus(String next, {DateTime? now}) => _copy(status: next, changedAt: (now ?? DateTime.now()).millisecondsSinceEpoch);
 
-  Tk2Visit _copy({String? status, String? gatePass, String? code, int? changedAt}) => Tk2Visit(
+  Tk2Visit _copy({String? status, String? gatePass, String? code, int? changedAt,
+    bool? penaltyVisit, bool? penaltyVisitOwed}) => Tk2Visit(
     id: id,
     listingId: listingId,
     customerName: customerName,
@@ -643,8 +647,8 @@ class Tk2Visit {
     gatewayFeePaise: gatewayFeePaise,
     settlementStatus: settlementStatus,
     allocationPolicy: allocationPolicy, brokerAbsence: brokerAbsence,
-    penaltyAppliedPaise: penaltyAppliedPaise, penaltyOwedPaise: penaltyOwedPaise,
-    penaltyVisitOwed: penaltyVisitOwed, penaltyVisit: penaltyVisit,
+    penaltyAppliedPaise: penaltyAppliedPaise,
+    penaltyVisitOwed: penaltyVisitOwed ?? this.penaltyVisitOwed, penaltyVisit: penaltyVisit ?? this.penaltyVisit,
   );
 
   Map<String, Object?> toJson() => {
@@ -669,7 +673,7 @@ class Tk2Visit {
     'gatewayFeePaise': gatewayFeePaise,
     'settlementStatus': settlementStatus,
     'allocationPolicy': allocationPolicy, 'brokerAbsence': brokerAbsence,
-    'penaltyAppliedPaise': penaltyAppliedPaise, 'penaltyOwedPaise': penaltyOwedPaise,
+    'penaltyAppliedPaise': penaltyAppliedPaise,
     'penaltyVisitOwed': penaltyVisitOwed, 'penaltyVisit': penaltyVisit,
   };
 
@@ -697,7 +701,6 @@ class Tk2Visit {
     allocationPolicy: json['allocationPolicy'] as String? ?? '',
     brokerAbsence: json['brokerAbsence'] as String? ?? '',
     penaltyAppliedPaise: (json['penaltyAppliedPaise'] as num?)?.toInt() ?? 0,
-    penaltyOwedPaise: (json['penaltyOwedPaise'] as num?)?.toInt() ?? 0,
     penaltyVisitOwed: json['penaltyVisitOwed'] == true, penaltyVisit: json['penaltyVisit'] == true,
   );
 }
@@ -860,6 +863,10 @@ class Tk2Store extends ChangeNotifier {
   List<Tk2Visit> get past => _visits.where((v) => !v.upcoming).toList()..sort((a, b) => b.at.compareTo(a.at));
   // Cloud test allocations and unverified pilot records are not bank receipts.
   int get heldTotal => _visits.where((v) => v.paymentMode == 'demo' && v.feeStatus == 'held').fold(0, (sum, v) => sum + v.fee);
+  // The server applies penalties transactionally. Derive the preview from
+  // the broker's synced history, including any consecutive cancellations.
+  int get freeVisitsDue => max(0, _visits.where((v) => v.penaltyVisitOwed).length -
+      _visits.where((v) => v.penaltyVisit).length);
   int get releasedTotalPaise => _visits.where((v) => v.paymentMode == 'demo').fold(0, (sum, v) => sum + v.brokerSharePaise);
 
   Tk2Listing? listing(String id) {
@@ -1701,9 +1708,10 @@ class Tk2Store extends ChangeNotifier {
       final why = await Tk2Cloud.confirmVisit(visitId, code.trim());
       return why;
     }
-    if (at < 0 || _visits[at].code != code.trim()) return 'wrong';
+    if (at < 0 || !_visits[at].upcoming || _visits[at].code != code.trim()) return 'wrong';
     if (!_visits[at].codeWorks(now ?? DateTime.now())) return 'window';
-    _visits[at] = _visits[at].withStatus(VisitStatus.done, now: now);
+    final waived = _visits[at].fee > 0 && freeVisitsDue > 0;
+    _visits[at] = _visits[at].withStatus(VisitStatus.done, now: now)._copy(penaltyVisit: waived);
     await _save();
     return null;
   }
@@ -1737,8 +1745,9 @@ class Tk2Store extends ChangeNotifier {
   Future<void> closeVisit(String visitId, String status) async {
     if (sync != null) return sync!.visitStatus(visitId, status);
     final at = _visits.indexWhere((v) => v.id == visitId);
-    if (at < 0) return;
-    _visits[at] = _visits[at].withStatus(status);
+    if (at < 0 || !_visits[at].upcoming || ![VisitStatus.cancelled, VisitStatus.noShow].contains(status)) return;
+    _visits[at] = _visits[at].withStatus(status)._copy(
+      penaltyVisitOwed: status == VisitStatus.cancelled && _visits[at].fee > 0);
     await _save();
   }
 

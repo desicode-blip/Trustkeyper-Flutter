@@ -809,3 +809,39 @@ async def test_consultancy_and_rent_share_reconcile_after_refund(env):
         assert final["refundedPaise"] == refund
         assert env.service.view(final, lines, "broker")["brokerSharePaise"] == share // 2
         assert sum(final["retained"].values()) + sum(row["amountPaise"] for row in lines) == value["amountPaise"] - refund
+
+
+@pytest.mark.parametrize("status,waived,refund,broker,platform", [
+    ("done", False, 0, 47500, 2500),
+    ("done", True, 0, 0, 50000),
+    ("customerCancelled", False, 5000, 25000, 20000),
+    ("noShow", False, 5000, 25000, 20000),
+])
+async def test_gross_visit_payout_after_provider_reconciliation(env, status, waived, refund, broker, platform):
+    from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
+    value = await invoice(env)
+    pid = value["gatewayPaymentId"]
+    env.store.rows.pop("tk2FinanceCaptures/" + pid)
+    env.store.rows.pop("tk2FinanceQueue/" + value["id"])
+    env.provider.payments[pid]["amount"] = 50000
+    record = await env.provider.refund(pid, refund, "vr_test") if refund else {}
+    common = dict(amountPaise=50000, orderId=value["orderId"], gatewayPaymentId=pid, brokerUid="broker",
+                  customerUid="tenant", commissionBps=500, allocationPolicy="gross_visit_v2")
+    visit = dict(**common, doneAt=NOW, status=status, paymentVersion=1, paymentMode="test", paymentStatus="captured",
+                 refundStatus="processed" if refund else "not_required", refundAmountPaise=refund,
+                 refundId=record.get("id"), brokerEntitlementPaise=broker, commissionPaise=platform,
+                 penaltyVisit=waived, penaltyAppliedPaise=47500 if waived else 0)
+    env.store.rows["tk2VisitPayments/synthetic_visit"] = dict(**common, state="captured", mode="test")
+    env.store.rows["tk2Visits/synthetic_visit"] = visit
+    env.store.rows["tk2FinanceConfig/test"] = dict(mode="test", enabled=True, visitRouteFeeBudgetPaise=200)
+    async def stage(tx):
+        enqueue_earned_visit(tx, "synthetic_visit", visit, NOW)
+    for _ in range(2):
+        await env.store.transaction(stage)
+        await env.service.process_due()
+        imported = await env.service.read("Invoices", digest(["visit", "synthetic_visit"]))
+        assert imported["retained"]["commission"] == platform
+        assert imported["gatewayFeePaise"] == 100 and imported["gatewayTaxPaise"] == 15
+        assert imported.get("visitRefundPaise", 0) == refund
+        assert env.provider.posts["transfer"] == int(bool(broker))
+        assert sum(t["amount"] for t in env.provider.transfers.values()) == broker

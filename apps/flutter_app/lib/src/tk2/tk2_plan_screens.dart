@@ -123,6 +123,7 @@ class _Tk2PlanTabState extends State<Tk2PlanTab> {
             ),
           ],
         ),
+        if (store.freeVisitsDue > 0) FreeVisitBanner(count: store.freeVisitsDue),
         const Text('Your work day by day. Visits, rent days, inspections and renewals are added for you.', style: _muted),
         const SizedBox(height: 16),
         Row(

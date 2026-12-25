@@ -100,6 +100,8 @@ class Tk2RemindersClient with WidgetsBindingObserver {
           message.data['kind'] == 'tk2_reminder' &&
           message.data['category'] == 'plan') {
         onPlanReminder?.call();
+      } else if (active && message.data['kind'] == 'tk2_reminder' && message.data['screen'] == 'notifications') {
+        onVisitUpdate?.call(message.notification?.body ?? 'Your visit status changed.');
       }
     });
     try {
@@ -112,8 +114,15 @@ class Tk2RemindersClient with WidgetsBindingObserver {
   }
 
   VoidCallback? onPlanReminder;
+  VoidCallback? openNotifications;
+  ValueChanged<String>? onVisitUpdate;
   void _open(RemoteMessage message) {
-    if (active && message.data['kind'] == 'tk2_reminder') openPlan();
+    if (!active || message.data['kind'] != 'tk2_reminder') return;
+    if (message.data['screen'] == 'notifications' && openNotifications != null) {
+      openNotifications!();
+    } else {
+      openPlan();
+    }
   }
 
   @override

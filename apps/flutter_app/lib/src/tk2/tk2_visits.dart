@@ -5,11 +5,26 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
+import '../features/broker/presentation/onboarding_widgets.dart';
 import 'tk2_listing.dart';
 import 'tk2_deal.dart';
 import 'tk2_deal_page.dart';
 import 'tk2_store.dart';
 import 'tk2_widgets.dart';
+
+class FreeVisitBanner extends StatelessWidget {
+  const FreeVisitBanner({required this.count, super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: OnbBanner(count == 1
+        ? 'One free visit due. You earn ₹0 on your next completed paid visit, then 95% again. The tenant pays as usual.'
+        : '$count free visits due. You earn ₹0 on each of the next $count completed paid visits, then 95% again. Tenants pay as usual.',
+        kind: 'wait', icon: Icons.info_outline),
+  );
+}
 
 /// All visits: money held / yours at the top, upcoming then past.
 class Tk2Visits extends StatelessWidget {
@@ -53,6 +68,7 @@ class Tk2Visits extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 26),
+          if (store.freeVisitsDue > 0) FreeVisitBanner(count: store.freeVisitsDue),
           if (upcoming.isEmpty && past.isEmpty)
             Tk2Appear(
               index: 2,
@@ -157,7 +173,10 @@ Future<void> showTk2Visit(BuildContext context, Tk2Store store, Tk2Visit visit) 
   isScrollControlled: true,
   showDragHandle: true,
   backgroundColor: Colors.white,
-  builder: (sheet) => _VisitSheet(store: store, visit: visit, outer: context),
+  builder: (sheet) => ListenableBuilder(
+    listenable: store,
+    builder: (_, _) => _VisitSheet(store: store, visit: store.visits.where((v) => v.id == visit.id).firstOrNull ?? visit, outer: context),
+  ),
 );
 
 class _VisitSheet extends StatefulWidget {
@@ -172,6 +191,7 @@ class _VisitSheet extends StatefulWidget {
 
 class _VisitSheetState extends State<_VisitSheet> {
   bool askCode = false;
+  bool saving = false;
   final code = TextEditingController();
   String? error;
 
@@ -187,12 +207,16 @@ class _VisitSheetState extends State<_VisitSheet> {
   }
 
   Future<void> _confirm() async {
+    if (saving || !widget.visit.upcoming || widget.visit.underReview) return;
     final String? why;
+    setState(() => saving = true);
     try {
       why = await widget.store.confirmVisit(widget.visit.id, code.text);
     } catch (_) {
       if (mounted) setState(() => error = 'Could not confirm the visit. Try again.');
       return;
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
     if (!mounted) return;
     if (why != null) {
@@ -206,7 +230,7 @@ class _VisitSheetState extends State<_VisitSheet> {
       return;
     }
     Navigator.pop(context);
-    _toast(widget.store.sync == null ? '${Tk2Store.moneyPaise(widget.visit.regularSharePaise)} is yours. Nice work!' : 'Visit confirmed');
+    _toast(widget.store.sync == null ? 'Visit confirmed. Check your share in Payments.' : 'Visit confirmed');
   }
 
   /// Gate pass: photo or screenshot from the society app.
@@ -224,16 +248,21 @@ class _VisitSheetState extends State<_VisitSheet> {
   }
 
   Future<void> _close(String status) async {
+    if (saving || !widget.visit.upcoming) return;
     final cancel = status == VisitStatus.cancelled;
+    if (!cancel && DateTime.now().millisecondsSinceEpoch < widget.visit.at + const Duration(minutes: 15).inMilliseconds) {
+      _toast('Wait until 15 minutes after the scheduled start to mark a no-show.');
+      return;
+    }
     final sure = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: Text(cancel ? 'Cancel this visit?' : 'Customer did not come?'),
         content: Text(
-          widget.visit.grossPolicy && widget.visit.fee > 0 && widget.store.sync != null
+          widget.visit.grossPolicy && widget.visit.fee > 0
               ? cancel
-                  ? 'The tenant gets a full refund. ${widget.visit.inRefundWindow(DateTime.now()) ? 'A 5% deduction of ${Tk2Store.moneyPaise(widget.visit.fee * 5)} will apply to your next completed paid visit.' : 'Your next completed paid visit earns ₹0.'}'
-                  : 'Only mark this if the tenant did not arrive within 15 minutes. You receive half the fee in Test mode.'
+                  ? 'The tenant gets the full ${Tk2Store.money(widget.visit.fee)} back. You earn ₹0 now and owe one more free visit. ${widget.store.freeVisitsDue == 0 ? 'On your next completed paid visit' : 'On each of your next ${widget.store.freeVisitsDue + 1} completed paid visits'}, the tenant pays as usual and TrustKeyper keeps 100%. You earn ₹0, then return to 95%.'
+                  : 'Only confirm if the tenant did not arrive. They get ${Tk2Store.moneyPaise(widget.visit.fee * 10)} (10%) back. You get ${Tk2Store.moneyPaise(widget.visit.fee * 50)} (50%) and TrustKeyper keeps 40%. This cannot be undone.'
               : widget.store.sync != null ? 'This will close the staging booking.' : cancel
               ? '${widget.visit.customerName} gets ${Tk2Store.money(widget.visit.fee)} back.'
               : 'You get ${Tk2Store.moneyPaise(widget.visit.fee * 50)} for your time.',
@@ -248,11 +277,13 @@ class _VisitSheetState extends State<_VisitSheet> {
         ],
       ),
     );
-    if (sure != true) return;
+    if (sure != true || !mounted || saving || !widget.visit.upcoming) return;
+    setState(() => saving = true);
     try {
       await widget.store.closeVisit(widget.visit.id, status);
     } catch (_) {
-      _toast('Could not update the visit. Try again.');
+      if (mounted) setState(() => saving = false);
+      _toast('Could not update the visit. Check its status before retrying.');
       return;
     }
     if (!mounted) return;
@@ -267,6 +298,7 @@ class _VisitSheetState extends State<_VisitSheet> {
   @override
   Widget build(BuildContext context) {
     final v = widget.visit;
+    final waived = v.grossPolicy && v.fee > 0 && widget.store.freeVisitsDue > 0;
     final l = widget.store.listing(v.listingId);
     final at = DateTime.fromMillisecondsSinceEpoch(v.at);
     final early = DateTime.now().isBefore(at.subtract(const Duration(minutes: 30)));
@@ -304,8 +336,13 @@ class _VisitSheetState extends State<_VisitSheet> {
               child: Text(v.paymentMode == 'test' ? 'Razorpay test payment. Broker allocations are test records; no bank payout has been sent.' : 'Pilot booking: no gateway payment is verified.', style: const TextStyle(color: AppColors.muted)),
             ),
             if (v.adjustmentLabel.isNotEmpty) Text(v.adjustmentLabel),
-            if (v.grossPolicy && v.fee > 0 && v.upcoming)
-              Text('After the code, your share is ${Tk2Store.moneyPaise(v.regularSharePaise)} (95%) before any cancellation penalties. TrustKeyper pays Razorpay charges and GST.'),
+            if (v.grossPolicy && v.fee > 0 && v.upcoming && !v.underReview)
+              OnbBanner(waived
+                  ? 'Free visit if completed next. The tenant pays as usual. TrustKeyper keeps 100% and you earn ₹0 because of a previous cancellation.'
+                  : 'After code confirmation, your share is ${Tk2Store.moneyPaise(v.regularSharePaise)} (95%). TrustKeyper pays Razorpay charges and GST.',
+                  kind: waived ? 'wait' : 'ok', icon: Icons.info_outline),
+            if (v.grossPolicy && !v.upcoming && v.customerRefundPaise > 0)
+              Text('Tenant refund · ${Tk2Store.moneyPaise(v.customerRefundPaise)}${v.paymentMode == 'test' ? ' · ${v.refundStatus}' : ''}'),
             if (v.refundStatus == 'pending') TextButton.icon(
               icon: const Icon(Icons.refresh),
               label: const Text('Check refund status'),
@@ -373,7 +410,7 @@ class _VisitSheetState extends State<_VisitSheet> {
               AnimatedSize(
                 duration: const Duration(milliseconds: 240),
                 curve: Curves.easeOutCubic,
-                child: askCode
+                child: askCode && !v.underReview
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -381,6 +418,7 @@ class _VisitSheetState extends State<_VisitSheet> {
                           const SizedBox(height: 10),
                           TextField(
                             controller: code,
+                            readOnly: saving,
                             autofocus: true,
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
@@ -395,7 +433,7 @@ class _VisitSheetState extends State<_VisitSheet> {
                           if (error != null) ...[const SizedBox(height: 8), Text(error!, style: const TextStyle(color: AppColors.error, fontSize: 15))],
                         ],
                       )
-                    : PrimaryButton(label: v.grossPolicy ? 'Confirm visit with code' : 'Visit done', onPressed: v.underReview ? null : () => setState(() => askCode = true)),
+                    : PrimaryButton(label: waived ? 'Confirm free visit · ₹0' : v.grossPolicy ? 'Confirm visit with code' : 'Visit done', onPressed: v.underReview || saving ? null : () => setState(() => askCode = true)),
               ),
               if (v.underReview) const Text('The tenant reported a broker no-show. Support is reviewing it.'),
               if (early && !askCode)
@@ -412,14 +450,14 @@ class _VisitSheetState extends State<_VisitSheet> {
                 children: [
                   Expanded(
                     child: TextButton(
-                      onPressed: v.underReview ? null : () => _close(VisitStatus.noShow),
+                      onPressed: v.underReview || saving ? null : () => _close(VisitStatus.noShow),
                       style: TextButton.styleFrom(foregroundColor: AppColors.muted),
                       child: const Text('Did not come'),
                     ),
                   ),
                   Expanded(
                     child: TextButton(
-                      onPressed: () => _close(VisitStatus.cancelled),
+                      onPressed: saving ? null : () => _close(VisitStatus.cancelled),
                       style: TextButton.styleFrom(foregroundColor: AppColors.error),
                       child: const Text('Cancel visit'),
                     ),

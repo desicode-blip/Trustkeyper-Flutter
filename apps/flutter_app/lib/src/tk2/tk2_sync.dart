@@ -141,13 +141,14 @@ class Tk2Sync {
     return saved != null && (saved['name'] as String? ?? '').isNotEmpty;
   }
 
-  StreamSubscription<Object?> _visits(Query<Map<String, dynamic>> q, {bool withCodes = false}) => q.snapshots().listen((s) async {
+  StreamSubscription<Object?> _visits(Query<Map<String, dynamic>> q, {bool withCodes = false}) => q.snapshots().asyncMap((s) async {
+    // Process snapshots in order so a delayed code read cannot reopen a closed visit.
     final visits = <Tk2Visit>[];
     for (final d in s.docs) {
       final j = d.data();
       var code = '';
       // The code doc can lag the visit by a moment; the code we made is kept then.
-      if (withCodes && !d.metadata.hasPendingWrites) {
+      if (withCodes && j['status'] == VisitStatus.booked && !d.metadata.hasPendingWrites) {
         try {
           code = (await d.reference.collection('secret').doc('code').get()).data()?['code'] as String? ?? '';
         } catch (_) {}
@@ -162,8 +163,8 @@ class Tk2Sync {
         'changedAt': j['status'] == VisitStatus.done ? Tk2Cloud.millis(j['doneAt']) : Tk2Cloud.millis(j['updatedAt']),
       }));
     }
-    store.applyVisits(visits);
-  }, onError: (Object e) => error.value = 'visits: $e');
+    return visits;
+  }).listen((visits) => store.applyVisits(visits), onError: (Object e) => error.value = 'visits: $e');
 
   /// Name, phone, default token, contacts and account details.
   void profile() {

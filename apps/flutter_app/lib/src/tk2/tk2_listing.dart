@@ -860,9 +860,12 @@ class Tk2VisitRow extends StatelessWidget {
     final (pill, kind) = switch (v.status) {
       _ when v.paymentMode == 'pilot' => ('Pilot · unverified', 'mute'),
       _ when v.fee == 0 => (v.upcoming ? 'Free visit' : 'Free visit · closed', 'mute'),
-      VisitStatus.done || VisitStatus.noShow || VisitStatus.customerCancelledLate when v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
+      _ when v.underReview => ('Absence under review', 'wait'),
       _ when v.refundStatus == 'pending' => ('Test refund pending', 'wait'),
       _ when v.refundStatus == 'failed' => ('Test refund needs review', 'wait'),
+      _ when v.penaltyVisit => ('Free visit · ₹0 earnings', 'mute'),
+      VisitStatus.done || VisitStatus.noShow || VisitStatus.customerCancelledLate when v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
+      VisitStatus.customerCancelled when v.grossPolicy && v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
       VisitStatus.done => ('${Tk2Store.moneyPaise(v.brokerSharePaise)} yours', 'ok'),
       VisitStatus.cancelled => ('Cancelled · refunded', 'mute'),
       VisitStatus.customerCancelled => ('Customer cancelled', 'mute'),

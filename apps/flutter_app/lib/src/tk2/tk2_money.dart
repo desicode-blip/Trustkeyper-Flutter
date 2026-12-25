@@ -30,6 +30,7 @@ class Tk2Txn {
     this.visitId,
     this.dealId,
     this.amountsInPaise = false,
+    this.testSharePaise,
   });
 
   final String id;
@@ -52,6 +53,7 @@ class Tk2Txn {
   final List<(String, int?)> steps;
   final String? visitId, dealId;
   final bool amountsInPaise;
+  final int? testSharePaise;
   String money(int value) => amountsInPaise ? Tk2Store.moneyPaise(value) : Tk2Store.money(value);
 
   static const kinds = {
@@ -66,13 +68,13 @@ class Tk2Txn {
   String get kindName => kinds[kind]!;
 
   /// The number shown on the row: the broker's part, or what was paid when none of it is his.
-  int get shown => yours > 0 ? yours : paid;
+  int get shown => testSharePaise ?? (yours > 0 || (kind == 'visit' && state == 'others') ? yours : paid);
 
   String get stateName => switch (state) {
     'received' => 'Received',
     'held' => yours > 0 ? 'On hold' : 'Held safe',
     'refunded' => 'Refunded',
-    'test' => 'Test allocation',
+    'test' => testSharePaise == 0 ? 'Free visit · test' : 'Test allocation',
     'test_hold' => 'Test capture · held',
     'refund_pending' => 'Refund pending · test',
     'refund_review' => 'Refund needs review',
@@ -127,12 +129,13 @@ Tk2Txn _visit(Tk2Store store, Tk2Visit v) {
   final paid = v.fee * 100;
   final share = v.upcoming ? v.regularSharePaise : v.brokerSharePaise;
   final refund = v.customerRefundPaise;
-  final state = v.upcoming ? 'held' : refund > 0 ? 'refunded' : 'received';
+  final state = v.upcoming ? 'held' : share > 0 ? 'received' : refund > 0 ? 'refunded' : 'others';
   final note = switch (v.status) {
+    VisitStatus.done when v.penaltyVisit => v.adjustmentLabel,
     VisitStatus.done => 'Visit code confirmed. Your share is 95% of the visit fee.',
     VisitStatus.noShow => 'The customer did not come. You receive half the fee.',
     VisitStatus.cancelled => 'You cancelled. The customer receives a full refund.',
-    VisitStatus.customerCancelled => 'The customer cancelled at least 4 hours before the visit and receives 95% back.',
+    VisitStatus.customerCancelled => 'The tenant gets 10% back. Your share is 50% and TrustKeyper keeps 40% before charges.',
     VisitStatus.customerCancelledLate => 'Late cancellation. You receive half the fee.',
     _ => 'Enter the customer’s code after the visit to confirm your share.',
   };
@@ -157,7 +160,7 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
   final state = pilot ? 'unverified' : switch (v.refundStatus) {
     'pending' => 'refund_pending',
     'failed' => 'refund_review',
-    'processed' => 'refunded',
+    'processed' => v.grossPolicy && v.brokerSharePaise > 0 ? 'test' : 'refunded',
     _ => v.upcoming ? 'test_hold' : 'test',
   };
   final amount = v.fee * 100;
@@ -166,6 +169,7 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
     id: 'v:${v.id}', kind: 'visit', at: v.upcoming ? v.createdAt : v.endedAt,
     title: 'Visit fee · $name', from: name, house: _house(store, v.listingId),
     paid: amount, yours: 0, state: state, amountsInPaise: true,
+    testSharePaise: v.grossPolicy && state == 'test' ? v.brokerEntitlementPaise : null,
     note: pilot ? 'Historical pilot booking. No gateway capture, refund or payout is verified.'
         : '${v.upcoming ? 'Razorpay test capture confirmed; visit fee held in the test ledger.' : 'Visit ended. ${v.testAllocationLabel}.'} '
           '${v.adjustmentLabel.isEmpty ? '' : '${v.adjustmentLabel} '}'
@@ -177,7 +181,7 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
         ('Razorpay fee including tax', v.gatewayFeePaise!),
       if (!pilot && (v.commissionPaise ?? 0) > 0)
         (v.grossPolicy ? 'TrustKeyper before costs' : 'TrustKeyper commission', v.commissionPaise!),
-      if (allocation > 0) ('Broker test allocation · not a payout', allocation),
+      if (allocation > 0 || v.penaltyVisit) ('Broker test allocation · not a payout', allocation),
       if (v.refundAmountPaise > 0) ('Refund ${v.refundStatus}', v.refundAmountPaise),
       if (!v.grossPolicy && v.refundAmountPaise > 0 && amount != v.refundAmountPaise) ('Platform retention · test', amount - v.refundAmountPaise),
     ],
@@ -395,6 +399,7 @@ class _Tk2PaymentsState extends State<Tk2Payments> {
             const Tk2Title('Payments'),
             const SizedBox(height: 16),
             _Hero(totals: totals, now: now),
+            if (widget.store.freeVisitsDue > 0) FreeVisitBanner(count: widget.store.freeVisitsDue),
             const SizedBox(height: 22),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,

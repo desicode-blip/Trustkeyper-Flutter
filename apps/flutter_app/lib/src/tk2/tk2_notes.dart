@@ -63,19 +63,33 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
     final name = v.customerName.isEmpty ? 'A customer' : v.customerName;
     final where = house(v.listingId);
     final money = Tk2Store.money(v.fee);
-    out.add(
-      Tk2Note(
-        id: 'vb:${v.id}',
-        kind: 'visits',
-        at: v.createdAt,
-        title: 'Visit booked',
-        body: '$name · $where · ${when(v.at)}. ${v.paymentMode == 'test' ? 'Razorpay test capture; no real money moves.' : v.paymentMode == 'pilot' ? 'Pilot booking; no payment proof.' : v.fee > 0 ? '$money held for you.' : 'Free visit.'}',
-        icon: Icons.event_available_outlined,
-        tone: 'ok',
-        visitId: v.id,
-      ),
-    );
+    if (!v.automaticRefund) {
+      out.add(
+        Tk2Note(
+          id: 'vb:${v.id}',
+          kind: 'visits',
+          at: v.createdAt,
+          title: 'Visit booked',
+          body: '$name · $where · ${when(v.at)}. ${v.paymentMode == 'test' ? 'Razorpay test capture; no real money moves.' : v.paymentMode == 'pilot' ? 'Pilot booking; no payment proof.' : v.fee > 0 ? '$money held for you.' : 'Free visit.'}',
+          icon: Icons.event_available_outlined,
+          tone: 'ok',
+          visitId: v.id,
+        ),
+      );
+    }
+    if (v.upcoming && v.underReview) {
+      out.add(Tk2Note(id: 'absence:${v.id}', kind: 'visits', at: v.endedAt,
+        title: 'Broker no-show under review',
+        body: '$name reported a missed visit at $where. Code confirmation is paused. A confirmed report means a full refund and one free visit.',
+        icon: Icons.schedule, tone: 'need', visitId: v.id));
+      continue;
+    }
     if (v.upcoming) {
+      if (v.brokerAbsence == 'rejected') {
+        out.add(Tk2Note(id: 'resolved:${v.id}', kind: 'visits', at: v.endedAt,
+          title: 'No-show report closed', body: '$name · $where. Code confirmation is available again.',
+          icon: Icons.check, tone: 'ok', visitId: v.id));
+      }
       final soon = v.at - const Duration(hours: 2).inMilliseconds;
       if (ms >= soon && ms < v.at) {
         out.add(
@@ -108,6 +122,25 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
           ),
         );
       }
+      continue;
+    }
+    if (v.grossPolicy && v.fee > 0) {
+      final test = v.paymentMode == 'test';
+      final refund = v.customerRefundPaise > 0
+          ? 'Tenant refund ${Tk2Store.moneyPaise(v.customerRefundPaise)}${test ? ' · ${v.refundStatus}' : ''}. ' : '';
+      final (headline, detail) = switch (v.status) {
+        VisitStatus.done when v.penaltyVisit => ('Free visit completed · ₹0', 'The tenant paid the normal fee. TrustKeyper retains 100%.'),
+        VisitStatus.done => ('Visit confirmed · 95% share', 'Your share is ${Tk2Store.moneyPaise(v.brokerSharePaise)}. TrustKeyper covers payment costs.'),
+        VisitStatus.cancelled when v.automaticRefund => ('Booking not completed', 'The payment arrived after checkout closed. No free visit was added.'),
+        VisitStatus.cancelled => ('Visit cancelled · free visit added', 'This cancellation makes one completed paid visit worth ₹0 to you.'),
+        _ => (v.status == VisitStatus.noShow ? 'Tenant missed the visit' : 'Tenant cancelled',
+              'Your share is ${Tk2Store.moneyPaise(v.brokerSharePaise)} (50%). The tenant gets 10% and TrustKeyper keeps 40%.'),
+      };
+      out.add(Tk2Note(id: 've:${v.id}:${v.refundStatus}', kind: v.status == VisitStatus.done ? 'money' : 'visits', at: v.endedAt,
+        title: headline, body: '$name · $where. $refund$detail${test ? ' Test only. No money moves.' : ''}',
+        icon: v.penaltyVisitOwed ? Icons.warning_amber : Icons.receipt_long_outlined,
+        tone: v.penaltyVisitOwed || ['failed', 'pending'].contains(v.refundStatus) ? 'need' : 'ok',
+        visitId: v.id, txnId: 'v:${v.id}'));
       continue;
     }
     final (kind, title, body, icon, tone) = switch (v.status) {

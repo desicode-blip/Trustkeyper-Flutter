@@ -418,9 +418,9 @@ async def test_webhook_for_another_integration_with_a_similar_note_is_ignored(en
     "who,elapsed,status,refund,entitlement",
     [
         (BROKER, 0, "cancelled", 13700, 0),
-        (AUTH, 72_000_000, "cancelled", 13015, 0),
-        (AUTH, 72_000_001, "cancelled", 0, 6850),
-        (BROKER, 86_400_000 + 900_000, "noShow", 0, 6850),
+        (AUTH, 72_000_000, "cancelled", 1370, 6850),
+        (AUTH, 72_000_001, "cancelled", 1370, 6850),
+        (BROKER, 86_400_000 + 900_000, "noShow", 1370, 6850),
     ],
 )
 async def test_cancellation_policy_uses_server_clock_and_exact_paise(
@@ -584,7 +584,7 @@ async def test_new_visit_uses_fixed_gross_policy_even_with_an_old_broker_overrid
     env.clock[0] += 86_400_000 + 900_000
     cancelled = await env.service.cancel(BROKER, {"visitId": result["id"], "status": "noShow"})
     assert cancelled["visit"]["brokerEntitlementPaise"] == 6850
-    assert cancelled["visit"]["commissionPaise"] == 6850
+    assert cancelled["visit"]["commissionPaise"] == 5480
 
 @pytest.mark.parametrize("charge", [0, 1180, 3000, None])
 async def test_gross_split_only_after_otp_even_if_expenses_exceed_retention(env, charge):
@@ -604,9 +604,9 @@ async def test_gross_split_only_after_otp_even_if_expenses_exceed_retention(env,
 
 
 @pytest.mark.parametrize("actor,action,offset,refund,broker,platform", [
-    (AUTH, "cancelled", -14400000, 47500, 0, 2500),
-    (AUTH, "cancelled", -14399999, 0, 25000, 25000),
-    (BROKER, "noShow", 900000, 0, 25000, 25000),
+    (AUTH, "cancelled", -14400000, 5000, 25000, 20000),
+    (AUTH, "cancelled", -14399999, 5000, 25000, 20000),
+    (BROKER, "noShow", 900000, 5000, 25000, 20000),
     (BROKER, "cancelled", -14400000, 50000, 0, 0),
     (BROKER, "cancelled", -14399999, 50000, 0, 0),
 ])
@@ -631,7 +631,7 @@ async def test_aman_cancellation_grid_and_next_paid_visit(env, actor, action, of
                 await resolve(tk["confirmVisit"](BROKER, {"visitId": next_id, "code": code}))
             return env.store.rows[path]["brokerEntitlementPaise"]
         assert await complete("free", 0) == 0
-        assert await complete("paid1", 50000) == (45000 if offset == -14400000 else 0)
+        assert await complete("paid1", 50000) == 0
         assert await complete("paid2", 50000) == 47500
 
 
@@ -652,3 +652,64 @@ async def test_broker_absence_requires_authenticated_independent_review(env):
     assert env.store.rows["tk2VisitPenalties/broker"]["waivers"] == 1
     assert env.provider.refund_posts == 1
     assert env.store.rows["tk2Visits/" + result["id"]]["refundAmountPaise"] == 13700
+
+
+@pytest.mark.parametrize("state", ["failed", "pending"])
+async def test_partial_refund_must_be_verified_before_queue_and_replay_is_safe(env, state):
+    result = await booked(env)
+    key = "vr_" + result["id"]
+    env.provider.refunds[key] = dict(id="rfnd_TestVisit", payment_id="pay_Synthetic01",
+                                     amount=1370, currency="INR", status=state)
+    request = {"visitId": result["id"], "status": "customerCancelled"}
+    row = (await env.service.cancel(AUTH, request))["visit"]
+    assert row["refundStatus"] == state
+    assert not any(k.startswith("tk2FinanceQueue/") for k in env.store.rows)
+    assert "tk2VisitAlerts/" + result["id"] + "_tenant_cancel" in env.store.rows
+    env.provider.refunds[key]["status"] = "processed"
+    for _ in range(2):
+        await env.service.cancel(AUTH, request)
+    assert env.provider.refund_posts == 1
+    assert sum(k.startswith("tk2FinanceQueue/") for k in env.store.rows) == 1
+
+
+async def test_multiple_penalties_survive_wrong_code_and_only_apply_once_per_visit(env):
+    result = await booked(env)
+    original = env.store.rows["tk2Visits/" + result["id"]].copy()
+    env.store.rows["tk2VisitPenalties/broker"] = {"mode": "test", "waivers": 1}
+    await env.service.cancel(BROKER, {"visitId": result["id"], "status": "cancelled"})
+    assert "tk2VisitAlerts/" + result["id"] + "_waiver_due" in env.store.rows
+    tk = createTk2Service({"store": env.store, "now": lambda: DATA["at"]})
+    for index, kind in enumerate(("more_waivers", "waiver_used", "earned")):
+        vid = f"paid{index}"
+        path = "tk2Visits/" + vid
+        env.store.rows[path] = {**original, "amountPaise": 10100}
+        env.store.rows[path + "/secret/code"] = {"code": "4821"}
+        async def enter(code):
+            await resolve(tk["confirmVisit"](BROKER, {"visitId": vid, "code": code}))
+        await enter("0000")
+        assert env.store.rows["tk2VisitPenalties/broker"]["waivers"] == 2 - index
+        await asyncio.gather(enter("4821"), enter("4821"))
+        row = env.store.rows[path]
+        assert row["brokerEntitlementPaise"] == (9595 if index == 2 else 0)
+        assert row["brokerEntitlementPaise"] + row["commissionPaise"] == 10100
+        assert f"tk2VisitAlerts/{vid}_{kind}" in env.store.rows
+
+
+async def test_dismissed_absence_restores_confirmation_without_a_penalty(env):
+    result = await booked(env)
+    env.clock[0] = DATA["at"] + 900000
+    request = {"visitId": result["id"], "status": "reportBrokerAbsent"}
+    await env.service.cancel(AUTH, request)
+    tk = createTk2Service({"store": env.store, "now": lambda: env.clock[0]})
+    async def confirm():
+        return await resolve(tk["confirmVisit"](BROKER, {"visitId": result["id"], "code": "4821"}))
+    from backend.domain.tk2.tk2 import Tk2Error
+    with pytest.raises(Tk2Error):
+        await confirm()
+    env.store.rows["users/admin"] = {"roles": ["admin"]}
+    await env.service.cancel({"uid": "admin"}, {**request, "status": "rejectBrokerAbsent"})
+    with pytest.raises(VisitPaymentError):
+        await env.service.cancel(AUTH, request)
+    await confirm()
+    assert env.store.rows["tk2Visits/" + result["id"]]["brokerEntitlementPaise"] == 13015
+    assert "tk2VisitPenalties/broker" not in env.store.rows and env.provider.refund_posts == 0

@@ -582,18 +582,21 @@ class VisitPaymentService:
                         "failed-precondition",
                         "Wait until fifteen minutes after the visit.",
                     )
-                refund = amount if status == "cancelled" else 0
-                entitlement = amount // 2 if status == "noShow" else 0
             else:
-                in_time = gross or now < visit["createdAtMs"] + 300_000
-                status = "customerCancelled" if in_time else "customerCancelledLate"
-                refund = amount - (amount * 2 + 50) // 100 if in_time else 0
-                entitlement = 0
+                if action not in ("cancelled", "customerCancelled", "customerCancelledLate"):
+                    fail("invalid-argument", "Choose a tenant cancellation.")
+                status = ("customerCancelled" if gross or now < visit["createdAtMs"] + 300_000
+                          else "customerCancelledLate")
             penalty = {}
             if gross:
                 refund, entitlement, commission = visit_policy.split(amount, status)
                 penalty = await visit_policy.penalty(tx, visit, status, now)
             else:
+                # Honor the terms attached to already booked legacy visits.
+                refund = amount if status == "cancelled" else 0
+                if status == "customerCancelled":
+                    refund = amount - (amount * 2 + 50) // 100
+                entitlement = amount // 2 if status == "noShow" else 0
                 commission = cut(entitlement, visit.get("commissionBps"))
                 entitlement -= commission
             if reviewing:

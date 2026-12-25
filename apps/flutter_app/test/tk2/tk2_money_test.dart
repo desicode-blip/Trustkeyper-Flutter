@@ -27,16 +27,16 @@ void main() {
 
     final all = tk2Ledger(store);
     Tk2Txn of(String visitId) => all.firstWhere((x) => x.visitId == visitId);
-    expect((of(done.id).state, of(done.id).yours), ('received', 150));
-    expect((of(away.id).state, of(away.id).yours), ('received', 75));
-    expect((of(off.id).state, of(off.id).yours, of(off.id).shown), ('refunded', 0, 150));
-    expect(of(off.id).split, contains(('Back to Anil', 147)));
+    expect((of(done.id).state, of(done.id).yours), ('received', 14250));
+    expect((of(away.id).state, of(away.id).yours), ('received', 7500));
+    expect((of(off.id).state, of(off.id).yours, of(off.id).shown), ('received', 7500, 7500));
+    expect(of(off.id).split, contains(('Back to Anil', 1500)));
     expect(all.where((x) => x.state == 'held').single.from, 'Meena');
 
     final totals = tk2MoneyTotals(store, all, DateTime.now());
-    expect(totals.received, 225);
-    expect(totals.month, 225);
-    expect(totals.coming, 150);
+    expect(totals.received, 292.5);
+    expect(totals.month, 292.5);
+    expect(totals.coming, 142.5);
   });
 
   test('payments: a deal adds token, move-in and owner payment; brokerage counts once paid', () async {
@@ -81,7 +81,7 @@ void main() {
     final ledger = tk2Ledger(store);
     expect(ledger.map((entry) => entry.state), containsAll(['test', 'unverified']));
     expect(tk2MoneyTotals(store, ledger, DateTime.now()).received, 0);
-    expect(store.releasedTotal, 0);
+    expect(store.releasedTotalPaise, 0);
   });
 
   test('server allocation and fee survive phone storage without rounding or counting as income', () async {
@@ -112,6 +112,46 @@ void main() {
     expect(entry.note, contains('pending'));
   });
 
+  test('automatic refunds never warn the broker of a penalty or create a booking alert', () async {
+    final store = await fresh();
+    const v = Tk2Visit(id: 'late', listingId: 'sample', customerName: 'Tenant', customerPhone: '',
+      at: 1, createdAt: 1, fee: 500, code: '', status: VisitStatus.cancelled, paymentMode: 'test',
+      paymentStatus: 'captured', allocationPolicy: 'gross_visit_v2',
+      refundAmountPaise: 50000, refundStatus: 'processed');
+    store.applyVisits([v]);
+    expect(store.freeVisitsDue, 0);
+    expect(tk2Notes(store, DateTime.now()).where((n) => n.visitId == v.id).single.title, 'Booking not completed');
+  });
+
+  test('two cancellations require two separate paid completions and never charge the tenant twice', () async {
+    final store = await fresh();
+    final at = DateTime.now().add(const Duration(hours: 1));
+    Future<Tk2Visit> book() => store.bookVisit(listingId: 'sample', name: 'Tenant', phone: '', at: at);
+    for (var i = 0; i < 2; i++) {
+      final v = await book();
+      await store.closeVisit(v.id, VisitStatus.cancelled);
+      await store.closeVisit(v.id, VisitStatus.cancelled);
+      expect(await store.confirmVisit(v.id, v.code), isNotNull);
+    }
+    expect(store.freeVisitsDue, 2);
+    final cancelled = await book();
+    await store.customerCancel(cancelled.id);
+    expect(store.freeVisitsDue, 2);
+    for (final expected in [0, 0, 14250]) {
+      final v = await book();
+      expect(await store.confirmVisit(v.id, ''), isNotNull);
+      expect(await store.confirmVisit(v.id, v.code), isNull);
+      final saved = Tk2Visit.fromJson(store.visits.singleWhere((x) => x.id == v.id).toJson());
+      expect(saved.brokerSharePaise, expected);
+      expect(saved.penaltyVisit, expected == 0);
+      final entry = tk2Ledger(store).singleWhere((x) => x.visitId == v.id);
+      expect(entry.shown, expected);
+      expect(entry.paid, 15000);
+    }
+    expect(store.freeVisitsDue, 0);
+    expect(tk2Notes(store, at).where((x) => x.title.contains('Free visit completed')), hasLength(2));
+  });
+
   test('notifications: booking and code reminder; read one, read all, turn a kind off', () async {
     final store = await fresh();
     final v = await store.bookVisit(listingId: 'sample', name: 'Ravi', phone: '', at: DateTime.now().subtract(const Duration(hours: 2)));
@@ -128,7 +168,7 @@ void main() {
 
     await store.confirmVisit(v.id, v.code);
     final later = DateTime.now().add(const Duration(minutes: 5));
-    expect(tk2Notes(store, later).first.title, '₹150 is yours');
+    expect(tk2Notes(store, later).first.title, 'Visit confirmed · 95% share');
     expect(tk2UnreadNotes(store, later), 1);
     await store.muteNotes('money', off: true);
     expect(tk2UnreadNotes(store, later), 0, reason: 'turned-off kinds do not count on the bell');

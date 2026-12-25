@@ -109,10 +109,10 @@ void main() {
         await _start(t, size, api);
         await _tap(t, 'Commissions');
         await _tap(t, 'Set for all brokers');
-        await t.enterText(find.byKey(const ValueKey('visit')), '100.01');
+        await t.enterText(find.byKey(const ValueKey('brokerage')), '100.01');
         await t.pumpAndSettle();
         expect(find.text('Enter a valid percentage'), findsOneWidget);
-        await t.enterText(find.byKey(const ValueKey('visit')), '12.75');
+        await t.enterText(find.byKey(const ValueKey('brokerage')), '12.75');
         await t.pumpAndSettle();
         expect(
           t
@@ -127,18 +127,19 @@ void main() {
         await _tap(t, 'Confirm rates for new payments');
         await _tap(t, 'Apply to all');
         expect(api.brokers.first['commissionRates']['rent'], 2000);
+        expect(api.brokers.first['commissionRates']['visit'], 500);
         expect(
-          api.brokers.every((b) => b['commissionRates']['visit'] == 1275),
+          api.brokers.every((b) => b['commissionRates']['brokerage'] == 1275),
           isTrue,
         );
         await _tap(t, 'Edit rate');
-        await t.enterText(find.byKey(const ValueKey('visit')), '0');
+        await t.enterText(find.byKey(const ValueKey('brokerage')), '0');
         await t.pumpAndSettle();
         await _tap(t, 'Confirm rates for new payments');
         await _tap(t, 'Save rate');
-        expect(api.brokers.first['commissionRates']['visit'], 0);
+        expect(api.brokers.first['commissionRates']['brokerage'], 0);
         expect(api.brokers.first['commissionCustom'], true);
-        expect(api.brokers.last['commissionRates']['visit'], 1275);
+        expect(api.brokers.last['commissionRates']['brokerage'], 1275);
         await _finish(t);
       },
     );

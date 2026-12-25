@@ -11,6 +11,7 @@ from backend.domain.admin.holds import MONEY_PAUSED
 from backend.domain.admin.rows import (
     DEAD, EARNED, WAITING_STAGES, bank_state, group, last_ten, ms, payout_methods, payout_target, text, whole,
 )
+from backend.domain.payments import visit_policy
 from backend.domain.payments.finance.model import digest
 
 MINUTE, HOUR, DAY = 60_000, 3_600_000, 86_400_000
@@ -180,10 +181,12 @@ class Problems:
                          facts=sorted(row["id"] for row in visits))
 
     def grouped_amounts(self):
-        """One card for each habit that breaks "no profit, no loss"."""
+        """The old no-profit rule applied only to legacy visits."""
         kept, spent = [], []
         for row in self.money:
             if row["purpose"] != "visit" or row["visitStatus"] == "booked" or row["stage"] == "returning":
+                continue
+            if any(v.get("allocationPolicy") == visit_policy.POLICY for v in self.visit_index().get(row["id"], [])):
                 continue
             left = row["paidPaise"] - row["returnedPaise"] - row["brokerGetsPaise"]
             if row["feePaise"] is None:
@@ -211,7 +214,11 @@ class Problems:
         common = {"broker": uid, "money": id if visit.get("paymentStatus") == "captured" else ""}
         paid = whole(visit.get("amountPaise")) if visit.get("paymentStatus") == "captured" else None
         booked = visit.get("status") == "booked"
-        if booked and at and self.now > at + 3 * HOUR:
+        if booked and visit.get("brokerAbsence") == "reported":
+            self.add("broker_absence", id, "check", "Review broker no-show",
+                     "Check with both parties. Open the payment receipt to confirm or dismiss the report.",
+                     since=ms(visit.get("brokerReportedAtMs")), amount=paid, **common)
+        elif booked and at and self.now > at + 3 * HOUR:
             self.add("code_not_entered", id, "check", "Did this visit happen?",
                      f"{self.who(uid)} did not enter the code after the visit with {customer}.",
                      since=at, amount=paid, action="call_broker", can_sort=not paid, **common)

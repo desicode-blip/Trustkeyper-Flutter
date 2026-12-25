@@ -1,4 +1,5 @@
 """Firestore acceptance for visits with synthetic messaging and payment providers."""
+import asyncio
 import os
 import re
 import uuid
@@ -63,7 +64,46 @@ async def test_plan_and_visit_use_the_same_booking_and_private_code(fee):
         checked = await resolve(confirm(broker, {"visitId": result["id"], "code": code}))
         assert checked["result"] == expected
     closed = await store.read(path)
-    assert closed["brokerEntitlementPaise"] == (13377 if fee else 0)
+    assert closed["brokerEntitlementPaise"] == (13015 if fee else 0)
+    if fee:
+        assert closed["commissionPaise"] == 685
     queued = await client.collection("tk2FinanceQueue").where("visitId", "==", result["id"]).get()
     assert len(queued) == int(fee > 0)
+    client.close()
+
+
+async def test_concurrent_paid_confirmations_consume_a_single_cancellation_once():
+    assert re.fullmatch(r"127\.0\.0\.1:[0-9]+", os.environ.get("FIRESTORE_EMULATOR_HOST", ""))
+    assert os.environ.get("GCLOUD_PROJECT", "").startswith("demo-")
+    client = AsyncClient(project="demo-trustkeyper-visit-race", credentials=AnonymousCredentials())
+    store = ReminderRepository(Database(client))
+    suffix = uuid.uuid4().hex
+    broker = {**AUTH, "uid": "broker_" + suffix}
+    tenant = {**AUTH, "uid": "tenant_" + suffix}
+    await client.document("tk2Listings/" + suffix).set({
+        "brokerUid": broker["uid"], "active": True, "fee": 500, "vf": 0, "vt": 23,
+    })
+    provider = Provider()
+    checkout = VisitPaymentService(store, provider, now=lambda: NOW, code=lambda: "4821")
+    request = {"requestId": suffix, "listingId": suffix, "name": "Synthetic customer", "at": NOW + 120 * MINUTE}
+    result = await checkout.begin(tenant, request)
+    provider.capture(result, fee=1180, tax=180)
+    await checkout.status(tenant, {"paymentId": result["id"]})
+    original = (await client.document("tk2Visits/" + result["id"]).get()).to_dict()
+    await checkout.cancel(broker, {"visitId": result["id"], "status": "cancelled"})
+    confirm = createTk2Service({"store": store, "now": lambda: request["at"]})["confirmVisit"]
+    ids = ["nextA_" + suffix, "nextB_" + suffix]
+    for vid in ids:
+        path = "tk2Visits/" + vid
+        await client.document(path).set({**original, "paymentReference": vid, "gatewayPaymentId": "pay_" + vid})
+        await client.document(path + "/secret/code").set({"code": "4821"})
+
+    async def complete(vid):
+        await resolve(confirm(broker, {"visitId": vid, "code": "4821"}))
+        return await store.read("tk2Visits/" + vid)
+
+    rows = await asyncio.gather(*(complete(vid) for vid in ids))
+    assert sorted(r["brokerEntitlementPaise"] for r in rows) == [0, 47500]
+    assert sorted(r["commissionPaise"] for r in rows) == [2500, 50000]
+    assert (await store.read("tk2VisitPenalties/" + broker["uid"]))["waivers"] == 0
     client.close()

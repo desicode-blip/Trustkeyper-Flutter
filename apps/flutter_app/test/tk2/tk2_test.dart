@@ -44,12 +44,12 @@ void main() {
       expect(await store.confirmVisit(v.id, v.code, now: DateTime.now().subtract(const Duration(hours: 1))), 'window');
       expect(await store.confirmVisit(v.id, v.code), isNull);
       expect(store.heldTotal, 0);
-      expect(store.releasedTotal, 150);
+      expect(store.releasedTotalPaise, 14250);
 
       final w = await store.bookVisit(listingId: 'sample', name: 'Sita', phone: '', at: DateTime.now().add(const Duration(days: 2)));
       await store.closeVisit(w.id, VisitStatus.cancelled);
       expect(store.visits.firstWhere((x) => x.id == w.id).feeStatus, 'refunded');
-      expect(store.releasedTotal, 150);
+      expect(store.releasedTotalPaise, 14250);
     });
 
     test('saves and loads again', () async {
@@ -368,29 +368,26 @@ void main() {
       expect(tk2TokenError('15000'), (15000, null));
     });
 
-    test('visit money: no-show half to broker, customer cancel 98% within 5 min', () {
+    test('a tenant cancellation always refunds 10% regardless of the cutoff', () {
       final now = DateTime(2026, 11, 2, 10);
       final v = Tk2Visit(id: 'v', listingId: 'x', customerName: 'R', customerPhone: '', at: 0, fee: 150, code: '1234', createdAt: now.millisecondsSinceEpoch);
-      expect(v.withStatus(VisitStatus.noShow).brokerShare, 75);
-      expect(v.withStatus(VisitStatus.noShow).customerRefund, 0);
-      expect(v.withStatus(VisitStatus.cancelled).customerRefund, 150);
-      expect(v.withStatus(VisitStatus.customerCancelled).customerRefund, 147);
-      expect(v.inRefundWindow(now.add(const Duration(minutes: 4))), isTrue);
-      expect(v.inRefundWindow(now.add(const Duration(minutes: 6))), isFalse);
-      // Late cancel: no refund; broker was told in advance, so nothing for him either.
-      expect(v.withStatus(VisitStatus.customerCancelledLate).customerRefund, 0);
-      expect(v.withStatus(VisitStatus.customerCancelledLate).brokerShare, 0);
-      expect(v.withStatus(VisitStatus.customerCancelledLate).feeStatus, 'kept');
+      for (final status in [VisitStatus.customerCancelled, VisitStatus.noShow]) {
+        expect(v.withStatus(status).brokerSharePaise, 7500);
+        expect(v.withStatus(status).customerRefundPaise, 1500);
+      }
+      expect(v.withStatus(VisitStatus.cancelled).customerRefundPaise, 15000);
+      expect(v.inRefundWindow(now.add(const Duration(hours: 6))), isTrue);
+      expect(v.withStatus(VisitStatus.done).brokerSharePaise, 14250);
     });
 
-    test('customer can cancel late (no refund); gate pass is saved', () async {
+    test('customer can cancel after five minutes with 10% back; gate pass is saved', () async {
       final store = Tk2Store.forTest();
       await store.load();
       final v = await store.bookVisit(listingId: 'sample', name: 'Ravi', phone: '', at: DateTime.now().add(const Duration(days: 1)));
       await store.addGatePass(v.id, 'pass.jpg');
       expect(store.visits.single.gatePass, 'pass.jpg');
       expect(await store.customerCancel(v.id, now: DateTime.now().add(const Duration(minutes: 10))), isTrue);
-      expect(store.visits.single.status, VisitStatus.customerCancelledLate);
+      expect(store.visits.single.status, VisitStatus.customerCancelled);
       expect(await store.customerCancel(v.id), isFalse);
     });
 
@@ -597,11 +594,11 @@ void main() {
     await tester.scrollUntilVisible(visitRow, 200, scrollable: find.descendant(of: find.byType(Tk2PlanTab), matching: find.byType(Scrollable)).first);
     await tester.tap(visitRow);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Visit done · get ₹150'));
+    await tester.tap(find.text('Confirm visit with code'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, code);
     await tester.pumpAndSettle();
-    expect(store.releasedTotal, 150);
+    expect(store.releasedTotalPaise, 14250);
   });
 
   testWidgets('login: phone and code; a new number gives its name, a known one is welcomed back', (tester) async {

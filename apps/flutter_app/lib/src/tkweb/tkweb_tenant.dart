@@ -184,6 +184,11 @@ class _TkwPayState extends State<TkwPay> {
         ),
       ],
       children: [
+        if (l.visitFee > 0) ...[
+          const SizedBox(height: 10),
+          OnbBanner('If you cancel at any time or miss the visit, you get only ${Tk2Store.moneyPaise(l.visitFee * 10)} (10%) back. The broker gets ${Tk2Store.moneyPaise(l.visitFee * 50)} (50%) and TrustKeyper keeps ${Tk2Store.moneyPaise(l.visitFee * 40)} (40%).', kind: 'wait', icon: Icons.info_outline),
+          const SizedBox(height: 12),
+        ],
         // When · where · fee, each with its icon.
         OnbCard(
           child: Column(
@@ -212,10 +217,10 @@ class _TkwPayState extends State<TkwPay> {
         const SizedBox(height: 22),
         const Text('Good to know', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading)),
         const SizedBox(height: 6),
-        ...[
+        if (l.visitFee > 0) ...[
           _rule(Icons.verified_user_outlined, Tk2Cloud.on ? 'Secure Razorpay test checkout. Your visit is booked only after the server confirms capture.' : 'Your payment is safe with us.'),
           _rule(Icons.replay, 'If the broker cancels, the full visit fee is requested back. A refund is complete only when the provider confirms it.'),
-          _rule(Icons.timer_outlined, 'Cancel at least 4 hours before your visit for a 95% refund. Later cancellations and missed visits get no refund. The broker and TrustKeyper each receive half.'),
+          _rule(Icons.lock_outline, 'Share your code only after the visit. Once confirmed, the visit cannot be cancelled.'),
         ],
         _rule(Icons.directions_walk, 'Wait 15 minutes before reporting a missing broker. A confirmed broker no-show gives you a full refund.'),
         const SizedBox(height: 12),
@@ -359,44 +364,60 @@ class _TkwStepState extends State<TkwStep> {
 
   Future<void> _cancelVisit() async {
     final booking = _visit;
-    if (booking == null) return;
+    if (busy || booking == null || booking.underReview || !booking.upcoming) return;
     final inTime = booking.inRefundWindow(DateTime.now());
     final sure = await onbConfirm(
       context,
       title: 'Cancel this visit?',
-      message: booking.fee == 0 ? 'This booking is free.' : inTime
-          ? 'Expected refund: ${Tk2Store.moneyPaise(booking.earlyRefundPaise)}. ${booking.grossPolicy ? 'Cancel at least 4 hours before the visit to get 95% back.' : 'Your original booking terms apply.'} The server confirms the final amount.'
+      message: booking.fee == 0 ? 'This booking is free.' : booking.grossPolicy
+          ? 'You get only ${Tk2Store.moneyPaise(booking.earlyRefundPaise)} (10%) back. The broker gets ${Tk2Store.moneyPaise(booking.fee * 50)} (50%) and TrustKeyper keeps ${Tk2Store.moneyPaise(booking.fee * 40)} (40%). This cannot be undone. If the broker did not arrive, report it instead.'
+          : inTime ? 'Expected refund is ${Tk2Store.moneyPaise(booking.earlyRefundPaise)} under your original booking terms. The server confirms the final amount.'
           : 'The refund window has closed. Cancelling now gives you no refund.',
-      yes: 'Keep visit',
-      no: 'Cancel visit',
+      yes: 'Cancel visit',
+      no: 'Keep visit',
+      danger: true,
     );
-    if (sure || !mounted) return;
+    if (!sure || !mounted) return;
     final visitId = trip['visitId'] as String?;
-    if (visitId == null) return;
+    if (busy || visitId != booking.id || _visit?.upcoming != true) return;
+    setState(() => busy = true);
     try {
-      if (!await Tk2Store.instance.customerCancel(visitId)) return;
+      if (!await Tk2Store.instance.customerCancel(booking.id)) return;
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not cancel this visit. Try again.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Check the latest booking and refund status before trying again.')));
       return;
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-    trip['cancelled'] = true;
+    // A server snapshot can arrive after the callable completes. Avoid displaying
+    // a stale booking as a confirmed cancellation while waiting for that snapshot.
+    if (!Tk2Cloud.on) trip['cancelled'] = true;
     if (!Tk2Cloud.on) trip['refundPaise'] = inTime ? booking.earlyRefundPaise : 0;
     await s.save();
     if (mounted) setState(() {});
   }
 
   Future<void> _reportMissingBroker(Tk2Visit visit) async {
+    if (DateTime.now().millisecondsSinceEpoch < visit.at + const Duration(minutes: 15).inMilliseconds) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wait until 15 minutes after the scheduled start to report a no-show.')));
+      return;
+    }
     final confirmed = await onbConfirm(context, title: 'Broker did not arrive?',
       message: 'Only report this if you waited 15 minutes. Support will review the visit before issuing a full refund.',
       yes: 'Report no-show', no: 'Go back');
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || busy || _visit?.upcoming != true) return;
+    setState(() => busy = true);
     try {
       await Tk2Store.instance.closeVisit(visit.id, 'reportBrokerAbsent');
       if (mounted) setState(() {});
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Report unavailable. Wait 15 minutes after the start time and check your booking.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Report unavailable. Wait 15 minutes after the start time and check your booking.')));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -460,7 +481,12 @@ class _TkwStepState extends State<TkwStep> {
             icon: Icons.event_busy_outlined,
             title: 'Visit cancelled',
             message: Tk2Cloud.on ? (v?.paymentMode == 'test'
-                ? 'This test booking has ended. Refund: ${v!.refundStatus.replaceAll('_', ' ')}${v.refundAmountPaise > 0 ? ' · ${Tk2Store.moneyPaise(v.refundAmountPaise)}' : ''}. No real money moves.'
+                ? '${v!.status == VisitStatus.noShow ? 'The broker marked you absent.' : v.automaticRefund ? 'Checkout closed before the booking could be confirmed.' : v.status == VisitStatus.cancelled ? 'The broker cancelled or was confirmed absent.' : 'You cancelled this visit.'} ${switch (v.refundStatus) {
+                  'pending' => 'Your ${Tk2Store.moneyPaise(v.refundAmountPaise)} refund is pending. Check again later.',
+                  'failed' => 'The ${Tk2Store.moneyPaise(v.refundAmountPaise)} refund failed. Contact support.',
+                  'processed' => 'Refund processed · ${Tk2Store.moneyPaise(v.refundAmountPaise)}.',
+                  _ => 'No refund recorded.',
+                }} Test only. No real money moves.'
                 : 'This staging booking has ended.') : refund > 0
                 ? '${Tk2Store.moneyPaise(refund)} is refunded in this demo.'
                 : 'No refund is due for this visit.',
@@ -598,8 +624,8 @@ class _TkwStepState extends State<TkwStep> {
                   () => launchUrl(Uri.parse('tel:${store.brokerPhone.replaceAll(RegExp(r'[^0-9+]'), '')}')),
                 ),
         ),
-        // 5. Code
-        Container(
+        // Show the code only while confirmation is available.
+        if (!done && v.upcoming && !v.underReview) Container(
           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
           decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(20)),
           child: Column(
@@ -643,13 +669,15 @@ class _TkwStepState extends State<TkwStep> {
           const SizedBox(height: 8),
           if (v.underReview)
             const OnbBanner('Your broker no-show report is under review. A confirmed absence receives a full refund.', kind: 'wait', icon: Icons.schedule)
+          else if (v.brokerAbsence == 'rejected')
+            const OnbBanner('Support closed your report without a refund. Your visit remains booked.', kind: 'wait', icon: Icons.info_outline)
           else if (v.grossPolicy && v.paymentMode == 'test' && v.brokerAbsence.isEmpty)
-            TextButton(onPressed: () => _reportMissingBroker(v), child: const Text('Report broker no-show')),
+            TextButton(onPressed: busy ? null : () => _reportMissingBroker(v), child: const Text('Report broker no-show')),
           if (!v.underReview)
           Align(
             alignment: Alignment.centerRight,
             child: OutlinedButton(
-              onPressed: _cancelVisit,
+              onPressed: busy ? null : _cancelVisit,
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.error,
                 side: const BorderSide(color: AppColors.border),
@@ -707,10 +735,11 @@ class _TkwStepState extends State<TkwStep> {
                   children: [
                     Icon(action.$2, size: 20, color: AppColors.primaryDark),
                     const SizedBox(width: 8),
-                    Text(
+                    Flexible(child: Text(
                       action.$1,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppColors.primaryDark),
-                    ),
+                    )),
                   ],
                 ),
               ),

@@ -162,7 +162,8 @@ class MoneyRow {
   final String paymentId;
   final String orderId;
   final String refundId;
-  final String visitStatus;
+  final String visitStatus, brokerAbsence, refundStatus;
+  final int penaltyAppliedPaise;
   MoneyRow.fromJson(Json j)
     : id = _str(j['id']),
       purpose = _str(j['purpose']),
@@ -188,6 +189,9 @@ class MoneyRow {
       paymentId = _str(j['paymentId']),
       orderId = _str(j['orderId']),
       refundId = _str(j['refundId']),
+      brokerAbsence = _str(j['brokerAbsence']),
+      refundStatus = _str(j['refundStatus']),
+      penaltyAppliedPaise = _int(j['penaltyAppliedPaise']) ?? 0,
       visitStatus = _str(j['visitStatus']);
 }
 
@@ -388,6 +392,7 @@ class PortalFile {
 abstract interface class BrokerPortalGateway {
   Future<Overview> overview();
   Future<BrokerPage> broker(String uid);
+  Future<void> reviewAbsence(String visitId, bool confirm);
   Future<void> saveCommission(Json changes);
   Future<void> saveBroker(String uid, Json changes);
   Future<void> sortProblem(String id, String mark, String note, bool sorted);
@@ -415,6 +420,15 @@ class CallableBrokerPortalGateway implements BrokerPortalGateway {
   @override
   Future<BrokerPage> broker(String uid) async {
     return BrokerPage.fromJson(await _call('tk2AdminBroker', {'uid': uid}));
+  }
+
+  @override
+  Future<void> reviewAbsence(String visitId, bool confirm) async {
+    final result = await _call('tk2CancelVisit', {
+      'visitId': visitId,
+      'status': confirm ? 'confirmBrokerAbsent' : 'rejectBrokerAbsent',
+    });
+    if (result['reviewed'] != true) throw StateError('Check the latest visit status.');
   }
 
   @override

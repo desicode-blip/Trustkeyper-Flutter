@@ -65,16 +65,41 @@ Percentages are of the visit fee. **Razorpay and Route charges (and GST) come ou
 - *Coordinator's reading, not Aman's words:* there is no time limit, and not coming counts as cancelling, for both
   the tenant and the broker.
 
-**Where the staging code differs** (`functions/backend/domain/payments/visit_payments.py`, `finance/model.py`,
-checked 25 Dec):
-- Visit done: broker gets 100% (`brokerEntitlementPaise = amountPaise`). Should be 95%.
-- Tenant cancel: refund 98% within 5 minutes of booking, otherwise 0, and the broker gets 0. Should be refund
-  10%, broker 50% and platform 40% at any time, with no 5-minute window.
-- Tenant no-show (broker marks "did not come"): broker 50%, platform 50%, refund 0. Should be the same as a tenant
-  cancel: tenant 10%, broker 50%, platform 40%.
-- Broker cancel: full refund, which matches. There is no penalty on the next paid visit yet.
-- Broker no-show: there is no status for it (the broker can only mark "cancelled"). It needs a way for the
-  tenant or admin to report it, then the same handling as a broker cancel.
+**Implementation in source, pending deployment and device verification**
+
+- New paid Test bookings use `gross_visit_v2` in `functions/backend/domain/payments/visit_policy.py`.
+  Existing bookings keep their original policy. The fixed visit rule overrides editable visit rates.
+- The broker must enter the correct tenant code to complete a visit. A broker cancellation adds one
+  free visit. Each completed paid visit uses at most one. Free bookings, wrong codes, cancelled bookings
+  and duplicate requests do not use one. Consecutive broker cancellations accumulate.
+- A tenant cancellation or tenant no-show uses the same split. The broker can mark a no-show after
+  15 minutes. The finance queue waits for a processed refund and reconciles it with the provider.
+- A tenant can report a broker no-show after 15 minutes. While under review the code is paused.
+  The broker can acknowledge by cancelling. An independent administrator can confirm or dismiss
+  the report in the payment receipt. Confirmation applies the broker cancellation rule.
+- The Visits screen, Payments, in-app notices and broker push alerts explain the outcome.
+  TrustKeyper bears actual provider costs including applicable taxes. No fixed ₹11.80 assumption.
+  These changes do not activate live payments or change rent.
+
+**Staging checks after deploying the updated backend, tenant web, admin and broker builds**
+
+Use fresh paid Test bookings and test payment details. Keep one broker and a separate tenant.
+Use an independent administrator for the report checks.
+
+1. Book for ₹500. Dismiss both cancellation warnings. The booking must remain open. Enter a wrong
+   code once, then the correct one. Expect a single ₹475 broker allocation and ₹25 before expenses.
+2. Cancel another ₹500 booking from the tenant link. Expect a ₹50 refund, ₹250 broker allocation
+   after refund verification and ₹200 before expenses. Check the receipt and the notification.
+3. Cancel from the broker app. Expect a full ₹500 refund and one free visit due in Plan and Payments.
+   A zero-fee booking must not clear the balance. Complete another paid ₹500 visit with a valid code.
+   Expect ₹0 to the broker, ₹500 before expenses and the following paid visit back to 95%.
+4. Repeat two broker cancellations before completing a paid visit. Expect two free visits due.
+   A tenant cancellation must not use either one.
+5. After a scheduled start plus 15 minutes, report a missing broker. Confirm that code entry is
+   paused. Open the payment receipt in admin and dismiss the report. Check that code entry resumes.
+   Use a separate booking to confirm a report and verify the full refund and one free visit due.
+6. Check the notification bell and push with the broker app in the background. Test a failed
+   or delayed refund using a provider fixture and verify that no transfer goes out prematurely.
 
 **To check with Razorpay:** can the visit payment be authorized at booking and captured only after the visit, so
 that a broker no-show is refunded at no cost? Razorpay's capture settings give a 3-day default maximum before an

@@ -486,3 +486,13 @@ async def test_commission_requires_admin_valid_input_and_confirmation(store):
     with pytest.raises(AdminError):
         await portal(store).save_commission({**ADMIN, "uid": "ravi"}, payload)
     assert "tk2FinanceConfig/brokerCommission" not in store.rows
+
+
+async def test_gross_visit_costs_are_expected_and_broker_reports_are_actionable(store):
+    store.visit(allocationPolicy="gross_visit_v2", brokerEntitlementPaise=28500, commissionPaise=1500)
+    store.payout(amountPaise=28500)
+    assert "kept_money" not in await problems(store)
+    store.visit("reported", status="booked", brokerAbsence="reported", brokerReportedAtMs=NOW,
+                allocationPolicy="gross_visit_v2", brokerEntitlementPaise=0)
+    alerts = await problems(store)
+    assert "broker_absence" in alerts and "code_not_entered" not in alerts

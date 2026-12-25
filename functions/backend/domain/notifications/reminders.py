@@ -17,9 +17,9 @@ MESSAGES = {
     "booking": "A new visit was booked. Open Plan to review it.",
     "visit": "An upcoming visit starts within an hour. Check Plan.",
     "cancelled": "A visit was cancelled. Check your updated Plan.",
-    "tenant_cancel": "Visit cancelled. Your share is 50% after the tenant’s 10% refund is confirmed.",
-    "waiver_due": "Full tenant refund requested. Your next completed paid visit earns ₹0.",
-    "waiver_used": "Free visit completed. You earned ₹0. Your next normal visit earns 95%.",
+    "tenant_cancel": "Tenant cancelled or missed a visit. Your share is 50% after the 10% refund is confirmed.",
+    "waiver_due": "Full tenant refund requested. One free visit added. Check Plan for your remaining balance.",
+    "waiver_used": "Free visit completed. You earned ₹0. The standard share is 95% again.",
     "more_waivers": "Free visit completed. Another free visit is still due. Check Visits.",
     "earned": "Visit code confirmed. Your share is 95% of the visit fee. Check Payments.",
     "absence": "A tenant reported a missed visit. The booking is under review.",
@@ -144,7 +144,7 @@ class ReminderService:
         response = await self.send({
             "tokens": [row["token"]],
             "notification": {"title": "TrustKeyper", "body": MESSAGES[kind]},
-            "data": {"kind": "tk2_reminder", "screen": "plan", "category": kind},
+            "data": {"kind": "tk2_reminder", "screen": "plan" if kind in ("plan", "booking", "visit") else "notifications", "category": kind},
             "android": {"priority": "high", "notification": {"tag": tag}},
         })
         result = response["responses"][0]

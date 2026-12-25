@@ -287,6 +287,7 @@ class _Tk2BookVisitState extends State<Tk2BookVisit> {
                     _line('Visit', '${tk2Day(at!)}, ${tk2Time(at!)}'),
                     _line('Property', l.publicTitle),
                     _line('Fee', Tk2Store.money(l.visitFee), bold: true),
+                    Text('If you cancel or miss the visit, you get only ${Tk2Store.moneyPaise(l.visitFee * 10)} (10%) back. If the broker cancels, you get the full fee back.'),
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(12),
