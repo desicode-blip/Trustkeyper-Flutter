@@ -1,6 +1,6 @@
 # TrustKeeper 2 (TK2) – handoff for Ajay
 
-Updated: 22 Dec 2026 · Branch: `staging` (never `main`; main = production) · Firebase: `trustkeyper-app-staging` only
+Updated: 25 Dec 2026 · Branch: `staging` (never `main`; main = production) · Firebase: `trustkeyper-app-staging` only
 
 **Read this first.** It explains what the app is, how it works inside, what each
 person (broker, owner, tenant) sees, what changed in the last two weeks, what is
@@ -36,25 +36,68 @@ Answers to `AMAN_PAYMENT_SETUP_GUIDE.md` section 4, from Aman's own message on 2
    signed in to a **different** staging account (name "Shubhangi", another number). If that account also needs
    access, its UID comes from "Copy my app identity for Test access" on the phone.
 2. **Test role:** **broker** only for now. Owner comes later.
-3. **Money rule:** TrustKeyper charges nothing for now. Whatever is collected goes to the broker after the
-   payment gateway's fee is taken off: no profit, no loss. The visit-fee code on staging differs from this
-   in four places (`functions/backend/domain/payments/visit_payments.py` and `finance/model.py`, checked 22 Dec):
-   - **Visit done:** the broker's entitlement is the full fee (`brokerEntitlementPaise = amountPaise`), so
-     TrustKeyper pays the gateway fee. **Settled by Aman's rule:** the broker gets the fee minus the gateway fee.
-   - **Tenant cancels within 5 minutes:** TrustKeyper keeps 2% and refunds 98%. Under Aman's rule, keep only the
-     gateway fee, or nothing. Aman to confirm.
-   - **No-show:** the broker gets half and the other half stays with TrustKeyper as commission. **Open:** Aman
-     has not said who gets that money.
-   - **Tenant cancels after 5 minutes:** no refund, no broker share, so TrustKeyper keeps everything.
-     **Open:** Aman has not said who gets that money.
+3. **Money rule:** replaced on 25 Dec, see "Visit-fee rules from Aman (25 Dec 2026)" below. The 22 Dec
+   "no profit, no loss" rule and the 5-minute / 98% rule no longer apply.
 4. **Live payments:** Aman wants real (Live) payments, not only Test. Still open before that can happen
    (your `razorpay-live-readiness.md`): Razorpay confirming the use case and enabling linked-account
    onboarding, the fee schedule, the original Live key from its private store, a first real broker with
    completed bank/KYC onboarding, written business/compliance sign-off, and your approval of the production
    credential, deployment and first real-money test.
-5. **Not answered yet:** refunds and deposits, the first real broker for payouts, and who approves payouts,
-   bank changes, refunds and disputes. Aman says these will be run from the admin web panel. That panel is
+5. **Not answered yet:** deposits, whether the 5% also applies to brokerage and consultancy, the first real
+   broker for payouts, and who approves payouts, bank changes, refunds and disputes. Aman says these will be run from the admin web panel. That panel is
    now built, see `docs/ADMIN-PORTAL.md`.
+
+### Visit-fee rules from Aman (25 Dec 2026)
+
+From Aman's messages on 25 Dec. Aman asked for it to be simplified if it got complicated, so the coordinator
+simplified it. The lines marked *(simplified)* are not Aman's own words, and Aman may still change them.
+
+Percentages are of the visit fee. "4 hours" means 4 hours before the visit time, not after booking.
+**Razorpay and Route charges (and GST) always come out of the platform's part, never the broker's.**
+
+| What happens | Tenant gets back | Broker gets | Platform gets | ₹500 visit |
+| --- | --- | --- | --- | --- |
+| Visit done | 0 | 95% | 5% | broker ₹475, platform ₹25 |
+| Tenant cancels 4+ hours before | 95% | 0 | 5% | tenant ₹475, platform ₹25 |
+| Tenant cancels under 4 hours before, or doesn't come *(simplified: same rule for both)* | 0 | 50% | 50% | broker ₹250, platform ₹250 |
+| Broker cancels 4+ hours before | 100% | 0, and owes 5% | 0 now, 5% from the broker's next paid visit | tenant ₹500; next visit broker ₹450, platform ₹50 |
+| Broker cancels under 4 hours before, or doesn't come *(simplified: same rule for both)* | 100% | 0 | pays Razorpay's charge; keeps 100% of the broker's next paid visit | tenant ₹500; next visit platform ₹500 |
+
+- **Simplified late tenant cancel:** Aman said 10% back to the tenant, 50% broker, 50% platform, which adds up to
+  110%. The coordinator dropped the 10% and treated it like a no-show. Aman has been told and may change it.
+- **Aman's wording** for the broker's 4-hour cancel says the "owner" gets the full refund. We read that as the
+  customer (tenant).
+- **Penalty visit:** in the broker's app the next paid visit shows as one free visit with ₹0 earnings.
+- At Razorpay's listed rates (2% + GST per payment, Route 0.25% + GST per transfer), the platform's ₹25 on a
+  done ₹500 visit leaves about ₹11.80 before TrustKeyper's own GST. Check the merchant's actual rates.
+
+**Where the staging code differs** (`functions/backend/domain/payments/visit_payments.py`, `finance/model.py`,
+checked 25 Dec at 48976d1):
+- Visit done: broker gets 100% (`brokerEntitlementPaise = amountPaise`). Should be 95%.
+- Tenant cancel: the window is 5 minutes after booking (`createdAtMs + 300_000`), refund 98%. Should be
+  4 hours before the visit time (`at`), refund 95%.
+- Tenant late cancel: refund 0 and broker 0, so the platform keeps 100%. Should be broker 50%, platform 50%.
+- Tenant no-show: broker 50%, platform 50%. **Already matches.**
+- Broker cancel: full refund, which matches, but there is no 5% charge carried to the next visit.
+- Broker no-show: there is no separate broker no-show status (the broker can only mark "cancelled"), and there is
+  no penalty visit. It needs a way for the tenant or admin to report it, and the penalty on the next paid visit.
+
+**To check with Razorpay:** can the visit payment be authorized at booking and captured only after the visit, so
+that a broker no-show is refunded at no cost? Razorpay's capture settings give a 3-day default maximum before an
+automatic refund. It doesn't say whether uncaptured payments are free, or whether this works with UPI.
+
+**Suggestions from the coordinator, not confirmed by Aman:**
+- Release the broker's money when the visit code is entered. For a tenant's late cancel or no-show, release it
+  24 hours after the visit time, so either side can object in the admin portal.
+- If a penalty visit is cancelled and refunded, the penalty moves to the next paid visit.
+
+**Rent paid directly to the owner (Aman wants this):** the tenant pays the owner from the app without Razorpay,
+and the app only records that it was paid. Suggested way: open the tenant's UPI app with the owner's UPI ID and
+the amount filled in, the tenant enters the UPI reference, and the owner confirms receipt. UPI apps don't report
+back reliably, so the owner's confirmation is the proof. Needs testing on real phones.
+
+**Still open:** whether the 5% also applies to brokerage and consultancy, how deposits work, who approves
+payouts and refunds, and the first live broker.
 
 ### Admin portal for brokers (22 Dec 2026)
 
