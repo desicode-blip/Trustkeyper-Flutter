@@ -215,9 +215,9 @@ class _TkwPayState extends State<TkwPay> {
         ...[
           _rule(Icons.verified_user_outlined, Tk2Cloud.on ? 'Secure Razorpay test checkout. Your visit is booked only after the server confirms capture.' : 'Your payment is safe with us.'),
           _rule(Icons.replay, 'If the broker cancels, the full visit fee is requested back. A refund is complete only when the provider confirms it.'),
-          _rule(Icons.timer_outlined, 'Changed your mind? Cancel within 5 minutes for a full refund, minus a 2% platform fee.'),
+          _rule(Icons.timer_outlined, 'Cancel at least 4 hours before your visit for a 95% refund. Later cancellations and missed visits get no refund. The broker and TrustKeyper each receive half.'),
         ],
-        _rule(Icons.directions_walk, 'Please be on time. The agent waits 15 minutes, then the visit counts as cancelled.'),
+        _rule(Icons.directions_walk, 'Wait 15 minutes before reporting a missing broker. A confirmed broker no-show gives you a full refund.'),
         const SizedBox(height: 12),
         OnbBanner(Tk2Cloud.on ? 'RAZORPAY TEST MODE · Use test payment details. No real money or broker payout moves.' : 'Demo build: test payment. No money moves.', kind: 'wait', icon: Icons.science_outlined),
         if (error != null) OnbBanner(error!, kind: 'need', icon: Icons.error_outline),
@@ -358,13 +358,15 @@ class _TkwStepState extends State<TkwStep> {
   void _goNext() => Navigator.of(context).push(_route(TkwStep(listingId: widget.listingId, index: widget.index + 1)));
 
   Future<void> _cancelVisit() async {
-    final inTime = _visit?.inRefundWindow(DateTime.now()) ?? false;
+    final booking = _visit;
+    if (booking == null) return;
+    final inTime = booking.inRefundWindow(DateTime.now());
     final sure = await onbConfirm(
       context,
       title: 'Cancel this visit?',
-      message: Tk2Cloud.on ? 'This will cancel your staging booking.' : inTime
-          ? '${Tk2Store.money(Tk2Visit.refundAfterFee(l.visitFee))} comes back to you (2% platform fee).'
-          : 'It has been more than 5 minutes since you booked, so the visit fee is not refunded.',
+      message: booking.fee == 0 ? 'This booking is free.' : inTime
+          ? 'Expected refund: ${Tk2Store.moneyPaise(booking.earlyRefundPaise)}. ${booking.grossPolicy ? 'Cancel at least 4 hours before the visit to get 95% back.' : 'Your original booking terms apply.'} The server confirms the final amount.'
+          : 'The refund window has closed. Cancelling now gives you no refund.',
       yes: 'Keep visit',
       no: 'Cancel visit',
     );
@@ -379,9 +381,23 @@ class _TkwStepState extends State<TkwStep> {
       return;
     }
     trip['cancelled'] = true;
-    trip['refund'] = inTime ? Tk2Visit.refundAfterFee(l.visitFee) : 0;
+    if (!Tk2Cloud.on) trip['refundPaise'] = inTime ? booking.earlyRefundPaise : 0;
     await s.save();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _reportMissingBroker(Tk2Visit visit) async {
+    final confirmed = await onbConfirm(context, title: 'Broker did not arrive?',
+      message: 'Only report this if you waited 15 minutes. Support will review the visit before issuing a full refund.',
+      yes: 'Report no-show', no: 'Go back');
+    if (!confirmed || !mounted) return;
+    try {
+      await Tk2Store.instance.closeVisit(visit.id, 'reportBrokerAbsent');
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Report unavailable. Wait 15 minutes after the start time and check your booking.')));
+    }
   }
 
   Uri _calendar(DateTime at) {
@@ -435,7 +451,7 @@ class _TkwStepState extends State<TkwStep> {
       return ('Your visit', '', [const OnbBanner('Loading your booking…', kind: 'info', icon: Icons.event_outlined)]);
     }
     if (trip['cancelled'] == true || v == null || (!v.upcoming && v.status != VisitStatus.done)) {
-      final refund = trip['refund'] as int? ?? Tk2Visit.refundAfterFee(l.visitFee);
+      final refund = v?.customerRefundPaise ?? trip['refundPaise'] as int? ?? ((trip['refund'] as int? ?? 0) * 100);
       return (
         'Visit cancelled',
         '',
@@ -446,8 +462,8 @@ class _TkwStepState extends State<TkwStep> {
             message: Tk2Cloud.on ? (v?.paymentMode == 'test'
                 ? 'This test booking has ended. Refund: ${v!.refundStatus.replaceAll('_', ' ')}${v.refundAmountPaise > 0 ? ' · ${Tk2Store.moneyPaise(v.refundAmountPaise)}' : ''}. No real money moves.'
                 : 'This staging booking has ended.') : refund > 0
-                ? '${Tk2Store.money(refund)} comes back to you in 3–5 days.'
-                : 'The visit fee is not refunded, as it was more than 5 minutes after booking.',
+                ? '${Tk2Store.moneyPaise(refund)} is refunded in this demo.'
+                : 'No refund is due for this visit.',
           ),
           const SizedBox(height: 24),
           if (Tk2Cloud.on && v?.refundStatus == 'pending') OnbSecondaryButton(
@@ -625,7 +641,11 @@ class _TkwStepState extends State<TkwStep> {
         _rule(Icons.directions_walk, 'Please be on time. We wait 15 minutes.'),
         if (!done && v.upcoming) ...[
           const SizedBox(height: 8),
-          // Small and out of the way: bottom right, under "Good to know".
+          if (v.underReview)
+            const OnbBanner('Your broker no-show report is under review. A confirmed absence receives a full refund.', kind: 'wait', icon: Icons.schedule)
+          else if (v.grossPolicy && v.paymentMode == 'test' && v.brokerAbsence.isEmpty)
+            TextButton(onPressed: () => _reportMissingBroker(v), child: const Text('Report broker no-show')),
+          if (!v.underReview)
           Align(
             alignment: Alignment.centerRight,
             child: OutlinedButton(
@@ -643,7 +663,7 @@ class _TkwStepState extends State<TkwStep> {
             ),
           ),
           const SizedBox(height: 10),
-          const OnbBanner('Demo build: after the visit the broker types your code. Tap below to move ahead.', kind: 'wait', icon: Icons.science_outlined),
+          if (!Tk2Cloud.on) const OnbBanner('Demo build: after the visit the broker types your code. Tap below to move ahead.', kind: 'wait', icon: Icons.science_outlined),
         ],
       ],
     );

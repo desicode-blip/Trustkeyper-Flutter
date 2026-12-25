@@ -100,7 +100,7 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
             at: late,
             title: 'Enter the visit code',
             body: v.fee > 0
-                ? 'Ask $name for the code to get your $money. It works for 24 hours after the visit.'
+                ? 'Ask $name for the code to confirm your visit. It works for 24 hours after the visit.'
                 : 'Ask $name for the code to close the visit. It works for 24 hours after the visit.',
             icon: Icons.pin_outlined,
             tone: 'need',
@@ -111,12 +111,12 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
       continue;
     }
     final (kind, title, body, icon, tone) = switch (v.status) {
-      VisitStatus.done when v.fee > 0 => ('money', '$money is yours', 'Visit with $name done · $where.', Icons.account_balance_wallet_outlined, 'ok'),
+      VisitStatus.done when v.fee > 0 => ('money', '${Tk2Store.moneyPaise(v.brokerSharePaise)} is yours', 'Visit with $name done · $where.', Icons.account_balance_wallet_outlined, 'ok'),
       VisitStatus.done => ('visits', 'Visit done', '$name visited $where.', Icons.check, 'ok'),
       VisitStatus.noShow => (
         'visits',
         'Customer did not come',
-        '$name · $where.${v.fee > 0 ? ' Half the fee, ${Tk2Store.money(v.brokerShare)}, is yours.' : ''}',
+        '$name · $where.${v.fee > 0 ? ' Half the fee, ${Tk2Store.moneyPaise(v.brokerSharePaise)}, is yours.' : ''}',
         Icons.person_off_outlined,
         'mute',
       ),
@@ -130,7 +130,7 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
       VisitStatus.customerCancelled => (
         'visits',
         'Visit cancelled',
-        '$name cancelled · $where.${v.fee > 0 ? ' ${Tk2Store.money(v.customerRefund)} went back to them.' : ''}',
+        '$name cancelled · $where.${v.fee > 0 ? ' ${Tk2Store.moneyPaise(v.customerRefundPaise)} went back to them.' : ''}',
         Icons.close,
         'mute',
       ),

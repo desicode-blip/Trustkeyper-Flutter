@@ -1,6 +1,8 @@
 """Python port of tk2.js; callable/data contracts preserved."""
 
 from backend.shared.compat import *
+from backend.domain.payments import visit_policy
+from backend.domain.notifications.reminders import queue_visit
 from backend.domain.payments.visit_payments import completion_fields
 from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
 
@@ -129,6 +131,8 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
             nowMs = call(now)
             if truth(binary("===", get(visit, "status", False), "done")):
                 return obj({"result": "done"})
+            if visit.get("brokerAbsence") == "reported":
+                raise Tk2Error("failed-precondition", "This visit is under review.")
             if truth(binary("!==", get(visit, "status", False), "booked")):
                 return obj({"result": "wrong"})
             if truth(
@@ -189,7 +193,10 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
                 ),
             )
             if truth(binary("===", result, None)):
-                earned = completion_fields(visit)
+                adjustment = {}
+                if visit.get("allocationPolicy") == visit_policy.POLICY:
+                    adjustment = await visit_policy.penalty(tx, visit, "done", nowMs)
+                earned = {**adjustment, **completion_fields({**visit, **adjustment})}
                 call(
                     get(tx, "update", False),
                     visitPath,
@@ -201,7 +208,10 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
                         {"codeLockUntil": 0},
                     ),
                 )
-                enqueue_earned_visit(tx, visitId, {**visit, **earned, "status": "done"}, nowMs)
+                completed = {**visit, **earned, "status": "done"}
+                enqueue_earned_visit(tx, visitId, completed, nowMs)
+                if visit.get("allocationPolicy") == visit_policy.POLICY:
+                    queue_visit(tx, visitId, completed, nowMs)
             else:
                 if truth(binary("===", result, "wrong")):
                     failedCodes = (

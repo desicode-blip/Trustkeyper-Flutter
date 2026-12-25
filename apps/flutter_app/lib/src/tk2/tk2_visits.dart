@@ -42,7 +42,7 @@ class Tk2Visits extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 _money(
-                  Tk2Store.money(store.releasedTotal),
+                  Tk2Store.moneyPaise(store.releasedTotalPaise),
                   'Yours',
                   'From visits done',
                   AppColors.successSoft,
@@ -206,7 +206,7 @@ class _VisitSheetState extends State<_VisitSheet> {
       return;
     }
     Navigator.pop(context);
-    _toast(widget.store.sync == null ? '${Tk2Store.money(widget.visit.fee)} is yours. Nice work!' : 'Visit confirmed');
+    _toast(widget.store.sync == null ? '${Tk2Store.moneyPaise(widget.visit.regularSharePaise)} is yours. Nice work!' : 'Visit confirmed');
   }
 
   /// Gate pass: photo or screenshot from the society app.
@@ -230,9 +230,13 @@ class _VisitSheetState extends State<_VisitSheet> {
       builder: (d) => AlertDialog(
         title: Text(cancel ? 'Cancel this visit?' : 'Customer did not come?'),
         content: Text(
-          widget.store.sync != null ? 'This will close the staging booking.' : cancel
+          widget.visit.grossPolicy && widget.visit.fee > 0 && widget.store.sync != null
+              ? cancel
+                  ? 'The tenant gets a full refund. ${widget.visit.inRefundWindow(DateTime.now()) ? 'A 5% deduction of ${Tk2Store.moneyPaise(widget.visit.fee * 5)} will apply to your next completed paid visit.' : 'Your next completed paid visit earns ₹0.'}'
+                  : 'Only mark this if the tenant did not arrive within 15 minutes. You receive half the fee in Test mode.'
+              : widget.store.sync != null ? 'This will close the staging booking.' : cancel
               ? '${widget.visit.customerName} gets ${Tk2Store.money(widget.visit.fee)} back.'
-              : 'You get ${Tk2Store.money(widget.visit.fee ~/ 2)} for your time.',
+              : 'You get ${Tk2Store.moneyPaise(widget.visit.fee * 50)} for your time.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Go back')),
@@ -256,7 +260,7 @@ class _VisitSheetState extends State<_VisitSheet> {
     _toast(
       widget.store.sync != null ? (cancel ? 'Visit cancelled' : 'Visit marked as no-show') : cancel
           ? 'Visit cancelled. ${Tk2Store.money(widget.visit.fee)} goes back to the customer.'
-          : '${Tk2Store.money(widget.visit.fee ~/ 2)} is yours for your time.',
+          : '${Tk2Store.moneyPaise(widget.visit.fee * 50)} is yours for your time.',
     );
   }
 
@@ -286,19 +290,22 @@ class _VisitSheetState extends State<_VisitSheet> {
                 'released' || 'half' when v.paymentMode == 'test' => Tk2Pill(v.testAllocationLabel),
                 'held' when v.paymentMode == 'test' => const Tk2Pill('Test capture · held', kind: 'wait'),
                 'pilot' => const Tk2Pill('Pilot booking · no payment verified'),
-                'released' => Tk2Pill('${Tk2Store.money(v.fee)} is yours', kind: 'ok', icon: Icons.check),
-                'refunded' => Tk2Pill('${v.paymentMode == 'test' ? Tk2Store.moneyPaise(v.refundAmountPaise) : Tk2Store.money(v.customerRefund)} refunded${v.paymentMode == 'test' ? ' · test' : ' to customer'}'),
+                'released' => Tk2Pill('${Tk2Store.moneyPaise(v.brokerSharePaise)} is yours', kind: 'ok', icon: Icons.check),
+                'refunded' => Tk2Pill('${v.paymentMode == 'test' ? Tk2Store.moneyPaise(v.refundAmountPaise) : Tk2Store.moneyPaise(v.customerRefundPaise)} refunded${v.paymentMode == 'test' ? ' · test' : ' to customer'}'),
                 'refundPending' => const Tk2Pill('Refund pending · test', kind: 'wait'),
                 'refundReview' => const Tk2Pill('Refund needs support review', kind: 'need'),
-                'half' => Tk2Pill('${Tk2Store.money(v.brokerShare)} is yours · did not come', kind: 'ok', icon: Icons.check),
+                'half' => Tk2Pill('${Tk2Store.moneyPaise(v.brokerSharePaise)} is yours · half fee', kind: 'ok', icon: Icons.check),
                 'kept' => const Tk2Pill('Customer cancelled'),
-                _ => Tk2Pill('${Tk2Store.money(v.fee)} held · yours after the visit', kind: 'wait', icon: Icons.lock_clock_outlined),
+                _ => Tk2Pill('${Tk2Store.money(v.fee)} held', kind: 'wait', icon: Icons.lock_clock_outlined),
               },
             ),
             if (v.paymentMode == 'test' || v.paymentMode == 'pilot') Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(v.paymentMode == 'test' ? 'Razorpay test payment. Broker allocations are test records; no bank payout has been sent.' : 'Pilot booking: no gateway payment is verified.', style: const TextStyle(color: AppColors.muted)),
             ),
+            if (v.adjustmentLabel.isNotEmpty) Text(v.adjustmentLabel),
+            if (v.grossPolicy && v.fee > 0 && v.upcoming)
+              Text('After the code, your share is ${Tk2Store.moneyPaise(v.regularSharePaise)} (95%) before any cancellation penalties. TrustKeyper pays Razorpay charges and GST.'),
             if (v.refundStatus == 'pending') TextButton.icon(
               icon: const Icon(Icons.refresh),
               label: const Text('Check refund status'),
@@ -388,8 +395,9 @@ class _VisitSheetState extends State<_VisitSheet> {
                           if (error != null) ...[const SizedBox(height: 8), Text(error!, style: const TextStyle(color: AppColors.error, fontSize: 15))],
                         ],
                       )
-                    : PrimaryButton(label: 'Visit done · get ${Tk2Store.money(v.fee)}', onPressed: () => setState(() => askCode = true)),
+                    : PrimaryButton(label: v.grossPolicy ? 'Confirm visit with code' : 'Visit done', onPressed: v.underReview ? null : () => setState(() => askCode = true)),
               ),
+              if (v.underReview) const Text('The tenant reported a broker no-show. Support is reviewing it.'),
               if (early && !askCode)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
@@ -404,7 +412,7 @@ class _VisitSheetState extends State<_VisitSheet> {
                 children: [
                   Expanded(
                     child: TextButton(
-                      onPressed: () => _close(VisitStatus.noShow),
+                      onPressed: v.underReview ? null : () => _close(VisitStatus.noShow),
                       style: TextButton.styleFrom(foregroundColor: AppColors.muted),
                       child: const Text('Did not come'),
                     ),

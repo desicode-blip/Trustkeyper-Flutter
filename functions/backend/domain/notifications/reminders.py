@@ -5,6 +5,7 @@ import time
 import uuid
 
 from backend.domain.accounts.verified_phone import verifiedPhone
+from backend.domain.payments import visit_policy
 from backend.shared.compat import DomainError
 
 MINUTE = 60_000
@@ -16,6 +17,13 @@ MESSAGES = {
     "booking": "A new visit was booked. Open Plan to review it.",
     "visit": "An upcoming visit starts within an hour. Check Plan.",
     "cancelled": "A visit was cancelled. Check your updated Plan.",
+    "tenant_cancel": "Visit cancelled. Your share is 50% after the tenant’s 10% refund is confirmed.",
+    "waiver_due": "Full tenant refund requested. Your next completed paid visit earns ₹0.",
+    "waiver_used": "Free visit completed. You earned ₹0. Your next normal visit earns 95%.",
+    "more_waivers": "Free visit completed. Another free visit is still due. Check Visits.",
+    "earned": "Visit code confirmed. Your share is 95% of the visit fee. Check Payments.",
+    "absence": "A tenant reported a missed visit. The booking is under review.",
+    "review_closed": "The missed visit report was dismissed. Check Visits.",
     "plan": "You have a reminder. Open TrustKeyper to review your work.",
 }
 
@@ -30,7 +38,19 @@ def record(value):
 
 def queue_visit(tx, visit_id, visit, now):
     """Persist alerts atomically with a real booking or a customer cancellation."""
-    if visit["status"] == "booked":
+    if visit.get("allocationPolicy") == visit_policy.POLICY and visit["status"] != "booked":
+        if visit["status"] == "cancelled" and visit.get("penaltyVisitOwed"):
+            kind = "waiver_due"
+        elif visit["status"] in visit_policy.TENANT_CANCEL:
+            kind = "tenant_cancel"
+        elif visit["status"] == "done":
+            kind = ("more_waivers" if visit.get("remainingPenaltyVisits") else "waiver_used") if visit.get("penaltyVisit") else "earned"
+        else:
+            return
+        due = {kind: now}
+    elif visit["status"] == "booked" and visit.get("brokerAbsence") in ("reported", "rejected"):
+        due = {"absence" if visit["brokerAbsence"] == "reported" else "review_closed": now}
+    elif visit["status"] == "booked":
         due = {"booking": now}
         if visit["at"] - now > 61 * MINUTE:
             due["visit"] = visit["at"] - 60 * MINUTE
@@ -147,8 +167,17 @@ class ReminderService:
     async def _visit(self, key, row, now):
         visit = record(await self.store.read("tk2Visits/" + row["visitId"]))
         kind = row["kind"]
-        valid = (visit.get("status") in ("customerCancelled", "customerCancelledLate")
-                 if kind == "cancelled" else visit.get("status") == "booked" and visit.get("at", 0) > now)
+        status = visit.get("status")
+        valid = {
+            "cancelled": status in ("customerCancelled", "customerCancelledLate"),
+            "tenant_cancel": status in visit_policy.TENANT_CANCEL,
+            "waiver_due": status == "cancelled" and visit.get("penaltyVisitOwed"),
+            "earned": status == "done" and not visit.get("penaltyVisit"),
+            "waiver_used": status == "done" and visit.get("penaltyVisit"),
+            "more_waivers": status == "done" and visit.get("penaltyVisit"),
+            "absence": status == "booked" and visit.get("brokerAbsence") == "reported",
+            "review_closed": status == "booked" and visit.get("brokerAbsence") == "rejected",
+        }.get(kind, kind in ("booking", "visit") and status == "booked" and visit.get("at", 0) > now)
         uid = visit.get("brokerUid")
         if not uid or not valid or row["scheduledMs"] < now - 30 * MINUTE:
             return {"dueMs": NEVER}

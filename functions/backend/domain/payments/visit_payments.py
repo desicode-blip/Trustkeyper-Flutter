@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 from backend.domain.accounts.verified_phone import verifiedPhone
 from backend.domain.admin.holds import BOOKINGS_STOPPED, bookings_stopped
-from backend.domain.payments.commissions import snapshot
+from backend.domain.payments import visit_policy
 from backend.domain.payments.finance.model import cut
 from backend.domain.payments.finance.visit_bridge import enqueue_earned_visit
 from backend.shared.compat import DomainError
@@ -66,6 +66,10 @@ def completion_fields(visit):
     amount = visit.get("amountPaise", 0)
     if not amount:
         return {"brokerEntitlementPaise": 0, "settlementStatus": "not_required"}
+    if visit.get("allocationPolicy") == visit_policy.POLICY:
+        _, broker, platform = visit_policy.split(amount, "done", visit.get("penaltyAppliedPaise", 0))
+        return {"commissionPaise": platform, "brokerEntitlementPaise": broker,
+                "settlementStatus": "test_only" if broker else "not_required"}
     fee = visit.get("gatewayFeePaise")
     known = type(fee) is int and 0 <= fee <= amount
     earned = amount - fee if known else 0
@@ -160,7 +164,7 @@ class VisitPaymentService:
                     "Too many booking attempts. Try again in ten minutes.",
                 )
             payment = {
-                **(await snapshot(tx, broker) if fee else {}),
+                **({"allocationPolicy": visit_policy.POLICY, "commissionBps": visit_policy.BPS} if fee else {}),
                 "id": payment_id,
                 "version": 1,
                 "mode": "test",
@@ -342,7 +346,7 @@ class VisitPaymentService:
                 "status": "booked",
                 "createdAt": self.store.timestamp(),
                 "createdAtMs": now,
-                **{key: payment[key] for key in ("commissionBps", "commissionRevision") if key in payment},
+                **{key: payment[key] for key in ("commissionBps", "commissionRevision", "allocationPolicy") if key in payment},
                 "paymentVersion": 1,
                 "paymentReference": payment["id"],
                 "paymentMode": "test" if payment["amountPaise"] else "free",
@@ -498,21 +502,37 @@ class VisitPaymentService:
         return {"state": "abandoned"}
 
     async def cancel(self, auth, data):
-        uid, _ = self.identity(auth)
         data = record(data)
+        action = data.get("status")
+        reviewing = action in ("confirmBrokerAbsent", "rejectBrokerAbsent")
+        if reviewing:
+            from backend.domain.admin.portal import AdminError, AdminPortal
+            try:
+                uid = (await AdminPortal(self.store).admin(auth))["uid"]
+            except AdminError as error:
+                fail(error.code, error.message)
+        else:
+            uid, _ = self.identity(auth)
         visit_id = identifier(data.get("visitId"), "visit")
         now = self.now()
 
         async def cancel(tx):
             path = f"tk2Visits/{visit_id}"
             visit = record(await tx.get(path))
-            if uid not in (visit.get("customerUid"), visit.get("brokerUid")):
+            if reviewing:
+                if not visit or uid in (visit.get("customerUid"), visit.get("brokerUid")):
+                    fail("permission-denied", "An independent admin must review this visit.")
+            elif uid not in (visit.get("customerUid"), visit.get("brokerUid")):
                 fail("permission-denied", "This is not your visit.")
             if visit.get("paymentVersion") != 1:
                 fail(
                     "failed-precondition",
                     "This historical pilot visit has no gateway payment.",
                 )
+            if reviewing and visit.get("brokerAbsence") != "reported":
+                if visit.get("brokerAbsence") == "confirmed" and action == "confirmBrokerAbsent":
+                    return visit
+                fail("failed-precondition", "No open report for this visit.")
             if visit["status"] != "booked":
                 if visit["status"] in (
                     "cancelled",
@@ -523,8 +543,38 @@ class VisitPaymentService:
                     return visit
                 fail("failed-precondition", "The completed visit cannot be cancelled.")
             amount = visit["amountPaise"]
-            if uid == visit["brokerUid"]:
+            gross = visit.get("allocationPolicy") == visit_policy.POLICY
+            report = {}
+            if action == "reportBrokerAbsent":
+                if not gross or uid != visit["customerUid"] or now < visit["at"] + 900_000:
+                    fail("failed-precondition", "Only the tenant can report a missing broker after 15 minutes.")
+                if visit.get("brokerAbsence") == "reported":
+                    return visit
+                if visit.get("brokerAbsence"):
+                    fail("failed-precondition", "This visit was already reviewed.")
+                report = {"brokerAbsence": "reported", "brokerReportedAtMs": now}
+                tx.update(path, report)
+                queue_visit(tx, visit_id, {**visit, **report}, now)
+                return {**visit, **report}
+            if reviewing:
+                if not gross or now < visit["at"] + 900_000:
+                    fail("failed-precondition", "This visit cannot be reviewed.")
+                decision = "confirmed" if action == "confirmBrokerAbsent" else "rejected"
+                report = {"brokerAbsence": decision, "brokerReviewedAtMs": now}
+                if decision == "rejected":
+                    tx.set(f"tk2VisitAbsenceReviews/{visit_id}", {**report, "adminUid": uid})
+                    tx.update(path, report)
+                    queue_visit(tx, visit_id, {**visit, **report}, now)
+                    return {**visit, **report}
+                status = "cancelled"
+            elif visit.get("brokerAbsence") == "reported" and not (
+                uid == visit["brokerUid"] and action == "cancelled"
+            ):
+                fail("failed-precondition", "A broker absence report is under review.")
+            elif uid == visit["brokerUid"]:
                 status = data.get("status")
+                if visit.get("brokerAbsence") == "reported":
+                    report = {"brokerAbsence": "acknowledged"}
                 if status not in ("cancelled", "noShow"):
                     fail("invalid-argument", "Choose cancel or did not come.")
                 if status == "noShow" and now < visit["at"] + 900_000:
@@ -535,13 +585,21 @@ class VisitPaymentService:
                 refund = amount if status == "cancelled" else 0
                 entitlement = amount // 2 if status == "noShow" else 0
             else:
-                in_time = now < visit["createdAtMs"] + 300_000
+                in_time = gross or now < visit["createdAtMs"] + 300_000
                 status = "customerCancelled" if in_time else "customerCancelledLate"
                 refund = amount - (amount * 2 + 50) // 100 if in_time else 0
                 entitlement = 0
-            commission = cut(entitlement, visit.get("commissionBps"))
-            entitlement -= commission
+            penalty = {}
+            if gross:
+                refund, entitlement, commission = visit_policy.split(amount, status)
+                penalty = await visit_policy.penalty(tx, visit, status, now)
+            else:
+                commission = cut(entitlement, visit.get("commissionBps"))
+                entitlement -= commission
+            if reviewing:
+                tx.set(f"tk2VisitAbsenceReviews/{visit_id}", {**report, "adminUid": uid})
             fields = {
+                **report, **penalty,
                 **({"commissionPaise": commission} if visit.get("commissionBps") is not None else {}),
                 "status": status,
                 "updatedAt": self.store.timestamp(),
@@ -559,6 +617,8 @@ class VisitPaymentService:
         visit = await self.store.transaction(cancel)
         if visit.get("refundAmountPaise", 0):
             await self._refund(visit_id, visit)
+        if reviewing:
+            return {"reviewed": True}
         return await self._view(visit_id)
 
     async def _refund(self, visit_id, visit):
@@ -589,6 +649,8 @@ class VisitPaymentService:
                     path, {"refundId": refund["id"], "refundStatus": refund["status"]}
                 )
                 tx.set(f"tk2VisitRefunds/{refund['id']}", {"visitId": visit_id})
+                if refund["status"] == "processed" and latest.get("allocationPolicy") == visit_policy.POLICY:
+                    enqueue_earned_visit(tx, visit_id, {**latest, "refundStatus": "processed"}, self.now())
 
         await self.store.transaction(save)
 

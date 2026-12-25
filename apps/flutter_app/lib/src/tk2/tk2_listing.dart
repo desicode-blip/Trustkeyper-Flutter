@@ -860,14 +860,14 @@ class Tk2VisitRow extends StatelessWidget {
     final (pill, kind) = switch (v.status) {
       _ when v.paymentMode == 'pilot' => ('Pilot · unverified', 'mute'),
       _ when v.fee == 0 => (v.upcoming ? 'Free visit' : 'Free visit · closed', 'mute'),
-      VisitStatus.done || VisitStatus.noShow when v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
+      VisitStatus.done || VisitStatus.noShow || VisitStatus.customerCancelledLate when v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
       _ when v.refundStatus == 'pending' => ('Test refund pending', 'wait'),
       _ when v.refundStatus == 'failed' => ('Test refund needs review', 'wait'),
-      VisitStatus.done => ('${Tk2Store.money(v.fee)} yours', 'ok'),
+      VisitStatus.done => ('${Tk2Store.moneyPaise(v.brokerSharePaise)} yours', 'ok'),
       VisitStatus.cancelled => ('Cancelled · refunded', 'mute'),
       VisitStatus.customerCancelled => ('Customer cancelled', 'mute'),
       VisitStatus.customerCancelledLate => ('Customer cancelled', 'mute'),
-      VisitStatus.noShow => ('Did not come · ${Tk2Store.money(v.brokerShare)} yours', 'ok'),
+      VisitStatus.noShow => ('Did not come · ${Tk2Store.moneyPaise(v.brokerSharePaise)} yours', 'ok'),
       _ when v.gatePass.isEmpty => ('${Tk2Store.money(v.fee)} held · add gate pass', 'wait'),
       _ => ('${Tk2Store.money(v.fee)} held', 'wait'),
     };

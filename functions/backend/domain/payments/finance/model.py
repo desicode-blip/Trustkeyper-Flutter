@@ -6,6 +6,7 @@ import re
 import calendar
 from datetime import date, datetime, timezone, timedelta
 
+from backend.domain.payments import visit_policy
 from backend.shared.compat import DomainError
 
 MAX_MONEY = 100_000_000
@@ -163,6 +164,7 @@ def cut(amount, bps):
 
 def allocations(invoice, agreement):
     recipients, retained = [], {"deposit": 0, "maintenance": 0, "commission": 0, "consultancy": 0, "repairs": 0}
+    visit_refund = 0
     net_visit = invoice.get("purpose") == "visit" and invoice.get("allocationPolicy") == "net_gateway_v1"
     if net_visit:
         retained["gatewayFee"] = 0
@@ -199,7 +201,17 @@ def allocations(invoice, agreement):
             else:
                 payout = money(invoice["brokerEntitlementPaise"])
                 require(payout <= amount, "Visit allocation exceeds payment.")
-                if net_visit:
+                if invoice.get("allocationPolicy") == visit_policy.POLICY:
+                    outcome = invoice.get("visitOutcome")
+                    deduction = money(invoice.get("penaltyAppliedPaise", 0))
+                    require(bps == visit_policy.BPS and outcome in ("done", *visit_policy.TENANT_CANCEL)
+                            and amount <= 50000 and deduction in (0, amount - visit_policy.platform_fee(amount))
+                            and (not deduction or outcome == "done"), "Review visit policy.")
+                    visit_refund, expected, commission = visit_policy.split(amount, outcome, deduction)
+                    require(visit_refund == invoice.get("visitRefundPaise", 0)
+                            and visit_refund == invoice.get("refundedPaise", 0), "Visit refund changed.")
+                    require(payout == expected, "Gross visit allocation changed.")
+                elif net_visit:
                     fee = money(invoice["gatewayFeePaise"])
                     require(fee <= amount, "Visit cost exceeds payment.")
                     commission = cut(amount - fee, bps)
@@ -233,5 +245,5 @@ def allocations(invoice, agreement):
                                    "role": "broker" if kind in ("brokerage", "visit") else "owner",
                                    "component": index, "kind": kind, "amountPaise": value, "releaseAtMs": due})
         retained_by_component.append({key: retained[key] - before.get(key, 0) for key in retained if retained[key] != before.get(key, 0)})
-    require(sum(row["amountPaise"] for row in recipients) + sum(retained.values()) == invoice["amountPaise"], "Allocation does not balance.")
+    require(sum(row["amountPaise"] for row in recipients) + sum(retained.values()) + visit_refund == invoice["amountPaise"], "Allocation does not balance.")
     return recipients, retained, retained_by_component

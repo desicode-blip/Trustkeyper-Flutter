@@ -607,7 +607,7 @@ class Tk2MoneyCards extends StatelessWidget {
         _money(Tk2Store.money(store.heldTotal), 'Held for you', 'Yours after the visit', AppColors.warningSoft, AppColors.warning, Icons.lock_clock_outlined),
         const SizedBox(width: 10),
         _money(
-          Tk2Store.money(store.releasedTotal),
+          Tk2Store.moneyPaise(store.releasedTotalPaise),
           'Yours',
           'From visits done',
           AppColors.successSoft,

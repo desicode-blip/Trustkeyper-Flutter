@@ -7,6 +7,7 @@ from backend.domain.payments.finance.base import path
 from backend.domain.payments.finance.model import (
     IST, FinanceError, allocations, contract, digest, invoice_lines, money, record, reference, require,
 )
+from backend.domain.payments import visit_policy
 from backend.domain.payments.visit_payments import verify_signature, VisitPaymentError
 
 
@@ -157,7 +158,7 @@ class Invoices:
             await self.review(invoice_id, "multiple_captures")
             await self.audit(invoice_id, "extra_capture", {"paymentId": payment_id})
             return
-        if invoice.get("allocationPolicy") == "net_gateway_v1" and (
+        if invoice.get("allocationPolicy") in ("net_gateway_v1", visit_policy.POLICY) and (
             type(payment.get("fee")) is not int or payment["fee"] != invoice["gatewayFeePaise"]
         ):
             await self.review(invoice_id, "visit_fee_changed")
@@ -199,13 +200,18 @@ class Invoices:
                 await self.review(invoice_id, "multiple_captures" if len(captures) > 1 else "capture_changed")
                 return
             actual = await self.provider.payment(invoice["gatewayPaymentId"])
-            if invoice.get("allocationPolicy") == "net_gateway_v1" and (
+            if invoice.get("allocationPolicy") in ("net_gateway_v1", visit_policy.POLICY) and (
                 type(actual.get("fee")) is not int or actual["fee"] != invoice["gatewayFeePaise"]
             ):
                 await self.review(invoice_id, "visit_fee_changed")
                 return
             for provider_refund in await self.provider.refunds(invoice["gatewayPaymentId"]):
                 if provider_refund.get("status") == "failed":
+                    continue
+                if (invoice.get("visitRefundId") and provider_refund.get("id") == invoice["visitRefundId"]
+                        and provider_refund.get("amount") == invoice["visitRefundPaise"]
+                        and provider_refund.get("payment_id") == invoice["gatewayPaymentId"]
+                        and provider_refund.get("status") == "processed" and provider_refund.get("currency") == "INR"):
                     continue
                 receipt = provider_refund.get("receipt", "")
                 owned = await self.read("Refunds", receipt[3:]) if isinstance(receipt, str) and receipt.startswith("fr_") and len(receipt) == 35 and all(ch in "0123456789abcdef" for ch in receipt[3:]) else {}

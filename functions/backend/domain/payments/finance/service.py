@@ -4,6 +4,7 @@ import json
 import secrets
 from datetime import datetime
 
+from backend.domain.payments import visit_policy
 from backend.domain.payments.finance.base import FinanceBase, path
 from backend.domain.payments.finance.beneficiaries import Beneficiaries
 from backend.domain.payments.finance.invoices import Invoices
@@ -116,9 +117,14 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
         visit_id = reference(data.get("visitId"))
         visit = record(await self.store.read(f"tk2Visits/{visit_id}"))
         payment = record(await self.store.read(f"tk2VisitPayments/{visit_id}"))
-        require(visit.get("paymentMode") == "test" and visit.get("paymentVersion") == 1 and visit.get("status") in ("done", "noShow")
+        gross = visit.get("allocationPolicy") == visit_policy.POLICY
+        partial = gross and visit.get("status") in visit_policy.TENANT_CANCEL
+        refunded = money(visit.get("refundAmountPaise"), positive=True) if partial else 0
+        require(gross == (payment.get("allocationPolicy") == visit_policy.POLICY), "Visit policy mismatch.")
+        require(visit.get("paymentMode") == "test" and visit.get("paymentVersion") == 1
+                and (visit.get("status") in ("done", "noShow") or partial)
                 and (visit.get("brokerEntitlementPaise", 0) > 0 or visit.get("commissionPaise", 0) > 0 or visit.get("settlementStatus") == "fee_pending")
-                and visit.get("refundStatus") == "not_required"
+                and visit.get("refundStatus") == ("processed" if partial else "not_required")
                 and payment.get("state") == "captured", "Only completed, captured Test visits can create a payout.")
         if data.get("contractId"):
             agreement = await self.read("Contracts", reference(data["contractId"]))
@@ -143,13 +149,34 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
         require(actual.get("id") == visit["gatewayPaymentId"] and actual.get("order_id") == payment.get("orderId")
                 and actual.get("amount") == visit["amountPaise"] and
                 actual.get("status") == "captured" and actual.get("currency") == "INR" and actual.get("captured") is True and
-                not actual.get("amount_refunded"), "Visit gateway capture does not match.")
+                money(actual.get("amount_refunded", 0)) == refunded, "Visit gateway capture does not match.")
+        if partial:
+            refund = await self.provider.refund_record(reference(visit.get("refundId")))
+            require(refund.get("payment_id") == actual["id"] and refund.get("id") == visit["refundId"]
+                    and refund.get("amount") == refunded and refund.get("currency") == "INR"
+                    and refund.get("status") == "processed", "Visit refund is not verified.")
         require(visit.get("commissionBps") == payment.get("commissionBps")
                 and visit.get("commissionRevision") == payment.get("commissionRevision"),
                 "Visit commission snapshot changed.")
         net = visit.get("allocationPolicy") == "net_gateway_v1"
         cost = gateway_cost(actual, visit["amountPaise"])
-        if net:
+        if gross:
+            amount = money(visit["amountPaise"], positive=True)
+            adjustment = money(visit.get("penaltyAppliedPaise", 0))
+            require(amount <= 50000 and adjustment == (amount - visit_policy.platform_fee(amount) if visit.get("penaltyVisit") else 0)
+                    and visit.get("commissionBps") == visit_policy.BPS
+                    and (not adjustment or visit["status"] == "done")
+                    and (visit["status"] != "done" or type(visit.get("doneAt")) is int)
+                    and visit.get("paymentStatus") == "captured" and payment.get("mode") == "test"
+                    and all(visit.get(field) == payment.get(field) for field in
+                            ("brokerUid", "customerUid", "amountPaise", "gatewayPaymentId")),
+                    "Review the visit capture and completion.")
+            expected_refund, expected, platform = visit_policy.split(amount, visit["status"], adjustment)
+            require(refunded == expected_refund and visit.get("brokerEntitlementPaise") == expected and visit.get("commissionPaise") == platform,
+                    "Gross split changed.")
+            require(cost and all(visit.get(k, v) == v for k, v in cost.items()), "Review gateway expenses.")
+            fields = cost
+        elif net:
             require(visit["status"] == "done" and cost, "Visit gateway fee is not verified yet.")
             fields = {**cost, **completion_fields({**visit, **cost})}
             require(visit.get("settlementStatus") == "fee_pending" or
@@ -162,7 +189,9 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
             claim = record(await tx.get(path("Captures", actual["id"])))
             latest = record(await tx.get(f"tk2Visits/{visit_id}"))
             require(all(latest.get(key) == visit.get(key) for key in
-                        ("status", "brokerEntitlementPaise", "commissionBps", "commissionRevision", "brokerUid")),
+                        ("status", "brokerEntitlementPaise", "commissionBps", "commissionRevision", "brokerUid",
+                         "customerUid", "amountPaise", "gatewayPaymentId", "paymentStatus", "refundStatus",
+                         "commissionPaise", "allocationPolicy", "penaltyAppliedPaise", "doneAt", "refundAmountPaise", "refundId", "penaltyVisit")),
                     "Visit changed; refresh first.")
             require(not claim or claim.get("invoiceId") == id, "Capture is assigned elsewhere.")
             if previous:
@@ -172,13 +201,16 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
                 tx.update(f"tk2Visits/{visit_id}", fields)
             tx.set(path("Invoices", id), {"id": id, "mode": "test", "title": "Test visit payout", "purpose": "visit",
                 "allocationPolicy": visit.get("allocationPolicy", "legacy"), "visitOutcome": visit["status"],
+                **({"penaltyAppliedPaise": adjustment} if gross else {}),
                 "commissionBps": visit.get("commissionBps"), "commissionRevision": visit.get("commissionRevision"),
                 "brokerUid": visit["brokerUid"], "sourceVisitId": visit_id, "contractId": agreement["id"], "revision": agreement["revision"],
                 "payerUid": visit["customerUid"], "participantUids": sorted(set(agreement["participantUids"] + [visit["customerUid"]])),
                 "currency": "INR", "amountPaise": visit["amountPaise"], "brokerEntitlementPaise": fields.get("brokerEntitlementPaise", visit["brokerEntitlementPaise"]),
                 "lines": [{"kind": "visit", "period": "", "amountPaise": visit["amountPaise"]}], "status": "captured",
                 "orderId": payment["orderId"], "gatewayPaymentId": actual["id"], "gatewayFeePaise": actual.get("fee", 0),
-                "gatewayTaxPaise": actual.get("tax", 0), "refundedPaise": 0, "refundsByComponent": {}, "transferIds": [],
+                "gatewayTaxPaise": actual.get("tax", 0), "refundedPaise": refunded,
+                "refundsByComponent": {"0": refunded} if partial else {}, "transferIds": [],
+                **({"visitRefundPaise": refunded, "visitRefundId": visit["refundId"]} if partial else {}),
                 "review": "", "createdAtMs": self.now(), "updatedAtMs": self.now()})
             tx.set(path("Captures", actual["id"]), {"invoiceId": id, "mode": "test"})
         await self.store.transaction(save)
@@ -212,7 +244,7 @@ class FinanceService(Scenarios, Invoices, Beneficiaries, Transfers, Refunds, Fin
             invoice_id = mapping.get("invoiceId")
             if invoice_id:
                 invoice = await self.read("Invoices", invoice_id)
-                if invoice.get("activeRefundId"):
+                if invoice.get("activeRefundId") and refund.get("id") != invoice.get("visitRefundId"):
                     await self.save_refund(invoice["activeRefundId"], await self.provider.refund_record(reference(refund.get("id"))))
                 else:
                     await self.sync_payment(invoice_id)

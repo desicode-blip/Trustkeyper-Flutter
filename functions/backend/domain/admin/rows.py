@@ -8,7 +8,7 @@ import re
 
 from backend.domain.payments.finance.model import digest, record
 
-EARNED = ("done", "noShow")
+EARNED = ("done", "noShow", "customerCancelled")
 CANCELLED = ("cancelled", "customerCancelled", "customerCancelledLate")
 MOVING = ("posting", "processing", "releasing", "awaiting_settlement")
 DEAD = ("cancelled", "reversed")
@@ -167,7 +167,8 @@ def sent_to_broker(lines):
 
 def visit_stage(snapshot, visit, invoice, parts):
     refund = visit.get("refundStatus")
-    if whole(visit.get("refundAmountPaise")) and refund != "not_required":
+    if (whole(visit.get("refundAmountPaise")) and refund != "not_required"
+            and not (refund == "processed" and whole(visit.get("brokerEntitlementPaise")) > 0)):
         return {"processed": "returned", "failed": "return_failed"}.get(refund, "returning")
     if visit.get("status") == "booked":
         return "visit_waiting"
@@ -192,13 +193,21 @@ def visit_money(snapshot, visit):
     stage = visit_stage(snapshot, visit, invoice, parts)
     paid, broker = whole(visit.get("amountPaise")), whole(visit.get("brokerEntitlementPaise"))
     returned = whole(visit.get("refundAmountPaise")) if visit.get("refundStatus") != "not_required" else 0
-    returned += whole(invoice.get("refundedPaise"))
-    if invoice.get("refundedPaise"):
+    extra = max(0, whole(invoice.get("refundedPaise")) - whole(invoice.get("visitRefundPaise")))
+    returned += extra
+    if extra:
         broker = sum(whole(line.get("amountPaise")) - whole(line.get("reversedPaise")) for line in
                      snapshot.lines.get(invoice["id"], []) if line.get("role") == "broker" and line.get("state") not in DEAD)
     fee = invoice.get("gatewayFeePaise") if type(invoice.get("gatewayFeePaise")) is int else None
     if fee is None and type(visit.get("gatewayFeePaise")) is int:
         fee = visit["gatewayFeePaise"]
+    lines = snapshot.lines.get(invoice.get("id"), [])
+    if fee is not None:
+        for line in lines:
+            if line.get("providerId") and type(line.get("providerFeePaise")) is not int:
+                fee = None
+                break
+            fee += whole(line.get("providerFeePaise")) + whole(line.get("previousFeesPaise"))
     finished = visit.get("status") != "booked"
     payment = snapshot.payment_of.get(visit["id"], {})
     return {
@@ -207,6 +216,8 @@ def visit_money(snapshot, visit):
         "home": snapshot.home(visit.get("listingId")), "atMs": ms(payment.get("capturedAtMs")) or ms(visit.get("createdAtMs")),
         "paidPaise": paid, "feePaise": fee, "returnedPaise": returned,
         "keptPaise": paid - returned - broker - fee if finished and fee is not None else None,
+        "brokerAbsence": visit.get("brokerAbsence", ""),
+        "penaltyAppliedPaise": visit.get("penaltyAppliedPaise", 0),
         "commissionBps": visit.get("commissionBps"),
         "commissionPaise": record(invoice.get("retained")).get("commission", visit.get("commissionPaise")),
         "brokerGetsPaise": broker, "sentPaise": sent_to_broker(snapshot.lines.get(invoice.get("id"), [])),

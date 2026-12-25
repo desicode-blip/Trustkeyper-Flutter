@@ -85,7 +85,7 @@ class Tk2Txn {
 }
 
 /// Money totals for the top of the Payments tab.
-typedef Tk2MoneyTotals = ({int received, int month, int coming});
+typedef Tk2MoneyTotals = ({num received, num month, num coming});
 
 /// Every payment, newest first.
 List<Tk2Txn> tk2Ledger(Tk2Store store) {
@@ -102,14 +102,15 @@ List<Tk2Txn> tk2Ledger(Tk2Store store) {
 /// Received in all, received this month, and still coming (visit fees on hold
 /// and brokerage not paid yet in open deals).
 Tk2MoneyTotals tk2MoneyTotals(Tk2Store store, List<Tk2Txn> all, DateTime now) {
-  var received = 0, month = 0, coming = 0;
+  num received = 0, month = 0, coming = 0;
   for (final x in all) {
+    final share = x.amountsInPaise ? x.yours / 100 : x.yours;
     if (x.state == 'received') {
-      received += x.yours;
+      received += share;
       final at = DateTime.fromMillisecondsSinceEpoch(x.at);
-      if (at.year == now.year && at.month == now.month) month += x.yours;
+      if (at.year == now.year && at.month == now.month) month += share;
     }
-    if (x.state == 'held') coming += x.yours;
+    if (x.state == 'held') coming += share;
   }
   for (final d in store.deals.where((d) => d.ended == null)) {
     if (d.t['paid'] != true) coming += d.brokerage;
@@ -123,49 +124,29 @@ String _house(Tk2Store store, String listingId) => store.listing(listingId)?.pub
 Tk2Txn _visit(Tk2Store store, Tk2Visit v) {
   if (v.paymentMode == 'test' || v.paymentMode == 'pilot') return _gatewayVisit(store, v);
   final name = v.customerName.isEmpty ? 'The customer' : v.customerName;
-  final paid = ('Paid by $name', v.fee);
-  final ended = v.endedAt;
-  final (state, note, split, last) = switch (v.status) {
-    VisitStatus.done => ('received', 'Visit done. $name showed the code, so the fee is yours.', [paid, ('Yours', v.fee)], ('Paid to you', ended)),
-    VisitStatus.noShow => (
-      'received',
-      '$name did not come. You get half the fee for your time.',
-      [paid, ('Yours (half)', v.brokerShare), ('Kept by TrustKeyper', v.fee - v.brokerShare)],
-      ('Half paid to you', ended),
-    ),
-    VisitStatus.cancelled => ('refunded', 'You cancelled the visit, so all of it went back to $name.', [paid, ('Back to $name', v.fee)], ('Refunded', ended)),
-    VisitStatus.customerCancelled => (
-      'refunded',
-      '$name cancelled within 5 minutes of booking and got 98% back.',
-      [paid, ('Back to $name', v.customerRefund), ('Kept by TrustKeyper (2%)', v.fee - v.customerRefund)],
-      ('Refunded', ended),
-    ),
-    VisitStatus.customerCancelledLate => (
-      'others',
-      '$name cancelled more than 5 minutes after booking. No refund, and the fee is not passed on.',
-      [paid, ('Kept by TrustKeyper', v.fee)],
-      ('Closed', ended),
-    ),
-    _ => ('held', 'TrustKeyper holds it. It is yours when you enter $name\'s visit code.', [paid, ('Yours after the visit', v.fee)], ('Paid to you', null)),
+  final paid = v.fee * 100;
+  final share = v.upcoming ? v.regularSharePaise : v.brokerSharePaise;
+  final refund = v.customerRefundPaise;
+  final state = v.upcoming ? 'held' : refund > 0 ? 'refunded' : 'received';
+  final note = switch (v.status) {
+    VisitStatus.done => 'Visit code confirmed. Your share is 95% of the visit fee.',
+    VisitStatus.noShow => 'The customer did not come. You receive half the fee.',
+    VisitStatus.cancelled => 'You cancelled. The customer receives a full refund.',
+    VisitStatus.customerCancelled => 'The customer cancelled at least 4 hours before the visit and receives 95% back.',
+    VisitStatus.customerCancelledLate => 'Late cancellation. You receive half the fee.',
+    _ => 'Enter the customer’s code after the visit to confirm your share.',
   };
   return Tk2Txn(
-    id: 'v:${v.id}',
-    kind: 'visit',
-    at: state == 'held' ? v.createdAt : ended,
-    title: 'Visit fee · $name',
-    from: name,
-    house: _house(store, v.listingId),
-    paid: v.fee,
-    yours: v.brokerShare > 0 ? v.brokerShare : (state == 'held' ? v.fee : 0),
-    state: state,
-    note: note,
-    split: split,
-    steps: [
-      ('$name paid', v.createdAt),
-      if (state == 'received' || state == 'held')
-        ('Visit', state == 'received' || v.at < DateTime.now().millisecondsSinceEpoch ? v.at : null),
-      last,
+    id: 'v:${v.id}', kind: 'visit', at: v.upcoming ? v.createdAt : v.endedAt,
+    title: 'Visit fee · $name', from: name, house: _house(store, v.listingId),
+    paid: paid, yours: share, amountsInPaise: true, state: state, note: note,
+    split: [
+      ('Paid by $name', paid),
+      if (share > 0) (v.upcoming ? 'Yours after the visit' : 'Yours', share),
+      if (refund > 0) ('Back to $name', refund),
+      if (paid > share + refund) ('TrustKeyper before costs', paid - share - refund),
     ],
+    steps: [('$name paid', v.createdAt), (refund > 0 ? 'Refunded' : 'Visit closed', v.upcoming ? null : v.endedAt)],
     visitId: v.id,
   );
 }
@@ -187,16 +168,18 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
     paid: amount, yours: 0, state: state, amountsInPaise: true,
     note: pilot ? 'Historical pilot booking. No gateway capture, refund or payout is verified.'
         : '${v.upcoming ? 'Razorpay test capture confirmed; visit fee held in the test ledger.' : 'Visit ended. ${v.testAllocationLabel}.'} '
+          '${v.adjustmentLabel.isEmpty ? '' : '${v.adjustmentLabel} '}'
+          '${v.grossPolicy && v.gatewayFeePaise != null ? 'TrustKeyper covers the ${Tk2Store.moneyPaise(v.gatewayFeePaise!)} gateway fee including GST and any Route charges. ' : ''}'
           'No real bank payout is made. Refund status: ${v.refundStatus.replaceAll('_', ' ')}.',
     split: [
       (pilot ? 'Unverified pilot amount' : 'Test capture', amount),
-      if (!pilot && v.gatewayFeePaise != null && v.status == VisitStatus.done)
+      if (!pilot && v.gatewayFeePaise != null && !v.grossPolicy && v.status == VisitStatus.done)
         ('Razorpay fee including tax', v.gatewayFeePaise!),
       if (!pilot && (v.commissionPaise ?? 0) > 0)
-        ('TrustKeyper commission', v.commissionPaise!),
+        (v.grossPolicy ? 'TrustKeyper before costs' : 'TrustKeyper commission', v.commissionPaise!),
       if (allocation > 0) ('Broker test allocation · not a payout', allocation),
       if (v.refundAmountPaise > 0) ('Refund ${v.refundStatus}', v.refundAmountPaise),
-      if (v.refundAmountPaise > 0 && amount != v.refundAmountPaise) ('Platform retention · test', amount - v.refundAmountPaise),
+      if (!v.grossPolicy && v.refundAmountPaise > 0 && amount != v.refundAmountPaise) ('Platform retention · test', amount - v.refundAmountPaise),
     ],
     steps: [(pilot ? 'Pilot booked' : 'Test capture', v.createdAt), ('Visit', v.upcoming ? null : v.endedAt)],
     visitId: v.id,
@@ -538,12 +521,12 @@ class _Hero extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            Tk2Store.money(totals.received),
+            Tk2Store.moneyPaise((totals.received * 100).round()),
             style: const TextStyle(fontSize: 40, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white),
           ),
         ),
         const SizedBox(height: 4),
-        Text('${Tk2Store.money(totals.month)} in ${_monthNames[now.month - 1]}', style: const TextStyle(fontSize: 14.5, color: Color(0xE6FFFFFF))),
+        Text('${Tk2Store.moneyPaise((totals.month * 100).round())} in ${_monthNames[now.month - 1]}', style: const TextStyle(fontSize: 14.5, color: Color(0xE6FFFFFF))),
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -559,7 +542,7 @@ class _Hero extends StatelessWidget {
                 ),
               ),
               Text(
-                Tk2Store.money(totals.coming),
+                Tk2Store.moneyPaise((totals.coming * 100).round()),
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
               ),
             ],

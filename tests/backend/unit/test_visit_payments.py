@@ -394,7 +394,7 @@ async def test_private_code_confirmation_records_entitlement_without_claiming_pa
     )["result"] == "done"
     visit = env.store.rows[f"tk2Visits/{result['id']}"]
     assert (
-        visit["brokerEntitlementPaise"] == 13377 and visit["gatewayFeePaise"] == 323
+        visit["brokerEntitlementPaise"] == 13015 and visit["commissionPaise"] == 685 and visit["gatewayFeePaise"] == 323
         and visit["settlementStatus"] == "test_only"
     )
     with pytest.raises(VisitPaymentError):
@@ -418,8 +418,8 @@ async def test_webhook_for_another_integration_with_a_similar_note_is_ignored(en
     "who,elapsed,status,refund,entitlement",
     [
         (BROKER, 0, "cancelled", 13700, 0),
-        (AUTH, 299_999, "cancelled", 13426, 0),
-        (AUTH, 300_000, "cancelled", 0, 0),
+        (AUTH, 72_000_000, "cancelled", 13015, 0),
+        (AUTH, 72_000_001, "cancelled", 0, 6850),
         (BROKER, 86_400_000 + 900_000, "noShow", 0, 6850),
     ],
 )
@@ -558,6 +558,10 @@ async def test_refund_transport_sends_stable_supported_idempotency_header():
     (-1,0,None), (323,324,None), (True,0,None), (13701,0,None), (13700,0,0)])
 async def test_completed_visit_uses_gateway_cost_once_or_waits_for_verification(env, fee, tax, expected):
     result = await env.service.begin(AUTH, DATA)
+    # Emulate an in-flight order placed under the old net-fee rules.
+    payment = env.store.rows["tk2VisitPayments/" + result["id"]]
+    payment.pop("allocationPolicy")
+    payment["commissionBps"] = None
     env.provider.capture(result, fee=fee, tax=tax)
     await env.service.status(AUTH, {"paymentId": result["id"]})
     tk2 = createTk2Service({"store": env.store, "now": lambda: DATA["at"]})
@@ -568,16 +572,83 @@ async def test_completed_visit_uses_gateway_cost_once_or_waits_for_verification(
     assert any(k.startswith("tk2FinanceQueue/") for k in env.store.rows) == (expected != 0)
 
 
-async def test_broker_rate_overrides_default_and_is_locked_when_booking(env):
+async def test_new_visit_uses_fixed_gross_policy_even_with_an_old_broker_override(env):
     env.store.rows["tk2FinanceConfig/brokerCommission"] = {"defaultRates": {"visit": 500, "brokerage": 0, "rent": 0, "consultancy": 0}, "epoch": 1, "revision": 2}
     env.store.rows["tk2AdminBrokers/broker"] = {"commissionRates": {"visit": 1000, "brokerage": 0, "rent": 0, "consultancy": 0}, "commissionEpoch": 1}
     result = await booked(env)
     env.store.rows["tk2AdminBrokers/broker"]["commissionRates"]["visit"] = 6000
     visit = env.store.rows["tk2Visits/" + result["id"]]
-    assert visit["commissionRevision"] == 2 and visit["commissionBps"] == 1000
+    assert visit["allocationPolicy"] == "gross_visit_v2" and visit["commissionBps"] == 500
     done = completion_fields({**visit, "gatewayFeePaise": 323})
-    assert done["commissionPaise"] == 1338 and done["brokerEntitlementPaise"] == 12039
+    assert done["commissionPaise"] == 685 and done["brokerEntitlementPaise"] == 13015
     env.clock[0] += 86_400_000 + 900_000
     cancelled = await env.service.cancel(BROKER, {"visitId": result["id"], "status": "noShow"})
-    assert cancelled["visit"]["brokerEntitlementPaise"] == 6165
-    assert cancelled["visit"]["commissionPaise"] == 685
+    assert cancelled["visit"]["brokerEntitlementPaise"] == 6850
+    assert cancelled["visit"]["commissionPaise"] == 6850
+
+@pytest.mark.parametrize("charge", [0, 1180, 3000, None])
+async def test_gross_split_only_after_otp_even_if_expenses_exceed_retention(env, charge):
+    env.store.rows["tk2Listings/home"]["fee"] = 500
+    result = await env.service.begin(AUTH, DATA)
+    env.provider.capture(result, fee=charge, tax=180 if charge else 0)
+    await env.service.status(AUTH, {"paymentId": result["id"]})
+    tk = createTk2Service({"store": env.store, "now": lambda: DATA["at"]})
+    async def enter(code):
+        return await resolve(tk["confirmVisit"](BROKER, {"visitId": result["id"], "code": code}))
+    assert (await enter("0000"))["result"] == "wrong"
+    assert not any(k.startswith("tk2FinanceQueue/") for k in env.store.rows)
+    await asyncio.gather(enter("4821"), enter("4821"))
+    row = env.store.rows["tk2Visits/" + result["id"]]
+    assert (row["brokerEntitlementPaise"], row["commissionPaise"]) == (47500, 2500)
+    assert sum(k.startswith("tk2FinanceQueue/") for k in env.store.rows) == 1
+
+
+@pytest.mark.parametrize("actor,action,offset,refund,broker,platform", [
+    (AUTH, "cancelled", -14400000, 47500, 0, 2500),
+    (AUTH, "cancelled", -14399999, 0, 25000, 25000),
+    (BROKER, "noShow", 900000, 0, 25000, 25000),
+    (BROKER, "cancelled", -14400000, 50000, 0, 0),
+    (BROKER, "cancelled", -14399999, 50000, 0, 0),
+])
+async def test_aman_cancellation_grid_and_next_paid_visit(env, actor, action, offset, refund, broker, platform):
+    env.store.rows["tk2Listings/home"]["fee"] = 500
+    result = await booked(env)
+    original = env.store.rows["tk2Visits/" + result["id"]].copy()
+    env.clock[0] = DATA["at"] + offset
+    request = {"visitId": result["id"], "status": action}
+    for _ in range(2):
+        row = (await env.service.cancel(actor, request))["visit"]
+        assert (row["refundAmountPaise"], row["brokerEntitlementPaise"], row["commissionPaise"]) == (refund, broker, platform)
+    assert env.provider.refund_posts == int(refund > 0)
+    assert any(k.startswith("tk2FinanceQueue/") for k in env.store.rows) == bool(broker)
+    if actor == BROKER and action == "cancelled":
+        tk = createTk2Service({"store": env.store, "now": lambda: DATA["at"]})
+        async def complete(next_id, amount):
+            path = "tk2Visits/" + next_id
+            env.store.rows[path] = {**original, "amountPaise": amount}
+            env.store.rows[path + "/secret/code"] = {"code": "4821"}
+            for code in ("0000", "4821", "4821"):
+                await resolve(tk["confirmVisit"](BROKER, {"visitId": next_id, "code": code}))
+            return env.store.rows[path]["brokerEntitlementPaise"]
+        assert await complete("free", 0) == 0
+        assert await complete("paid1", 50000) == (45000 if offset == -14400000 else 0)
+        assert await complete("paid2", 50000) == 47500
+
+
+async def test_broker_absence_requires_authenticated_independent_review(env):
+    result = await booked(env)
+    request = {"visitId": result["id"], "status": "reportBrokerAbsent"}
+    with pytest.raises(VisitPaymentError):
+        await env.service.cancel(AUTH, request)
+    env.clock[0] = DATA["at"] + 900000
+    await env.service.cancel(AUTH, request)
+    assert env.provider.refund_posts == 0
+    for actor, action in [(AUTH, "confirmBrokerAbsent"), (BROKER, "noShow"), (AUTH, "customerCancelled")]:
+        with pytest.raises(VisitPaymentError):
+            await env.service.cancel(actor, {**request, "status": action})
+    env.store.rows["users/admin"] = {"roles": ["admin"]}
+    for _ in range(2):
+        await env.service.cancel({"uid": "admin"}, {**request, "status": "confirmBrokerAbsent"})
+    assert env.store.rows["tk2VisitPenalties/broker"]["waivers"] == 1
+    assert env.provider.refund_posts == 1
+    assert env.store.rows["tk2Visits/" + result["id"]]["refundAmountPaise"] == 13700
