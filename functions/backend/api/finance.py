@@ -2,6 +2,7 @@
 
 import os
 
+from backend.api.tk2_environment import sandbox
 from backend.api.common import execute, request_data
 from backend.api.options import DOCUMENT
 from backend.api.transport import Endpoint, onCall, onRequest
@@ -16,8 +17,7 @@ SETTINGS = {**DOCUMENT, "timeoutSeconds": 180, "maxInstances": 1, "secrets": [KE
 
 
 def service():
-    project = os.environ.get("GCLOUD_PROJECT") or os.environ.get("GOOGLE_CLOUD_PROJECT", "")
-    if project != "trustkeyper-app-staging" and not project.startswith("demo-"):
+    if not sandbox(os.environ):
         raise FinanceError("failed-precondition", "Finance is enabled on staging Test mode only.")
     return FinanceService(FinanceRepository(), FinanceTestProvider(KEY_ID.value, KEY_SECRET.value))
 

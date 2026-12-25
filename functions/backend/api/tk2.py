@@ -1,6 +1,11 @@
 """Broker/owner/tenant journey APIs; rendering and persistence are separate."""
 
+import os
+from functools import lru_cache
+
 from backend.api.common import execute, request_data
+from backend.api.tk2_environment import preview_site, target as firebase_target
+from backend.infrastructure.firebase.app import initializeApp
 from backend.api.presenters.tk2_preview import (
     tk2PreviewId,
     tk2PreviewTags,
@@ -17,8 +22,6 @@ from backend.infrastructure.repositories.properties import PublicListingReposito
 from backend.shared.compat import UNDEFINED, resolve
 from backend.shared.diagnostics import report_failure
 
-SITE = "https://trustkeyper-tk2-staging.web.app"
-_shell = HostedAppShell(SITE)
 _base = {"region": "asia-south1", "invoker": "public", "maxInstances": 5}
 
 
@@ -55,7 +58,16 @@ async def finalize_file(request):
     )
 
 
+@lru_cache(maxsize=2)
+def _shell(site):
+    return HostedAppShell(site)
+
+
 async def preview(request, response):
+    site = preview_site(os.environ)
+    if not site or initializeApp().project_id != firebase_target(os.environ):
+        response.status(503).set("Cache-Control", "no-store").send("Preview unavailable")
+        return
     listing_id = tk2PreviewId(request["path"])
     listing = None
     try:
@@ -68,10 +80,10 @@ async def preview(request, response):
         listing = None
     # A legacy share can contain a recipient-specific login hint in the
     # second path segment. Never include that hint in crawler metadata.
-    canonical = f"{SITE}/p/{listing_id}" if listing_id else f"{SITE}/"
+    canonical = f"{site}/p/{listing_id}" if listing_id else f"{site}/"
     tags = tk2PreviewTags(listing, canonical)
     try:
-        page = tk2PreviewPage(await _shell.html(), tags)
+        page = tk2PreviewPage(await _shell(site).html(), tags)
         response.set("Cache-Control", "public, max-age=60, s-maxage=300").type(
             "html"
         ).send(page)

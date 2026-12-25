@@ -11,6 +11,13 @@ from backend.api.registry import endpoints
 from backend.shared.compat import UNDEFINED
 
 
+@pytest.fixture(autouse=True)
+def _demo_discovery(monkeypatch):
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "demo-trustkeyper-rules")
+    monkeypatch.delenv("GCLOUD_PROJECT", raising=False)
+    monkeypatch.setenv("FIREBASE_CONFIG", '{"projectId":"demo-trustkeyper-rules"}')
+
+
 def test_original_manifest_resource_settings_and_action_routes():
     import main
 

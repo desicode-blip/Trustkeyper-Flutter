@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/startup/tk2_local_scope.dart';
 import 'gateway_checkout.dart';
 
 abstract interface class FinanceGateway {
@@ -84,7 +85,10 @@ class FirebaseFinanceGateway implements FinanceGateway {
     sameUser(before);
     final preferences = await SharedPreferences.getInstance();
     sameUser(before);
-    final key = 'finance.request.$before.$purpose';
+    final key = tk2LocalKey(
+      'finance.request.$before.$purpose',
+      project: auth.app.options.projectId,
+    );
     final existing = preferences.getString(key);
     if (existing != null) return existing;
     final random = Random.secure();

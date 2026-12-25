@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/app_colors.dart';
+import 'tk2_cloud.dart';
 import 'tk2_places.dart';
 import 'tk2_tenant.dart';
 
@@ -274,7 +275,7 @@ class Tk2Listener {
 /// Recordings waiting for the TrustKeyper server (kept on the phone; sent
 /// when the server is connected and the internet is back).
 class Tk2CallQueue {
-  static const _key = 'tk2_call_queue';
+  static String get _key => Tk2Cloud.localKey('tk2_call_queue');
 
   static Future<List<Map<String, dynamic>>> all() async {
     final p = await SharedPreferences.getInstance();

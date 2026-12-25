@@ -15,6 +15,7 @@ import 'package:image_picker/image_picker.dart';
 import 'gate_pass_read_stub.dart' if (dart.library.js_interop) 'gate_pass_read_web.dart';
 import 'tk2_auth_error.dart';
 import 'tk2_link.dart';
+import '../core/startup/tk2_local_scope.dart';
 import 'tk2_store.dart';
 
 class PrivateFileError implements Exception {
@@ -63,6 +64,9 @@ class Tk2Cloud {
 
   /// True when built with backend settings. Turned on in [start].
   static bool on = false;
+
+  static String localKey(String key) =>
+      tk2LocalKey(key, project: on ? Firebase.app().options.projectId : null);
 
   static String get _appId => kIsWeb
       ? _appIdWeb

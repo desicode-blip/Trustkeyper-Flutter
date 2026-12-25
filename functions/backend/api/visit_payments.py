@@ -2,6 +2,7 @@
 
 import os
 
+from backend.api.tk2_environment import sandbox
 from backend.api.common import execute, request_data
 from backend.api.options import DOCUMENT
 from backend.api.transport import onCall, onRequest
@@ -24,10 +25,7 @@ SETTINGS = {**DOCUMENT, "timeoutSeconds": 90, "secrets": [KEY_ID, KEY_SECRET]}
 
 
 def service():
-    project = os.environ.get("GCLOUD_PROJECT") or os.environ.get(
-        "GOOGLE_CLOUD_PROJECT", ""
-    )
-    if project != "trustkeyper-app-staging" and not project.startswith("demo-"):
+    if not sandbox(os.environ):
         raise VisitPaymentError(
             "failed-precondition", "Visit checkout is enabled on staging only."
         )

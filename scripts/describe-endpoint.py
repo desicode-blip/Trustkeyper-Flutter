@@ -2,11 +2,16 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "functions"))
+
+# Keep offline inspection useful without granting any cloud credentials.
+if not any(os.getenv(key) for key in ("GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT", "FIREBASE_CONFIG")):
+    os.environ["GCLOUD_PROJECT"] = "demo-offline"
 
 from backend.api.registry import endpoints
 

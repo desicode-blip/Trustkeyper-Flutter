@@ -1,0 +1,16 @@
+# TrustKeyper release boundaries
+
+## Production inventory on 25 December 2026
+
+A read-only check found 99 active Node.js functions in `trustkeyper`. Staging had 121 active Python functions. Twelve production payment functions had all-traffic Direct VPC egress on the dedicated Mumbai subnet with one manual NAT address. No production function referenced either dedicated Live Razorpay API credential. The payment runtime had no direct Secret Manager accessor grant for those credentials, and the two dedicated webhook parameters were absent. Razorpay's allowlisting was reported by phone. Authenticated requests from that IP still need verification.
+
+## Before promotion
+
+- Review the full difference from main. Compare each deployed function to the candidate by name, region, runtime, trigger, invoker, identity, secrets and network. An omitted endpoint must never be taken as consent to delete it. Use an explicit deployment list and a rollback plan. Keep the existing site and other application's payment subscription intact.
+- New Python discovery rejects conflicting Firebase targets. The production manifest excludes the Test checkout, Test finance, legacy Test rent handlers and their scheduled jobs. Existing deployed functions are unchanged by local discovery. A separate Live collection and payout path is still required. Never substitute Live keys into the Test provider.
+- The production preview accepts only `TK2_WEB_URL=https://app.trustkeyper.com/` as a proposed tenant host. Verify domain ownership, DNS, Hosting target, certificate, Flutter shell, auth domains, mobile links and preview rewrites before configuring it. No domain was connected by this change. Staging continues to use its own site. Never deploy `firebase.tk2.json` to production as supplied.
+- The production reminder worker is off by default. Verify the dedicated `tk2-reminder-worker` service account, least-privilege messaging and database permissions, private scheduler invocation and billing approval before setting `TK2_PRODUCTION_REMINDERS=enabled` in discovery and runtime. Confirm device registration, delivery and sign-out cleanup on each supported platform.
+- The existing TK2 app startup and Android release script still require staging. Prepare and verify an independent production configuration for Android, iOS and web. Confirm package and signing identities, OTP delivery, owner photos, tenant gate passes, reminder delivery, payment recovery and the admin flows before release. Staging keeps existing local keys. Demo saves now use a separate namespace and cannot automatically recover older ambiguous saves. No old records are deleted.
+- Verify the deployed Firestore and Storage rules, indexes, access isolation and backups before any approved additive migration. Validate staging first. Never copy staging accounts or financial records into production.
+- Complete the [Live payment review](razorpay-live-readiness.md) and obtain [Aman's decisions](aman-payment-handoff.md). Validate the merchant-specific Route permissions, recipients, webhook and reconciliation separately. A GET probe creates no payment, transfer or onboarding evidence.
+- Record explicit approval for the concrete release, rollout and rollback scope. Do not promote the entire staging history or publish a store build based on test counts alone.

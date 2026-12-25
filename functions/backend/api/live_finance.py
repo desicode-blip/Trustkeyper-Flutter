@@ -2,8 +2,10 @@
 
 import os
 import time
+from functools import cache
 
 from backend.api.options import STANDARD
+from backend.api.tk2_environment import PRODUCTION, target
 from backend.api.transport import onRequest
 from backend.domain.payments.finance.live_events import receive
 from backend.domain.payments.finance.model import FinanceError
@@ -13,10 +15,7 @@ from backend.shared.diagnostics import report_failure
 
 
 def production(env):
-    targets = [env[key] for key in ("GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT") if env.get(key)]
-    return (bool(targets) and set(targets) == {"trustkeyper"}
-            and not any(value for key, value in env.items()
-                        if key.endswith("_EMULATOR_HOST") or key == "FUNCTIONS_EMULATOR"))
+    return target(env) == PRODUCTION
 
 
 async def webhook(request, response):
@@ -43,11 +42,17 @@ async def webhook(request, response):
     response.status(200).json({"received": True})
 
 
+@cache
+def _webhook_secrets():
+    # Firebase rejects duplicate parameter declarations during repeated discovery.
+    from backend.infrastructure.firebase.secrets import defineSecret
+
+    return defineSecret("RAZORPAY_LIVE_WEBHOOK_SECRET"), defineSecret("RAZORPAY_LIVE_MERCHANT_ACCOUNT")
+
+
 def endpoints(env):
     if not production(env):
         return {}
-    from backend.infrastructure.firebase.secrets import defineSecret
-
-    secrets = [defineSecret("RAZORPAY_LIVE_WEBHOOK_SECRET"), defineSecret("RAZORPAY_LIVE_MERCHANT_ACCOUNT")]
+    secrets = list(_webhook_secrets())
     return {"tkLiveFinanceWebhook": onRequest(
         {**STANDARD, "maxInstances": 1, "secrets": secrets}, webhook)}

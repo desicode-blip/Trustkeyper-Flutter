@@ -15,7 +15,7 @@ class TkwSession extends ChangeNotifier {
   TkwSession._();
   static final instance = TkwSession._();
 
-  static const _key = 'tkweb_session_v1';
+  static String get _key => Tk2Cloud.localKey('tkweb_session_v1');
   String? _uid;
 
   /// Signed-in person: name and phone/email (after OTP).

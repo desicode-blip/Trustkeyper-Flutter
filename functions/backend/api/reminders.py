@@ -4,6 +4,8 @@ import re
 
 from backend.api.common import execute, request_data
 from backend.api.transport import Endpoint, onCall
+from backend.api.tk2_environment import PRODUCTION, STAGING, reminders_enabled, target
+from backend.infrastructure.firebase.app import initializeApp
 from backend.domain.notifications.reminders import ReminderError, ReminderService
 from backend.infrastructure.firebase.messaging import getMessaging
 from backend.infrastructure.repositories.notifications import ReminderRepository
@@ -33,19 +35,16 @@ def _registration_data(request):
     return data
 
 
-def _worker_settings():
-    # Firebase populates GCLOUD_PROJECT during function discovery. Only the
-    # staging scheduler should use the dedicated messaging identity.
-    project = os.getenv("GCLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT", "")
-    if project == "trustkeyper-app-staging":
+def worker_settings():
+    project = target(os.environ)
+    if project in (STAGING, PRODUCTION) and reminders_enabled(os.environ):
         return {"serviceAccount": f"tk2-reminder-worker@{project}.iam.gserviceaccount.com"}
     return {}
 
 
 def service():
-    project = os.getenv("GCLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT", "")
-    if project != "trustkeyper-app-staging" and not project.startswith("demo-"):
-        raise ReminderError("failed-precondition", "Staging only.")
+    if not reminders_enabled(os.environ) or initializeApp().project_id != target(os.environ):
+        raise ReminderError("failed-precondition", "Reminders unavailable for this project.")
     return ReminderService(ReminderRepository(), getMessaging()["sendEachForMulticast"])
 
 
@@ -65,7 +64,6 @@ ENDPOINTS = {
         {"region": "asia-south1", "maxInstances": 3, "invoker": "public"}, register
     ),
     "tk2SendReminders": Endpoint("schedule", {
-        **_worker_settings(),
         "region": "asia-south1", "maxInstances": 1, "timeoutSeconds": 120,
         "schedule": "every 1 minutes",
     }, dispatch),

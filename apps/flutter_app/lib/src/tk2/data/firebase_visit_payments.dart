@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/broker/data/private_documents.dart';
 import '../../features/payments/data/gateway_checkout.dart';
+import '../../core/startup/tk2_local_scope.dart';
 import 'visit_payment_repository.dart';
 
 VisitPaymentRepository firebaseVisitPayments() => VisitPaymentRepository(
@@ -29,7 +30,11 @@ VisitPaymentRepository firebaseVisitPayments() => VisitPaymentRepository(
       );
     }
   },
-  load: (key) async {
+  load: (name) async {
+    final key = tk2LocalKey(
+      name,
+      project: FirebaseAuth.instance.app.options.projectId,
+    );
     final value = (await SharedPreferences.getInstance()).getString(key);
     if (value == null) return null;
     try {
@@ -40,7 +45,11 @@ VisitPaymentRepository firebaseVisitPayments() => VisitPaymentRepository(
       );
     }
   },
-  save: (key, value) async {
+  save: (name, value) async {
+    final key = tk2LocalKey(
+      name,
+      project: FirebaseAuth.instance.app.options.projectId,
+    );
     final preferences = await SharedPreferences.getInstance();
     final saved = value == null
         ? await preferences.remove(key)

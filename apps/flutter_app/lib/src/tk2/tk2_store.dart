@@ -741,7 +741,7 @@ class Tk2Store extends ChangeNotifier {
   @visibleForTesting
   factory Tk2Store.forTest() => Tk2Store._();
 
-  static const _key = 'tk2_store_v1';
+  static String get _key => Tk2Cloud.localKey('tk2_store_v1');
 
   /// Backend sync (null in the demo build and in tests). Set by the app at start.
   Tk2Sync? sync;
