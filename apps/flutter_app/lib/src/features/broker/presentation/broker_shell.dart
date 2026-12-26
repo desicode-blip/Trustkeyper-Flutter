@@ -9,6 +9,8 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import 'approved_broker_home.dart';
 import '../../payments/presentation/live_visit_screen.dart';
+import '../../payments/data/live_visit_gateway.dart';
+import '../../payments/presentation/broker_bank_summary.dart';
 import '../../account/data/account_gateway.dart';
 import '../../account/presentation/account_screens.dart';
 import '../../../core/widgets/approved_navigation.dart';
@@ -61,6 +63,22 @@ class _BrokerShellState extends State<BrokerShell> {
   FirebaseBrokerPropertyRepository? recordPropertyRepository;
   DocumentRequests? recordDocuments;
   AccountGateway? accountGateway;
+  Future<LiveRow>? bankStatus;
+  String? bankUid;
+
+  Future<void> openPayouts({bool visits = false, bool edit = false}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LiveVisitScreen(
+          listingId: '',
+          embedded: true,
+          bankOnly: !visits,
+          editBank: edit,
+        ),
+      ),
+    );
+    if (mounted) setState(() => bankStatus = null);
+  }
 
   @override
   void didUpdateWidget(BrokerShell oldWidget) {
@@ -145,135 +163,183 @@ class _BrokerShellState extends State<BrokerShell> {
           );
           unawaited(push!.start());
         }
-        final pages = [
-          ApprovedBrokerHome(
-            profile: profile,
-            approvalPending: approvalPending,
-            onOpenProfile: () => setState(() => selectedIndex = 4),
-            below: [
-              if (const bool.fromEnvironment('TK2_LIVE_VISITS') && !approvalPending)
-                ListTile(
-                  leading: const Icon(Icons.event_available_outlined),
-                  title: const Text('Visit payments'),
-                  subtitle: const Text('Share a visit, verify a code or check a refund'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const LiveVisitScreen(listingId: '', embedded: true),
-                    ),
-                  ),
-                ),
-            ],
-            updates: approvalPending ? null : updates,
-            savedDrafts: approvalPending || progressRepository == null
-                ? null
-                : BrokerDraftSection(
-                    repository: progressRepository!,
-                    agreements: savedDraftAgreements,
-                    onAddBank: profile.hasBankAccount
-                        ? null
-                        : () => context.push('/broker/bank'),
-                  ),
-          ),
-          BrokerAgreementsList(
-            agreements: agreementsStream,
-            approvalPending: approvalPending,
-            progressRepository: approvalPending ? null : progressRepository,
-            updates: approvalPending ? null : updates,
-            itemBuilder: (context, agreement) =>
-                _AgreementCard(agreement: agreement),
-          ),
-          BrokerRecordsScreen(
-            agreements: agreementsStream,
-            properties: recordProperties,
-            documents: approvalPending ? null : recordDocuments,
-            identities: widget.repository == null
-                ? profileStream.map(
-                    (profile) => profile.canCreateAgreements
-                        ? FirebaseAuth.instance.currentUser?.uid
-                        : null,
-                  )
-                : null,
-            expectedUid: widget.repository == null
-                ? FirebaseAuth.instance.currentUser?.uid
-                : null,
-            watchDetailAgreements: repository.watchAgreements,
-            watchDetailProperties: recordPropertyRepository?.watchProperties,
-            onAddProperty: approvalPending
-                ? null
-                : () => context.push('/broker/agreement'),
-            onUpdates: approvalPending
-                ? null
-                : () => context.push('/broker/updates'),
-            onOpenAgreement: (agreement) {
-              if (agreement.status == 'draft') {
-                context.push(
-                  '/broker/draft/${Uri.encodeComponent(agreement.id)}',
-                );
-              } else {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => agreement.copyMode == null
-                        ? replies.BrokerApprovalScreen(
-                            draft: AgreementDraft.fromMap(
-                              agreement.id,
-                              agreement.details,
-                            ),
-                          )
-                        : AgreementCopyScreen(
-                            agreementId: agreement.id,
-                            revision: agreement.revision,
-                            demo: agreement.copyMode != 'externally_signed',
-                            role: 'broker',
-                          ),
-                  ),
-                );
-              }
-            },
-            onPhotoChecks: (propertyId, agreementId) =>
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => InspectionScreen(
-                      role: 'broker',
-                      propertyId: propertyId,
-                      agreementId: agreementId,
-                    ),
-                  ),
-                ),
-          ),
-          _PaymentsTab(payments: paymentsStream),
-          AccountProfilePanel(
-            name: profile.displayName,
-            phone: profile.phone,
-            email: profile.email,
-            role: 'broker',
-            bankName: profile.bankName ?? '',
-            bankLast4: profile.bankAccountLast4 ?? '',
-            gateway: accountGateway,
-            onUpdates: approvalPending
-                ? null
-                : () => context.push('/broker/updates'),
-            onSignedOut: () => context.go('/login'),
-            onSwitchRole: () => context.push('/switch-role'),
-          ),
-        ];
-
-        return Scaffold(
-          body: SafeArea(
-            child: IndexedStack(index: selectedIndex, children: pages),
-          ),
-          bottomNavigationBar: ApprovedBrokerNavigation(
-            selectedIndex: selectedIndex,
-            onSelected: (index) => setState(() => selectedIndex = index),
+        if (!const bool.fromEnvironment('TK2_LIVE_VISITS') ||
+            widget.repository != null) {
+          return tabs(profile, approvalPending, null);
+        }
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        if (uid != bankUid || approvalPending) {
+          bankUid = uid;
+          bankStatus = null;
+        }
+        return FutureBuilder<LiveRow>(
+          key: ValueKey(uid),
+          future: approvalPending || uid == null
+              ? null
+              : (bankStatus ??= LiveVisitGateway(uid).payoutStatus()),
+          builder: (context, result) => tabs(
+            profile,
+            approvalPending,
+            approvalPending
+                ? {'state': 'profile'}
+                : result.hasError
+                ? {'state': 'error'}
+                : result.data ?? {'state': 'loading'},
           ),
         );
       },
     );
   }
+
+  Widget tabs(BrokerProfile profile, bool approvalPending, LiveRow? bank) {
+    final live = bank != null;
+    final bankCard = bank == null
+        ? null
+        : BrokerBankSummary(
+            bank: bank,
+            open: () => openPayouts(
+              edit: bank['state'] == 'verified' && bank['canEdit'] == true,
+            ),
+          );
+    final visitLink = ListTile(
+      leading: const Icon(Icons.event_available_outlined),
+      title: const Text('Visit payments'),
+      subtitle: const Text('Share a visit, verify a code or check a refund'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => openPayouts(visits: true),
+    );
+    final pages = [
+      ApprovedBrokerHome(
+        profile: profile,
+        approvalPending: approvalPending,
+        onOpenProfile: () => setState(() => selectedIndex = 4),
+        showBankPrompt: !live,
+        below: [
+          if (live && !approvalPending) ...[
+            if (bank['state'] != 'verified') bankCard!,
+            visitLink,
+          ],
+        ],
+        updates: approvalPending ? null : updates,
+        savedDrafts: approvalPending || progressRepository == null
+            ? null
+            : BrokerDraftSection(
+                repository: progressRepository!,
+                agreements: savedDraftAgreements,
+                onAddBank: live || profile.hasBankAccount
+                    ? null
+                    : () => context.push('/broker/bank'),
+              ),
+      ),
+      BrokerAgreementsList(
+        agreements: agreementsStream,
+        approvalPending: approvalPending,
+        progressRepository: approvalPending ? null : progressRepository,
+        updates: approvalPending ? null : updates,
+        itemBuilder: (context, agreement) =>
+            _AgreementCard(agreement: agreement),
+      ),
+      BrokerRecordsScreen(
+        agreements: agreementsStream,
+        properties: recordProperties,
+        documents: approvalPending ? null : recordDocuments,
+        identities: widget.repository == null
+            ? profileStream.map(
+                (profile) => profile.canCreateAgreements
+                    ? FirebaseAuth.instance.currentUser?.uid
+                    : null,
+              )
+            : null,
+        expectedUid: widget.repository == null
+            ? FirebaseAuth.instance.currentUser?.uid
+            : null,
+        watchDetailAgreements: repository.watchAgreements,
+        watchDetailProperties: recordPropertyRepository?.watchProperties,
+        onAddProperty: approvalPending
+            ? null
+            : () => context.push('/broker/agreement'),
+        onUpdates: approvalPending
+            ? null
+            : () => context.push('/broker/updates'),
+        onOpenAgreement: (agreement) {
+          if (agreement.status == 'draft') {
+            context.push('/broker/draft/${Uri.encodeComponent(agreement.id)}');
+          } else {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => agreement.copyMode == null
+                    ? replies.BrokerApprovalScreen(
+                        draft: AgreementDraft.fromMap(
+                          agreement.id,
+                          agreement.details,
+                        ),
+                      )
+                    : AgreementCopyScreen(
+                        agreementId: agreement.id,
+                        revision: agreement.revision,
+                        demo: agreement.copyMode != 'externally_signed',
+                        role: 'broker',
+                      ),
+              ),
+            );
+          }
+        },
+        onPhotoChecks: (propertyId, agreementId) => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => InspectionScreen(
+              role: 'broker',
+              propertyId: propertyId,
+              agreementId: agreementId,
+            ),
+          ),
+        ),
+      ),
+      _PaymentsTab(
+        payments: paymentsStream,
+        header: live
+            ? Column(children: [bankCard!, if (!approvalPending) visitLink])
+            : null,
+      ),
+      AccountProfilePanel(
+        name: profile.displayName,
+        phone: profile.phone,
+        email: profile.email,
+        role: 'broker',
+        onBank: !live
+            ? null
+            : approvalPending
+            ? () => setState(() => selectedIndex = 3)
+            : () => openPayouts(),
+        bankSubtitle: bank == null ? null : BrokerBankSummary.label(bank),
+        bankName: profile.bankName ?? '',
+        bankLast4: profile.bankAccountLast4 ?? '',
+        gateway: accountGateway,
+        onUpdates: approvalPending
+            ? null
+            : () => context.push('/broker/updates'),
+        onSignedOut: () => context.go('/login'),
+        onSwitchRole: () => context.push('/switch-role'),
+      ),
+    ];
+
+    return Scaffold(
+      body: SafeArea(
+        child: IndexedStack(index: selectedIndex, children: pages),
+      ),
+      bottomNavigationBar: ApprovedBrokerNavigation(
+        selectedIndex: selectedIndex,
+        onSelected: (index) => setState(() {
+          if (index == 3 && selectedIndex != 3) bankStatus = null;
+          selectedIndex = index;
+        }),
+      ),
+    );
+  }
 }
 
 class _PaymentsTab extends StatelessWidget {
-  const _PaymentsTab({required this.payments});
+  const _PaymentsTab({required this.payments, this.header});
+  final Widget? header;
 
   final Stream<List<BrokerPaymentSummary>> payments;
 
@@ -283,7 +349,10 @@ class _PaymentsTab extends StatelessWidget {
       title: 'Payments',
       stream: payments,
       emptyIcon: Icons.account_balance_wallet_outlined,
-      emptyTitle: 'No payments yet',
+      header: header,
+      emptyTitle: header == null
+          ? 'No payments yet'
+          : 'No agreement payouts yet',
       emptyBody:
           'Your brokerage payouts will appear here after an agreement is completed.',
       itemBuilder: (context, payment) => Card(
@@ -419,6 +488,7 @@ class _DataTab<T> extends StatelessWidget {
   const _DataTab({
     required this.title,
     required this.stream,
+    this.header,
     required this.emptyIcon,
     required this.emptyTitle,
     required this.emptyBody,
@@ -431,6 +501,7 @@ class _DataTab<T> extends StatelessWidget {
   final Stream<List<T>> stream;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final Widget? header;
   final IconData emptyIcon;
   final String emptyTitle;
   final String emptyBody;
@@ -446,6 +517,7 @@ class _DataTab<T> extends StatelessWidget {
           actionLabel: actionLabel,
           onAction: onAction,
           children: [
+            ?header,
             if (snapshot.connectionState == ConnectionState.waiting)
               const _LoadingState()
             else if (snapshot.hasError)

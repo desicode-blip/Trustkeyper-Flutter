@@ -12,6 +12,7 @@ import '../../features/auth/presentation/auth_screens.dart';
 import '../../features/auth/presentation/login_method.dart';
 import '../../features/auth/data/firebase_auth_service.dart';
 import '../../features/broker/presentation/broker_shell.dart';
+import '../../features/payments/presentation/live_visit_screen.dart';
 import '../../features/broker/presentation/broker_agreement_wizard.dart';
 import '../../features/broker/presentation/unfinished_drafts_screen.dart';
 import '../../features/broker/presentation/broker_updates_screen.dart';
@@ -282,7 +283,13 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/broker/bank',
       builder: (context, state) => SessionBoundScreen(
-        child: AccountBankScreen(gateway: FirebaseAccountGateway()),
+        child: const bool.fromEnvironment('TK2_LIVE_VISITS')
+            ? const LiveVisitScreen(
+                listingId: '',
+                embedded: true,
+                bankOnly: true,
+              )
+            : AccountBankScreen(gateway: FirebaseAccountGateway()),
       ),
     ),
     GoRoute(
@@ -362,7 +369,10 @@ final appRouter = GoRouter(
 /// "Onboard property" journey (choose → send link to owner / add manually →
 /// papers, questions, agreement, signing). Shared by the main app and
 /// TrustKeeper 2; [manual] swaps the "Add manually" screen.
-List<RouteBase> brokerPropertyRoutes({GoRouterWidgetBuilder? manual, GoRouterWidgetBuilder? setup}) => [
+List<RouteBase> brokerPropertyRoutes({
+  GoRouterWidgetBuilder? manual,
+  GoRouterWidgetBuilder? setup,
+}) => [
   GoRoute(
     path: '/broker/property',
     builder: (context, state) => const OnboardChooseScreen(),
@@ -377,7 +387,10 @@ List<RouteBase> brokerPropertyRoutes({GoRouterWidgetBuilder? manual, GoRouterWid
   ),
   GoRoute(
     path: '/broker/onboarding/:id',
-    builder: setup ?? (context, state) => PropertySetupScreen(id: state.pathParameters['id']!),
+    builder:
+        setup ??
+        (context, state) =>
+            PropertySetupScreen(id: state.pathParameters['id']!),
     routes: [
       GoRoute(
         path: 'paper/:key',

@@ -12,12 +12,16 @@ class BrokerPayoutCard extends StatefulWidget {
     required this.refresh,
     required this.submit,
     required this.register,
+    this.changeBank,
+    this.startEditing = false,
   });
   final LiveRow? status;
   final bool busy;
   final VoidCallback refresh;
   final ValueChanged<LiveRow> submit;
   final ValueChanged<String> register;
+  final ValueChanged<LiveRow>? changeBank;
+  final bool startEditing;
 
   @override
   State<BrokerPayoutCard> createState() => _PayoutState();
@@ -37,7 +41,19 @@ class _PayoutState extends State<BrokerPayoutCard>
     ])
       key: TextEditingController(),
   };
+  late bool editing = widget.startEditing;
   bool agreed = false;
+
+  void toggleEdit(bool enabled) {
+    for (final field in fields.values) {
+      field.clear();
+    }
+    setState(() {
+      agreed = showConsent = false;
+      editing = enabled;
+    });
+  }
+
   bool showConsent = false;
 
   @override
@@ -103,7 +119,10 @@ class _PayoutState extends State<BrokerPayoutCard>
     final state = widget.status?['state'];
     final last = widget.status?['last2'];
     final ready = state == 'verified';
-    final bank = ['new', 'sending', 'correction'].contains(state);
+    final editable =
+        ready && widget.changeBank != null && widget.status?['canEdit'] == true;
+    final changing = editable && editing;
+    final bank = changing || ['new', 'sending', 'correction'].contains(state);
     final register = state == 'register' || state == 'addRole';
     final explanation = switch (state) {
       'register' =>
@@ -125,7 +144,11 @@ class _PayoutState extends State<BrokerPayoutCard>
       'new' =>
         'Use your own individual Indian bank account. Your legal name must match your PAN and bank. Sign in by phone within 15 minutes of submitting.',
       'verified' =>
-        'You can share paid visits. To change banks, contact TrustKeyper for a new review.',
+        changing
+            ? 'Enter your new bank details under the same legal name. Finish outstanding payments first. Paid visits and payouts pause until Razorpay verifies the new account. Sign in by phone within 15 minutes of submitting.'
+            : 'Your bank account is verified for visit payouts.',
+      'changing' =>
+        'Your bank change is being checked. Payouts are paused. Check status before retrying or contact support if this continues.',
       _ =>
         'Check your broker profile and bank verification to unlock paid visits.',
     };
@@ -155,7 +178,9 @@ class _PayoutState extends State<BrokerPayoutCard>
                   Expanded(
                     child: Text(
                       ready
-                          ? 'Payouts verified'
+                          ? changing
+                                ? 'Edit bank account'
+                                : 'Payouts verified'
                           : stage == 1
                           ? 'Broker approval'
                           : 'Payout setup',
@@ -177,7 +202,12 @@ class _PayoutState extends State<BrokerPayoutCard>
                   'Full legal name',
                   r"^[A-Za-z][A-Za-z .'-]{1,99}$",
                 ),
-              if (bank) ...[
+              if (editable && !changing)
+                FilledButton(
+                  onPressed: widget.busy ? null : () => toggleEdit(true),
+                  child: const Text('Edit bank account'),
+                ),
+              if (bank && !changing) ...[
                 input('email', 'Email', r'^[^\s@]+@[^\s@]+\.[A-Za-z]{2,24}$'),
                 input(
                   'pan',
@@ -186,6 +216,8 @@ class _PayoutState extends State<BrokerPayoutCard>
                   upper: true,
                   hide: true,
                 ),
+              ],
+              if (bank) ...[
                 input(
                   'number',
                   'Bank account number',
@@ -248,18 +280,32 @@ class _PayoutState extends State<BrokerPayoutCard>
                           for (final key in ['pan', 'ifsc']) {
                             data[key] = (data[key] as String).toUpperCase();
                           }
-                          widget.submit(data);
+                          if (changing) {
+                            data.remove('pan');
+                            data.remove('email');
+                            widget.changeBank!(data);
+                          } else {
+                            widget.submit(data);
+                          }
                         },
                   child: Text(
                     register
                         ? 'Request broker approval'
+                        : changing
+                        ? 'Verify new bank account'
                         : 'Submit for verification',
                   ),
                 ),
-              OutlinedButton(
-                onPressed: widget.busy ? null : widget.refresh,
-                child: const Text('Check payout status'),
-              ),
+              if (changing)
+                TextButton(
+                  onPressed: widget.busy ? null : () => toggleEdit(false),
+                  child: const Text('Cancel edit'),
+                )
+              else
+                OutlinedButton(
+                  onPressed: widget.busy ? null : widget.refresh,
+                  child: const Text('Check payout status'),
+                ),
             ],
           ),
         ),

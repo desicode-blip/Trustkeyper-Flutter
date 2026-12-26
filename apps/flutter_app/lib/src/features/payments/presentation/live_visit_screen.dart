@@ -13,8 +13,12 @@ class LiveVisitScreen extends StatefulWidget {
     super.key,
     required this.listingId,
     this.embedded = false,
+    this.bankOnly = false,
+    this.editBank = false,
   });
   final bool embedded;
+  final bool bankOnly;
+  final bool editBank;
   final String listingId;
   @override
   State<LiveVisitScreen> createState() => _LiveVisitState();
@@ -76,6 +80,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
   Future<void> load() async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     gateway = LiveVisitGateway(uid);
+    if (widget.bankOnly) return checkBank();
     pending = await gateway!.pending() != null;
     if (widget.listingId.isNotEmpty) {
       try {
@@ -92,10 +97,39 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     if (broker) await checkBank();
   }
 
+  bool bankChanged = false;
+
+  Widget bankCard() => BrokerPayoutCard(
+    key: ValueKey((gateway!.uid, bank?['state'], bankChanged)),
+    busy: busy,
+    startEditing: widget.editBank && !bankChanged,
+    changeBank: (data) => run(() async {
+      try {
+        bank = await gateway!.call('change_bank', data);
+        bankChanged = !bankChanged;
+      } on DocumentFailure {
+        // A timeout can follow an accepted update. Never resubmit automatically.
+        await checkBank();
+        rethrow;
+      }
+    }),
+    status: bank,
+    refresh: () => run(checkBank),
+    register: (value) => run(() async {
+      bank = await gateway!.registerBroker(
+        value,
+        existing: bank?['state'] == 'addRole',
+      );
+    }),
+    submit: (data) => run(() async {
+      bank = await gateway!.call('onboard', data);
+    }),
+  );
+
   Future<void> checkBank() async {
     bank = null;
     bank = await gateway!.payoutStatus();
-    await loadListings();
+    if (!widget.bankOnly) await loadListings();
   }
 
   Future<void> loadListings() async {
@@ -394,7 +428,9 @@ class _LiveVisitState extends State<LiveVisitScreen> {
             sent = false;
             pin.clear();
           }),
-      ] else if (receipt != null)
+      ] else if (widget.bankOnly)
+        bankCard()
+      else if (receipt != null)
         ...details(receipt!)
       else ...[
         if (widget.listingId.isEmpty && !widget.embedded)
@@ -423,21 +459,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
           }),
         ],
         if (broker) ...[
-          BrokerPayoutCard(
-            key: ValueKey((gateway!.uid, bank?['state'])),
-            busy: busy,
-            status: bank,
-            refresh: () => run(checkBank),
-            register: (value) => run(() async {
-              bank = await gateway!.registerBroker(
-                value,
-                existing: bank?['state'] == 'addRole',
-              );
-            }),
-            submit: (data) => run(() async {
-              bank = await gateway!.call('onboard', data);
-            }),
-          ),
+          bankCard(),
           if (saved.isNotEmpty)
             ExpansionTile(
               title: const Text('My active visit links'),
@@ -526,7 +548,9 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('TrustKeyper · Visits'),
+        title: Text(
+          widget.bankOnly ? 'Payout bank account' : 'TrustKeyper · Visits',
+        ),
         actions: [
           if (gateway != null && !widget.embedded)
             IconButton(
