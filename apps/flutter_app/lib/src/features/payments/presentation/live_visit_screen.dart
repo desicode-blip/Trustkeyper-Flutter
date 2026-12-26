@@ -97,16 +97,21 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     if (broker) await checkBank();
   }
 
-  bool bankChanged = false;
+  int bankRevision = 0;
 
   Widget bankCard() => BrokerPayoutCard(
-    key: ValueKey((gateway!.uid, bank?['state'], bankChanged)),
+    key: ValueKey((
+      gateway!.uid,
+      bank?['state'],
+      bank?['canEdit'],
+      bankRevision,
+    )),
     busy: busy,
-    startEditing: widget.editBank && !bankChanged,
+    startEditing: widget.editBank && bankRevision == 0,
     changeBank: (data) => run(() async {
       try {
         bank = await gateway!.call('change_bank', data);
-        bankChanged = !bankChanged;
+        bankRevision++;
       } on DocumentFailure {
         // A timeout can follow an accepted update. Never resubmit automatically.
         await checkBank();
@@ -122,13 +127,27 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       );
     }),
     submit: (data) => run(() async {
-      bank = await gateway!.call('onboard', data);
+      try {
+        bank = await gateway!.call('onboard', data);
+        bankRevision++;
+      } on DocumentFailure {
+        try {
+          await checkBank();
+        } catch (_) {
+          bank = {'state': 'error'};
+        }
+        rethrow;
+      }
     }),
   );
 
   Future<void> checkBank() async {
-    bank = null;
-    bank = await gateway!.payoutStatus();
+    try {
+      bank = await gateway!.payoutStatus();
+    } catch (_) {
+      bank = {'state': 'error'};
+      rethrow;
+    }
     if (!widget.bankOnly) await loadListings();
   }
 

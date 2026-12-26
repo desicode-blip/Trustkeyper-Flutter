@@ -46,36 +46,99 @@ void main() {
     },
   );
 
-  testWidgets('Payments always explains the next bank action', (tester) async {
-    var count = 0;
-    for (final entry in {
-      'new': 'Add bank account',
-      'verified': 'Edit bank account',
-      'pending': 'Check bank status',
-      'changing': 'Check bank status',
-      'error': 'Retry bank check',
-    }.entries) {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              child: BrokerBankSummary(
-                bank: {'state': entry.key, 'canEdit': true, 'last2': '99'},
-                open: () => count++,
+  testWidgets(
+    'Payments shows a distinct status, edit and refresh for each outcome',
+    (tester) async {
+      var edits = 0, refreshes = 0;
+      for (final entry in {
+        'new': 'Bank account needed',
+        'verified': 'Verified',
+        'pending': 'Verification pending',
+        'changing': 'Bank update pending',
+        'error': 'Status unavailable',
+        'sending': 'Submission unconfirmed',
+        'review': 'Review required',
+        'unconfirmed': 'Registration unresolved',
+        'correction': 'Registration failed',
+        'rejected': 'Verification failed',
+      }.entries) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                child: BrokerBankSummary(
+                  bank: {
+                    'state': entry.key,
+                    'last2': '99',
+                    if (entry.key == 'correction') 'reason': 'Check your IFSC.',
+                  },
+                  open: () => edits++,
+                  refresh: () => refreshes++,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.text(entry.value));
-      await tester.pump();
-      if (entry.key == 'verified') {
-        expect(find.textContaining('ending in 99'), findsOneWidget);
+        );
+        expect(find.text(entry.value), findsOneWidget);
+        if (entry.key == 'correction') {
+          expect(find.text('Check your IFSC.'), findsOneWidget);
+        }
+        if (entry.key != 'new') {
+          await tester.tap(find.text('Refresh status'));
+          await tester.pump();
+        }
+        await tester.tap(
+          find.text(
+            entry.key == 'new' ? 'Add bank account' : 'Edit bank account',
+          ),
+        );
+        await tester.pump();
       }
-    }
-    expect(count, 5);
+      expect(edits, 10);
+      expect(refreshes, 9);
+    },
+  );
+
+  testWidgets('An unresolved request cannot silently create another account', (
+    tester,
+  ) async {
+    await tester.pumpWidget(page('unconfirmed'));
+    await tester.tap(find.text('Edit bank account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Call TrustKeyper'), findsOneWidget);
+    expect(find.text('Submit for verification'), findsNothing);
+    expect(find.byType(TextFormField), findsNothing);
   });
+
+  testWidgets(
+    'Matched pending and rejected banks use replacement, not registration',
+    (tester) async {
+      for (final state in ['pending', 'rejected']) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: BrokerPayoutCard(
+                  key: ValueKey(state),
+                  status: {'state': state, 'canEdit': true},
+                  busy: false,
+                  refresh: () {},
+                  submit: (_) => fail('duplicate registration'),
+                  changeBank: (_) {},
+                  register: (_) {},
+                  startEditing: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('Verify new bank account'), findsOneWidget);
+        expect(find.byType(TextFormField), findsNWidgets(4));
+        expect(find.text('Submit for verification'), findsNothing);
+      }
+    },
+  );
 
   testWidgets('Edits require confirmation and do not resubmit PAN or email', (
     tester,

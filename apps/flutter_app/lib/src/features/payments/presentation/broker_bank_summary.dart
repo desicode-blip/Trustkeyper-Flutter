@@ -1,41 +1,103 @@
 import 'package:flutter/material.dart';
 import '../data/live_visit_gateway.dart';
 
-class BrokerBankSummary extends StatelessWidget {
-  const BrokerBankSummary({super.key, required this.bank, required this.open});
+/// Keep Payments, Home and the detail screen consistent, including legacy replies.
+class BankStatus {
+  const BankStatus(this.bank);
   final LiveRow bank;
-  final VoidCallback open;
-
-  static String label(LiveRow bank) => switch (bank['state']) {
-    'new' => 'Add bank account',
-    'verified' =>
-      bank['canEdit'] == true ? 'Edit bank account' : 'View bank account',
-    'loading' => 'Checking bank account…',
+  String get state => bank['state'] as String? ?? 'error';
+  bool get verified => state == 'verified';
+  bool get waiting => ['pending', 'changing', 'sending'].contains(state);
+  bool get problem => [
+    'review',
+    'error',
+    'correction',
+    'paused',
+    'rejected',
+    'unconfirmed',
+  ].contains(state);
+  bool get submitted => verified || waiting || problem;
+  bool get canReplace =>
+      ['verified', 'pending', 'rejected'].contains(state) &&
+      bank['canEdit'] == true;
+  String get title => switch (state) {
+    'verified' => 'Verified',
+    'pending' => 'Verification pending',
+    'changing' => 'Bank update pending',
+    'sending' => 'Submission unconfirmed',
+    'unconfirmed' => 'Registration unresolved',
+    'rejected' => 'Verification failed',
+    'review' => 'Review required',
+    'error' => 'Status unavailable',
+    'correction' => 'Registration failed',
     'profile' => 'Broker approval pending',
-    'correction' => 'Correct bank details',
-    'error' => 'Retry bank check',
+    'paused' => 'Payouts paused',
+    'loading' => 'Checking status…',
+    'new' => 'Bank account needed',
     _ => 'Check bank status',
   };
 
-  @override
-  Widget build(BuildContext context) {
-    final state = bank['state'];
-    final verified = state == 'verified';
-    final ending = bank['last2'];
-    final message = switch (state) {
-      'verified' =>
-        ending == null
-            ? 'Verified for visit payouts'
-            : 'Verified account ending in $ending',
+  String get message {
+    final reason = bank['reason'];
+    if (problem && reason is String && reason.isNotEmpty) return reason;
+    return switch (state) {
+      'verified' => 'Ready to receive visit payouts.',
       'profile' => 'You can add a bank account after broker approval.',
-      'pending' ||
-      'changing' => 'Razorpay verification in progress. Payouts are paused.',
-      'review' || 'paused' => 'Payouts are paused. Check what to do next.',
-      'sending' => 'Check whether Razorpay received your details.',
-      'error' => 'Could not check your bank account.',
-      'loading' => 'Checking bank account…',
+      'pending' =>
+        'Razorpay is verifying your bank. Payouts will start after verification.',
+      'changing' =>
+        'We are waiting for confirmation of the change. Payouts are paused.',
+      'review' =>
+        'TrustKeyper needs to check the account link before payouts can start.',
+      'paused' => 'Contact TrustKeyper to review your payout access.',
+      'sending' || 'unconfirmed' =>
+        'We could not confirm whether Razorpay created your account. Do not register again.',
+      'correction' =>
+        'Razorpay did not accept registration. Check your details before submitting again.',
+      'rejected' =>
+        'Razorpay could not verify the bank. Check the name, account number and IFSC.',
+      'error' =>
+        'The latest status could not be loaded. Check your connection and refresh.',
+      'loading' => 'Getting your payout details.',
       _ => 'Add your bank account to receive visit payments.',
     };
+  }
+}
+
+class BrokerBankSummary extends StatelessWidget {
+  const BrokerBankSummary({
+    super.key,
+    required this.bank,
+    required this.open,
+    this.refresh,
+    this.refreshing = false,
+  });
+  final LiveRow bank;
+  final VoidCallback open;
+  final VoidCallback? refresh;
+  final bool refreshing;
+  static String label(LiveRow bank) =>
+      bank['state'] == 'new' ? 'Add bank account' : BankStatus(bank).title;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = BankStatus(bank);
+    final end = bank['last2'];
+    final colors = Theme.of(context).colorScheme;
+    final tone = status.verified
+        ? const Color(0xff116847)
+        : status.problem
+        ? colors.error
+        : status.waiting
+        ? const Color(0xff875000)
+        : colors.primary;
+    final icon = status.verified
+        ? Icons.verified_outlined
+        : status.problem
+        ? Icons.error_outline
+        : status.waiting
+        ? Icons.schedule
+        : Icons.account_balance_outlined;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -45,12 +107,7 @@ class BrokerBankSummary extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  verified
-                      ? Icons.verified_outlined
-                      : Icons.account_balance_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+                Icon(Icons.account_balance_outlined, color: colors.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -60,14 +117,55 @@ class BrokerBankSummary extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(message),
-            if (state != 'loading' && state != 'profile') ...[
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: Row(
+                children: [
+                  Icon(icon, color: tone, size: 20),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      status.title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: tone,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (end is String && RegExp(r'^[0-9]{2}$').hasMatch(end))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Account ending in $end'),
+              ),
+            const SizedBox(height: 6),
+            Text(status.message),
+            if (refreshing || status.state == 'loading')
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: LinearProgressIndicator(),
+              ),
+            if (status.submitted) ...[
               const SizedBox(height: 12),
-              if (verified)
-                OutlinedButton(onPressed: open, child: Text(label(bank)))
-              else
-                FilledButton(onPressed: open, child: Text(label(bank))),
+              OutlinedButton.icon(
+                onPressed: refreshing ? null : open,
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Edit bank account'),
+              ),
+              TextButton.icon(
+                onPressed: refreshing ? null : refresh ?? open,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Refresh status'),
+              ),
+            ] else if (status.state == 'new') ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: refreshing ? null : open,
+                child: const Text('Add bank account'),
+              ),
             ],
           ],
         ),

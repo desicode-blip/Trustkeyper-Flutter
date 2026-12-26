@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/live_visit_gateway.dart';
+import 'broker_bank_summary.dart';
 
 class BrokerPayoutCard extends StatefulWidget {
   const BrokerPayoutCard({
@@ -112,39 +113,23 @@ class _PayoutState extends State<BrokerPayoutCard>
     final state = widget.status?['state'];
     final last = widget.status?['last2'];
     final ready = state == 'verified';
-    final editable =
-        ready && widget.changeBank != null && widget.status?['canEdit'] == true;
+    final info = BankStatus(widget.status ?? {'state': 'loading'});
+    final editable = widget.changeBank != null && info.canReplace;
     final changing = editable && editing;
-    final bank = changing || ['new', 'sending', 'correction'].contains(state);
+    final bank = changing || ['new', 'correction'].contains(state);
     final register = state == 'register' || state == 'addRole';
-    final explanation = switch (state) {
-      'register' =>
-        'Enter your full name to request a broker profile. TrustKeyper reviews the profile before you can add a bank.',
-      'addRole' =>
-        'Add the broker role to your current account. Your existing roles stay available.',
-      'profile' =>
-        'TrustKeyper needs to approve your broker profile. Return here after approval to add your bank.',
-      'paused' =>
-        'Payouts are paused. Contact TrustKeyper before booking paid visits.',
-      'review' =>
-        'Contact TrustKeyper for a review. Never send your PAN, account number or OTP in a message.',
-      'pending' =>
-        'Razorpay is checking the account. Come back and check status to activate payouts. No need to submit again.',
-      'sending' =>
-        'Submission not confirmed. Check status first. After one minute you can retry with exactly the same details.',
-      'correction' =>
-        'Registration was not completed. Check the details below. If you already have a payout account, contact TrustKeyper before retrying.',
-      'new' =>
-        'Use your own Indian bank account. Enter your full legal name exactly as it appears on your bank records. Submit within 15 minutes of signing in by phone.',
-      'verified' =>
-        changing
-            ? 'Enter your new bank details under the same legal name. Finish outstanding payments first. Paid visits and payouts pause until Razorpay verifies the new account. Sign in by phone within 15 minutes of submitting.'
-            : 'Your bank account is verified for visit payouts.',
-      'changing' =>
-        'Your bank change is being checked. Payouts are paused. Check status before retrying or contact support if this continues.',
-      _ =>
-        'Check your broker profile and bank verification to unlock paid visits.',
-    };
+    final needsHelp = info.submitted && !editable && !bank;
+    final explanation = changing
+        ? 'Enter your new account under the same legal name. Paid visits and payouts pause until Razorpay verifies the replacement. Submit within 15 minutes of phone sign-in.'
+        : switch (state) {
+            'register' =>
+              'Enter your full name to request a broker profile. TrustKeyper reviews the profile before you can add a bank.',
+            'addRole' =>
+              'Add the broker role to your current account. Your existing roles stay available.',
+            'new' =>
+              'Use your own Indian bank account. Enter your full legal name exactly as it appears on your bank records. Submit within 15 minutes of signing in by phone.',
+            _ => info.message,
+          };
     final stage = register || state == 'profile'
         ? 1
         : ready
@@ -170,13 +155,13 @@ class _PayoutState extends State<BrokerPayoutCard>
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      ready
-                          ? changing
-                                ? 'Edit bank account'
-                                : 'Payouts verified'
+                      changing
+                          ? 'Edit bank account'
                           : stage == 1
                           ? 'Broker approval'
-                          : 'Payout setup',
+                          : ready
+                          ? 'Payouts verified'
+                          : info.title,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -186,9 +171,23 @@ class _PayoutState extends State<BrokerPayoutCard>
               LinearProgressIndicator(value: state == null ? 0 : stage / 3),
               const SizedBox(height: 8),
               Text('Step $stage of 3   •   Profile → Bank → Paid visits'),
-              if (last != null) Text('Bank account ending in $last'),
+              if (last is String && RegExp(r'^[0-9]{2}$').hasMatch(last))
+                Text('Bank account ending in $last'),
               const SizedBox(height: 12),
-              Text(explanation),
+              Semantics(liveRegion: true, child: Text(explanation)),
+              if (needsHelp && editing) ...[
+                const SizedBox(height: 10),
+                const Text(
+                  'Before editing, refresh the status. If the account is still locked, ask TrustKeyper to check the original registration. Do not share your bank number or OTP.',
+                ),
+                OutlinedButton.icon(
+                  onPressed: widget.busy
+                      ? null
+                      : () => launchUrl(Uri.parse('tel:+918088516875')),
+                  icon: const Icon(Icons.phone_outlined),
+                  label: const Text('Call TrustKeyper'),
+                ),
+              ],
               if (bank || state == 'register')
                 input(
                   'name',
@@ -197,7 +196,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                       ? r"^[A-Za-z][A-Za-z .'-]{3,199}$"
                       : r"^[A-Za-z][A-Za-z .'-]{1,99}$",
                 ),
-              if (editable && !changing)
+              if ((editable || needsHelp) && !editing)
                 FilledButton(
                   onPressed: widget.busy ? null : () => toggleEdit(true),
                   child: const Text('Edit bank account'),
@@ -284,12 +283,12 @@ class _PayoutState extends State<BrokerPayoutCard>
                         : 'Submit for verification',
                   ),
                 ),
-              if (changing)
+              if (changing || (needsHelp && editing))
                 TextButton(
                   onPressed: widget.busy ? null : () => toggleEdit(false),
                   child: const Text('Cancel edit'),
-                )
-              else
+                ),
+              if (!changing)
                 OutlinedButton(
                   onPressed: widget.busy ? null : widget.refresh,
                   child: const Text('Check payout status'),

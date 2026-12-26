@@ -185,21 +185,29 @@ class _BrokerShellState extends State<BrokerShell> {
                 : result.hasError
                 ? {'state': 'error'}
                 : result.data ?? {'state': 'loading'},
+            refreshing:
+                result.connectionState == ConnectionState.waiting &&
+                result.hasData,
           ),
         );
       },
     );
   }
 
-  Widget tabs(BrokerProfile profile, bool approvalPending, LiveRow? bank) {
+  Widget tabs(
+    BrokerProfile profile,
+    bool approvalPending,
+    LiveRow? bank, {
+    bool refreshing = false,
+  }) {
     final live = bank != null;
     final bankCard = bank == null
         ? null
         : BrokerBankSummary(
             bank: bank,
-            open: () => openPayouts(
-              edit: bank['state'] == 'verified' && bank['canEdit'] == true,
-            ),
+            refreshing: refreshing,
+            open: () => openPayouts(edit: BankStatus(bank).submitted),
+            refresh: () => setState(() => bankStatus = null),
           );
     final visitLink = ListTile(
       leading: const Icon(Icons.event_available_outlined),
