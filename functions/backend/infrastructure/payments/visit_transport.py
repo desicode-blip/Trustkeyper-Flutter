@@ -8,12 +8,12 @@ from backend.domain.payments.visit_payments import RefundAccessDenied, VisitPaym
 
 
 class VisitTransport:
-    async def request(self, path, *, body=None, headers=None, version="v1"):
+    async def request(self, path, *, body=None, headers=None, version="v1", patch=False):
         authorization = base64.b64encode(
             f"{self.key_id}:{self.key_secret}".encode()
         ).decode()
         options = {
-            "method": "GET" if body is None else "POST",
+            "method": "PATCH" if patch else "GET" if body is None else "POST",
             "signal": 20,
             "headers": {
                 "Authorization": f"Basic {authorization}",
@@ -28,6 +28,9 @@ class VisitTransport:
                 f"https://api.razorpay.com/{version}/" + path, options
             )
             if not response["ok"]:
+                if patch and response.get("status") in (400, 422):
+                    raise VisitPaymentError("invalid-argument",
+                        "Razorpay declined the change. Check payout status and your bank details.")
                 if path == "accounts" and version == "v2" and body is not None:
                     if response.get("status") in (400, 422):
                         raise VisitPaymentError("invalid-argument",

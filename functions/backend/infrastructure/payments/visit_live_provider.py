@@ -4,7 +4,8 @@ import re
 import time
 
 from backend.domain.payments.finance.live_review import provider_id
-from backend.domain.payments.finance.model import require, ROUTE_MIN_PAISE
+from backend.domain.payments.finance.model import FinanceError, require, ROUTE_MIN_PAISE
+from backend.domain.payments.visit_payments import VisitPaymentError
 from backend.infrastructure.http import fetch
 from backend.infrastructure.payments.visit_transport import VisitTransport
 
@@ -38,11 +39,21 @@ class LiveVisitProvider(VisitTransport):
         self.key_id, self.key_secret, self.fetcher = key_id, key_secret, fetcher
 
     async def request(self, path, **options):
-        await check_egress(self.fetcher)
+        try:
+            await check_egress(self.fetcher)
+        except FinanceError:
+            if options.get("patch"):
+                raise VisitPaymentError("not-sent", "Could not verify the payment network. Try again later.") from None
+            raise
         return await super().request(path, **options)
 
     async def create_linked(self, body, operation):
         return await self.request("accounts", version="v2", body=body, headers={"Idempotency-Key": operation})
+
+    async def update_bank(self, account, product, body):
+        return await self.request("accounts/" + provider_id(account, "acc")
+                                  + "/products/" + provider_id(product, "acc_prd"),
+                                  version="v2", body=body, patch=True)
 
     async def account(self, account):
         return await self.request("accounts/" + provider_id(account, "acc"), version="v2")

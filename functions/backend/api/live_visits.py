@@ -15,7 +15,7 @@ from backend.infrastructure.payments.visit_live_provider import LiveVisitProvide
 from backend.infrastructure.repositories.live_visit_records import LiveVisitRecords
 
 RUNTIME = "tk-live-visits@trustkeyper.iam.gserviceaccount.com"
-ACTIONS = ("onboard", "bank_status", "verify_broker", "history", "my_listings", "listing", "publish", "begin", "confirm", "status", "abandon", "cancel", "complete", "receipt")
+ACTIONS = ("onboard", "change_bank", "bank_status", "verify_broker", "history", "my_listings", "listing", "publish", "begin", "confirm", "status", "abandon", "cancel", "complete", "receipt")
 
 
 def service():

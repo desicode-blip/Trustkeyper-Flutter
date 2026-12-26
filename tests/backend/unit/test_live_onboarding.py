@@ -29,6 +29,7 @@ def applicant(live):
 
     async def account(key):
         return {"id": key, "reference_id": live.calls[0][0], "phone": live.phone,
+                "legal_business_name": FORM["name"],
                 "status": "created", "type": "route"}
 
     async def create(body, operation):
@@ -110,3 +111,147 @@ async def test_timeout_cannot_redirect_or_create_again(applicant):
     with pytest.raises(FinanceError):
         await x.service.bank_status(LOGIN, {})
     assert "tkLiveBeneficiaries/broker" not in x.store.rows
+
+
+CHANGE = {"name": FORM["name"], "consent": True, "number": "000000000088",
+          "confirmNumber": "000000000088", "ifsc": "YYYY0000000"}
+DEST = "tkLiveBeneficiaries/broker"
+
+
+@pytest.fixture
+def editable(applicant):
+    x = applicant
+    x.bank = "verified"
+    x.changes = 0
+    x.new_id = "sa_New"
+    x.fault = None
+    original = x.provider.product
+
+    async def payments(tx, uid):
+        return [(path.split("/")[1], row) for path, row in x.store.rows.items()
+                if path.startswith("tk2VisitPayments/") and row.get("brokerUid") == uid]
+
+    async def product(account, key):
+        result = await original(account, key)
+        if x.changes and not x.fault:
+            entry = result["active_configuration"]["settlement_accounts"][0]
+            entry.update({"id": x.new_id, "bank_account": {"currency": "INR", "account_number": "XXXX88",
+                         "code": CHANGE["ifsc"]}})
+        return result
+
+    async def update(account, key, body):
+        assert account == "acc_Example" and key == "acc_prd_Example"
+        assert set(body) == {"settlement_accounts", "tnc_accepted"}
+        assert body["settlement_accounts"][0]["bank_account"]["account_number"] == CHANGE["number"]
+        assert x.store.rows[DEST]["approved"] is False
+        x.changes += 1
+        if x.fault:
+            raise VisitPaymentError(x.fault, "Provider error")
+        x.bank = "pending"
+        return await product(account, key)
+
+    x.store.broker_payments = payments
+    x.provider.product = product
+    x.provider.update_bank = update
+    return x
+
+
+async def test_bank_edit_must_reverify_and_never_accept_client_destination(editable):
+    x = editable
+    assert (await x.service.onboard(LOGIN, FORM))["canEdit"]
+    result = await x.service.change_bank(LOGIN, {**CHANGE, "accountId": "acc_Other", "uid": "other"})
+    assert result == {"state": "pending", "last2": "88"}
+    assert all(CHANGE[k] not in str(x.store.rows) for k in ("name", "number", "ifsc"))
+    assert x.store.rows[DEST]["approved"] is False
+    with pytest.raises(FinanceError):
+        await x.service.begin(AUTH, request())
+    with pytest.raises(FinanceError):
+        await x.service.change_bank(LOGIN, CHANGE)
+    x.bank = "verified"
+    x.new_id = "sa_Unexpected"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] != "verified"
+    x.new_id = "sa_New"
+    assert await x.service.bank_status(LOGIN, {}) == {"state": "verified", "last2": "88", "canEdit": True}
+    assert x.changes == 1 and x.store.rows[DEST]["approved"] is True
+    ref = await capture(x)
+    assert x.store.rows["tk2VisitPayments/" + ref]["route"]["settlementAccountId"] == "sa_New"
+
+
+@pytest.mark.parametrize("fault", ["invalid-argument", "unavailable"])
+async def test_uncertain_change_stays_frozen_only_explicit_rejection_rolls_back(editable, fault):
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+    x.fault = fault
+    with pytest.raises(VisitPaymentError):
+        await x.service.change_bank(LOGIN, CHANGE)
+    result = await x.service.bank_status(LOGIN, {})
+    if fault == "invalid-argument":
+        assert result["state"] == "verified" and result["last2"] == "99"
+        assert x.store.rows[DEST]["approved"] is True
+    else:
+        assert result == {"state": "changing"} and x.store.rows[DEST]["approved"] is False
+        with pytest.raises(FinanceError):
+            await x.service.change_bank(LOGIN, CHANGE)
+    assert x.changes == 1
+
+
+async def test_invalid_bank_change_never_reaches_provider(editable):
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+    for auth, change in [(BROKER, {}), (LOGIN, {"consent": False}), (LOGIN, {"name": "Other Person"}),
+                         (LOGIN, {"confirmNumber": "000000"}), (LOGIN, {"ifsc": ""})]:
+        with pytest.raises(FinanceError):
+            await x.service.change_bank(auth, {**CHANGE, **change})
+    x.store.rows["users/broker"]["paused"] = True
+    with pytest.raises(FinanceError):
+        await x.service.change_bank(LOGIN, CHANGE)
+    assert x.changes == 0 and x.store.rows[DEST]["approved"] is True
+
+
+async def test_unsettled_booking_cannot_be_redirected(editable):
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+    ref = await capture(x)
+    auth = {**LOGIN, "token": {**LOGIN["token"], "auth_time": x.clock[0] // 1000}}
+    with pytest.raises(FinanceError, match="Wait for pending"):
+        await x.service.change_bank(auth, CHANGE)
+    await x.service.complete(auth, {"visitId": ref, "code": "4821"})
+    x.store.rows["tk2Visits/" + ref]["settlementStatus"] = "processed"
+    with pytest.raises(FinanceError, match="Wait for pending"):
+        await x.service.change_bank(auth, CHANGE)
+    assert x.changes == 0
+    x.store.rows["tk2Visits/" + ref]["settlementStatus"] = "settled"
+    assert (await x.service.change_bank(auth, CHANGE))["state"] == "pending"
+    assert x.store.rows["tk2VisitPayments/" + ref]["route"]["settlementAccountId"] == "sa_Example"
+
+
+async def test_bank_edit_uses_route_patch_after_network_check(monkeypatch):
+    from backend.infrastructure.payments import visit_live_provider as adapter
+
+    calls = []
+
+    async def network(fetcher):
+        calls.append("network")
+
+    async def fake(url, options):
+        assert calls == ["network"]
+        assert url == "https://api.razorpay.com/v2/accounts/acc_Example/products/acc_prd_Example"
+        calls.append(options["method"])
+        return {"ok": False, "status": 422}
+
+    monkeypatch.setattr(adapter, "check_egress", network)
+    client = adapter.LiveVisitProvider("rzp_live_Fixture", "synthetic-placeholder-only", fetcher=fake)
+    with pytest.raises(VisitPaymentError) as error:
+        await client.update_bank("acc_Example", "acc_prd_Example", {"tnc_accepted": True})
+    assert error.value.code == "invalid-argument"
+    assert calls == ["network", "PATCH"]
+
+
+async def test_concurrent_edits_submit_once(editable):
+    import asyncio
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+    results = await asyncio.gather(*(x.service.change_bank(LOGIN, CHANGE) for _ in range(2)),
+                                   return_exceptions=True)
+    assert x.changes == 1 and sum(isinstance(result, FinanceError) for result in results) == 1
+    assert not x.store.rows[DEST]["approved"]

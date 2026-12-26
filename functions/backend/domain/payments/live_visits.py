@@ -1,6 +1,6 @@
 """Production visit operations. Payers never supply a payout destination."""
 import hashlib
-from backend.domain.payments import live_onboarding
+from backend.domain.payments import live_bank_changes, live_onboarding
 from backend.domain.admin.holds import money_paused
 from backend.domain.payments.finance.live_review import check_destination, validate_destination
 from backend.domain.payments.finance.model import require, reference
@@ -36,6 +36,9 @@ class LiveVisits(VisitPaymentService):
 
     async def onboard(self, auth, data):
         return await live_onboarding.submit(self, auth, data)
+
+    async def change_bank(self, auth, data):
+        return await live_bank_changes.change_bank(self, auth, data)
 
     async def bank_status(self, auth, data):
         return await live_onboarding.status(self, auth)

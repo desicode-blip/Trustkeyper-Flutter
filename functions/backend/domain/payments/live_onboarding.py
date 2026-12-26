@@ -26,7 +26,7 @@ def matches_phone(value, phone):
             and value in (phone, phone[1:], phone[3:]))
 
 
-def application(data, phone):
+def application(data, phone, *, replacing=False):
     def field(key, pattern):
         value = data.get(key)
         require(isinstance(value, str) and re.fullmatch(pattern, value),
@@ -38,25 +38,32 @@ def application(data, phone):
     name = field("name", r"[A-Za-z][A-Za-z .'-]{1,99}")
     bank = field("number", r"[0-9]{6,20}")
     require(bank == data.get("confirmNumber"), "Account numbers must match.", "invalid-argument")
+    body = {"tnc_accepted": True, "settlement_accounts": [
+        {"method": "bank_account", "bank_account": {
+            "account_number": bank, "beneficiary_name": name, "currency": "INR",
+            "code_type": "ifsc", "code": field("ifsc", r"[A-Z]{4}0[A-Z0-9]{6}"),
+            "is_default": True}}]}
+    if replacing:
+        return body
     email = field("email", r"[^\s@]{1,64}@[a-zA-Z0-9.-]{1,150}\.[A-Za-z]{2,24}")
     require(not email.lower().endswith((".test", ".invalid")), "Use your business email.")
-    return {"type": "route", "business_type": "individual", "tnc_accepted": True,
+    return {**body, "type": "route", "business_type": "individual",
             "email": email, "phone": phone, "legal_business_name": name,
-            "legal_info": {"pan": field("pan", r"[A-Z]{3}P[A-Z][0-9]{4}[A-Z]")},
-            "settlement_accounts": [{"method": "bank_account", "bank_account": {
-                "account_number": bank, "beneficiary_name": name, "currency": "INR",
-                "code_type": "ifsc", "code": field("ifsc", r"[A-Z]{4}0[A-Z0-9]{6}"),
-                "is_default": True}}]}
+            "legal_info": {"pan": field("pan", r"[A-Z]{3}P[A-Z][0-9]{4}[A-Z]")}}
+
+
+def fresh_login(auth, now):
+    signed = record(auth["token"]).get("auth_time")
+    require(type(signed) is int and -60 <= now // 1000 - signed <= 900
+            and record(auth["token"].get("firebase")).get("sign_in_provider") == "phone",
+            "Sign out and verify your phone again before submitting bank details.")
 
 
 async def submit(service, auth, data):
     uid, phone = service.identity(auth)
     path = "tkLiveOnboarding/" + reference(uid)
-    signed = record(auth["token"]).get("auth_time")
     now = service.now()
-    require(type(signed) is int and -60 <= now // 1000 - signed <= 900
-            and record(auth["token"].get("firebase")).get("sign_in_provider") == "phone",
-            "Sign out and verify your phone again before submitting bank details.")
+    fresh_login(auth, now)
     body = application(data, phone)
     digest = hmac.digest(service.provider.key_secret.encode(), json.dumps(body, sort_keys=True).encode(),
                          "sha256").hex()
@@ -127,6 +134,8 @@ async def status(service, auth):
     if record(await service.store.read("tk2AdminBrokers/" + uid)).get("moneyPaused"):
         return {"state": "paused"}
     row = record(await service.store.read(path))
+    if row.get("state") == "changing":
+        return {"state": "changing"}
     if not row.get("target"):
         if await service.store.read("tkLiveBrokerReviews/" + uid):
             await service.verify_broker(auth, {})
@@ -140,6 +149,8 @@ async def status(service, auth):
         return {"state": "review"}
     result = await check_destination(service.provider, target, account=account)
     response = {"last2": row["last2"]}
+    if row.get("state") == "bank_pending" and result == "bank_changed":
+        return {**response, "state": "pending"}
     if result != "verified_provider_destination":
         pending = result in ("product_review", "bank_review")
         return {**response, "state": "pending" if pending else "review"}
@@ -150,11 +161,21 @@ async def status(service, auth):
         current = record(await tx.get(path))
         previous = record(await tx.get(dest))
         assigned = record(await tx.get(owner))
-        require(current.get("target") == target and current.get("state") in ("pending", "verified")
+        require(current.get("target") == target and current.get("state") in ("pending", "verified", "bank_pending")
                 and (not assigned or assigned.get("uid") == uid)
                 and not await tx.get("tkLiveBrokerReviews/" + uid),
                 "This payout account needs independent review.")
-        if previous:
+        if current["state"] == "bank_pending":
+            require(assigned.get("uid") == uid and previous.get("approved") is False
+                    and previous.get("ownershipVerified") is True and previous.get("mode") == "live"
+                    and previous.get("changeId") == current.get("changeId") == row["changeId"]
+                    and previous.get("settlementAccountId") != target["settlementAccountId"]
+                    and all(previous.get(k) == target[k] for k in ("accountId", "productId", "uid", "role")),
+                    "Bank change needs support review.")
+            tx.set(dest, {**target, "approved": True, "ownershipVerified": True,
+                          "mode": "live", "verifiedAtMs": service.now()})
+            tx.update(path, {"state": "verified"})
+        elif previous:
             require(previous.get("approved") is True and previous.get("ownershipVerified") is True
                     and previous.get("mode") == "live" and assigned.get("uid") == uid
                     and all(previous.get(k) == v for k, v in target.items()),
@@ -165,5 +186,5 @@ async def status(service, auth):
             tx.set(dest, {**target, "approved": True, "ownershipVerified": True,
                            "mode": "live", "verifiedAtMs": service.now()})
             tx.update(path, {"state": "verified"})
-        return {**response, "state": "verified"}
+        return {**response, "state": "verified", "canEdit": True}
     return await service.store.transaction(activate)
