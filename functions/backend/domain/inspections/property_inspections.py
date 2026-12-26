@@ -1,5 +1,6 @@
 """Python port of property-inspections.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 from backend.shared.crypto import createHash
 from backend.domain.tenancy.move_in_plan import moveInPlan
@@ -132,7 +133,7 @@ def createInspectionService(_arg7=UNDEFINED, *_extra):
             binary("===", get(property, "brokerUid", False), get(auth, "uid", False))
             if truth(
                 _v12 := (
-                    binary("===", get(profile, "approvalStatus", False), "approved")
+                    await broker_approved(transaction, get(auth, "uid", False), profile)
                     if truth(
                         _v11 := chain_end(
                             call(

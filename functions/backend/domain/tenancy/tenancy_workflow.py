@@ -1,5 +1,6 @@
 """Python port of tenancy-workflow.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 
 
@@ -282,7 +283,7 @@ def createTenancyService(_arg10=UNDEFINED, *_extra):
         )
         call(requireValue, property, "The linked property is unavailable.")
         broker = (
-            binary("===", get(profile, "approvalStatus", False), "approved")
+            await broker_approved(transaction, get(auth, "uid", False), profile)
             if truth(
                 _v25 := (
                     binary(

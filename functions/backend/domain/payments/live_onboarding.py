@@ -215,14 +215,31 @@ async def status(service, auth, *, created=None):
             return {"state": state, "reason": row["reason"]}
         return {"state": state}
     target = row["target"]
+    # A fresh negative result must also lock old clients relying on Firestore.
+    # Leave the original destination and its ownership evidence intact.
+    async def suspend_access():
+        if row.get("state") != "verified":
+            return
+
+        async def suspend(tx):
+            current = record(await tx.get(path))
+            prior = record(await tx.get(dest))
+            if (current == row and target.get("uid") == uid and prior.get("mode") == "live"
+                    and prior.get("approved") is True and not prior.get("verificationSuspended")
+                    and all(prior.get(k) == v for k, v in target.items())):
+                tx.update(dest, {"verificationSuspended": True})
+        await service.store.transaction(suspend)
+
     account = await service.provider.account(target["accountId"])
     if account.get("reference_id") != row["reference"] or not matches_phone(account.get("phone"), phone):
+        await suspend_access()
         return failure("Razorpay account ownership could not be confirmed. Contact TrustKeyper.")
     result = await check_destination(service.provider, target, account=account)
     response = {"last2": row["last2"]}
     if row.get("state") == "bank_pending" and result == "bank_changed":
         return {**response, "state": "pending", "canEdit": False}
     if result != "verified_provider_destination":
+        await suspend_access()
         if result in ("bank_review", "bank_rejected", "product_review"):
             return {**response, "state": "rejected" if result == "bank_rejected" else "pending",
                     "canEdit": result != "product_review" and row["state"] in ("pending", "bank_pending")}
@@ -260,6 +277,8 @@ async def status(service, auth, *, created=None):
                     and previous.get("mode") == "live" and assigned.get("uid") == uid
                     and all(previous.get(k) == v for k, v in target.items()),
                     "Payouts need support review.")
+            if previous.get("verificationSuspended") is True:
+                tx.update(dest, {"verificationSuspended": False, "verifiedAtMs": service.now()})
         else:
             require(current["state"] == "pending", "Payouts need support review.")
             tx.set(owner, {"uid": uid, "mode": "live"})

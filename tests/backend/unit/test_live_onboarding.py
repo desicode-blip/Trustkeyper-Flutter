@@ -84,6 +84,10 @@ async def test_listing_history_filters_ownership(applicant):
         return [("one", row), ("two", {**row, "brokerUid": "other"}), ("closed", {**row, "active": False})]
 
     applicant.store.listings = listings
+    with pytest.raises(FinanceError):
+        await applicant.service.my_listings(LOGIN, {})
+    applicant.bank = "verified"
+    assert (await applicant.service.onboard(LOGIN, FORM))["state"] == "verified"
     assert await applicant.service.my_listings(LOGIN, {}) == {
         "listings": [{"listingId": "one", "title": "Example", "fee": 17}]}
 
@@ -421,3 +425,17 @@ async def test_provider_lookup_interruption_keeps_reference_without_reposting(ap
     x.provider.account = account
     assert (await x.service.bank_status(LOGIN, {}))["state"] == "pending"
     assert len(x.calls) == 1 and DEST not in x.store.rows
+
+
+async def test_revoked_bank_locks_prior_verified_record_until_verified_again(applicant):
+    x = applicant
+    x.bank = "verified"
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "verified"
+    await x.service.broker_tools("broker")
+    x.bank = "failed"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "rejected"
+    with pytest.raises(FinanceError):
+        await x.service.broker_tools("broker")
+    x.bank = "verified"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
+    await x.service.broker_tools("broker")

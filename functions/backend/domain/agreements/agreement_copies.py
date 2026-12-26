@@ -1,5 +1,6 @@
 """Python port of agreement-copies.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 from backend.shared.crypto import createHash, randomUUID
 from backend.domain.accounts.verified_phone import verifiedPhone
@@ -1114,9 +1115,7 @@ def createAgreementCopyService(_arg5=UNDEFINED, *_extra):
                             )
                         )
                         else (
-                            binary(
-                                "===", get(profile, "approvalStatus", False), "approved"
-                            )
+                            await broker_approved(transaction, get(auth, "uid", False), profile)
                             if truth(
                                 _v68 := (
                                     chain_end(

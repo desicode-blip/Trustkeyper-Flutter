@@ -1,5 +1,6 @@
 """Python port of document-requests.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 
 
@@ -367,7 +368,7 @@ def createDocumentRequestService(_arg24=UNDEFINED, *_extra):
                 binary("!==", get(profile, "paused", False), True)
                 if truth(
                     _v31 := (
-                        binary("===", get(profile, "approvalStatus", False), "approved")
+                        await broker_approved(transaction, brokerUid, profile, actor=auth)
                         if truth(
                             _v30 := chain_end(
                                 call(

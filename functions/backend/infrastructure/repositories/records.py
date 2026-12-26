@@ -1,5 +1,7 @@
 """Explicit Firestore unit-of-work used by domain service ports."""
 
+import os
+
 from backend.infrastructure.firebase.firestore import FieldValue, getFirestore
 from backend.shared.compat import UNDEFINED, async_function, resolve
 
@@ -20,6 +22,9 @@ class TransactionRecords:
     def __init__(
         self, transaction, database, *, stamp_updates=False, order_field="createdAt"
     ):
+        # Only the production project hosts the Live Route verification service.
+        self.requires_live_bank = "trustkeyper" in (
+            os.getenv("GCLOUD_PROJECT"), os.getenv("GOOGLE_CLOUD_PROJECT"))
         self.transaction = transaction
         self.database = database
         self.stamp_updates = stamp_updates

@@ -1,5 +1,6 @@
 """Python port of agreement-renewals.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 
 
@@ -178,11 +179,7 @@ def createAgreementRenewalService(_arg4=UNDEFINED, *_extra):
                                     binary("!==", get(profile, "paused", False), True)
                                     if truth(
                                         _v18 := (
-                                            binary(
-                                                "===",
-                                                get(profile, "approvalStatus", False),
-                                                "approved",
-                                            )
+                                            await broker_approved(transaction, get(auth, "uid", False), profile)
                                             if truth(
                                                 _v17 := chain_end(
                                                     call(

@@ -267,3 +267,33 @@ async def test_live_transport_checks_ip_before_sending_gateway_headers(monkeypat
     assert calls[0][1]["headers"]["X-Refund-Idempotency"] == "vr_Example1234"
     assert calls[1][0].endswith("/v1/payments/pay_Example/transfers")
     assert json.loads(calls[1][1]["body"])["transfers"][0]["amount"] == 500
+
+
+@pytest.mark.parametrize("change", ["missing", "replaced", "unapproved", "paused", "wrong_owner", "test"])
+async def test_broker_lock_applies_to_free_links_and_direct_calls(live, change):
+    rows = live.store.rows
+    bank = rows["tkLiveBeneficiaries/broker"]
+    if change == "missing":
+        del rows["tkLiveBeneficiaries/broker"]
+    elif change == "replaced":
+        bank["approved"] = False
+    elif change == "wrong_owner":
+        bank["uid"] = "someone_else"
+    elif change == "test":
+        bank["mode"] = "test"
+    elif change == "paused":
+        rows["tk2AdminBrokers/broker"] = {"moneyPaused": True}
+    else:
+        rows["users/broker"]["approvalStatus"] = "pending"
+    rows["tk2Listings/home"]["fee"] = 0
+    for operation, auth, payload in [
+        (live.service.publish, BROKER, {"listingId": "home", "fee": 0, "title": "New title"}),
+        (live.service.history, BROKER, {"broker": True}),
+        (live.service.my_listings, BROKER, {}),
+        (live.service.complete, BROKER, {"visitId": "home", "code": "1234"}),
+        (live.service.begin, AUTH, request(0)),
+    ]:
+        with pytest.raises(FinanceError):
+            await operation(auth, payload)
+    assert not live.provider.sent
+    assert not any(path.startswith("tkLiveVisitSlots/") for path in rows)

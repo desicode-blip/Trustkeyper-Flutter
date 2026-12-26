@@ -1,5 +1,6 @@
 """Python port of agreement-approvals.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 
 
@@ -210,7 +211,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                 binary("!==", get(broker, "paused", False), True)
                 if truth(
                     _v20 := (
-                        binary("===", get(broker, "approvalStatus", False), "approved")
+                        await broker_approved(transaction, get(agreement, "brokerUid", False), broker, actor=auth)
                         if truth(
                             _v19 := chain_end(
                                 call(

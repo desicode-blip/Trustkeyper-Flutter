@@ -1,5 +1,6 @@
 """Python port of agreement-review.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 
 
@@ -696,9 +697,7 @@ def createAgreementReviewService(_arg43=UNDEFINED, *_extra):
                 (
                     _v53
                     if truth(_v53 := binary("!==", role, "broker"))
-                    else binary(
-                        "===", get(profile, "approvalStatus", False), "approved"
-                    )
+                    else await broker_approved(transaction, uid, profile)
                 )
                 if truth(
                     _v54 := (

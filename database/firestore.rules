@@ -15,10 +15,29 @@ service cloud.firestore {
         && currentUser().get('paused', false) != true;
     }
 
+    // The token audience is assigned by Firebase Auth. Only the production
+    // project has a Live Route service. Never trust client profile bank fields.
+    function usesLiveBank() {
+      return request.auth.token.get('aud', '') == 'trustkeyper';
+    }
+
+    function hasPayoutBank() {
+      let bank = get(/databases/$(database)/documents/tkLiveBeneficiaries/$(request.auth.uid)).data;
+      return bank.uid == request.auth.uid && bank.role == 'broker' && bank.mode == 'live'
+        && bank.approved == true && bank.ownershipVerified == true
+        && bank.get('verificationSuspended', false) == false
+        && bank.accountId.matches('^acc_[A-Za-z0-9]{1,64}$')
+        && bank.productId.matches('^acc_prd_[A-Za-z0-9]{1,64}$')
+        && bank.settlementAccountId.matches('^sa_[A-Za-z0-9]{1,64}$')
+        && (!exists(/databases/$(database)/documents/tk2AdminBrokers/$(request.auth.uid))
+          || get(/databases/$(database)/documents/tk2AdminBrokers/$(request.auth.uid)).data.get('moneyPaused', false) != true);
+    }
+
     function isBroker() {
       return signedIn()
         && currentUser().roles.hasAny(['broker'])
         && currentUser().approvalStatus == 'approved'
+        && (!usesLiveBank() || hasPayoutBank())
         && currentUser().get('paused', false) != true;
     }
 
@@ -361,11 +380,14 @@ service cloud.firestore {
     }
 
     // ---- TrustKeeper 2 (broker app + owner/tenant web). docs/TRUSTKEEPER2-BACKEND.md ----
-    // Any signed-in phone/email user may be a TK2 broker, owner or tenant; access
-    // is by uid fields on each document, not by the main app's users/{uid} roles.
+    // Production broker operations also require the server-verified payout record.
 
     function tk2Uid() {
       return request.auth.uid;
+    }
+
+    function brokerOwns(uid) {
+      return uid == tk2Uid() && (!usesLiveBank() || isBroker());
     }
 
     function tk2Unchanged(fields) {
@@ -378,14 +400,14 @@ service cloud.firestore {
 
     // Broker profile: name, phone, default token, contacts, account details.
     match /tk2Brokers/{uid} {
-      allow read, write: if signedIn() && tk2Uid() == uid;
+      allow read, write: if signedIn() && brokerOwns(uid);
 
       // Private data from the signed-in broker's phone. Only the record
       // owner can sync it. A tombstone contains no previous tenant details.
       match /{kind}/{id} {
         function owner() {
           return kind in ['tenants', 'managed', 'tasks'] && signedIn()
-            && tk2Uid() == uid && verifiedPhoneProof(request.auth.token.phone_number);
+            && brokerOwns(uid) && verifiedPhoneProof(request.auth.token.phone_number);
         }
         function validRecord(row) {
           return id.matches('^[A-Za-z0-9_-]{1,128}$')
@@ -422,12 +444,12 @@ service cloud.firestore {
     // The link locates an invite. The broker's selected recipient verifies
     // their identity before seeing its details or claiming it.
     match /tk2Invites/{id} {
-      allow get: if signedIn() && (resource.data.brokerUid == tk2Uid()
+      allow get: if signedIn() && (brokerOwns(resource.data.brokerUid)
         || resource.data.get('recipient', '') != ''
           && (resource.data.get('ownerUid', null) == tk2Uid()
             || resource.data.get('ownerUid', null) == null && tk2RecipientProof(resource.data.recipient)));
-      allow list: if signedIn() && resource.data.brokerUid == tk2Uid();
-      allow create: if signedIn() && request.resource.data.brokerUid == tk2Uid()
+      allow list: if signedIn() && brokerOwns(resource.data.brokerUid);
+      allow create: if signedIn() && brokerOwns(request.resource.data.brokerUid)
         && request.resource.data.keys().hasOnly(['brokerUid', 'brokerName', 'brokerPhone', 'houseName', 'ownerName', 'recipient', 'createdAt'])
         && request.resource.data.recipient is string && request.resource.data.recipient.size() <= 254
         && (request.resource.data.recipient.matches('^[+][1-9][0-9]{7,14}$')
@@ -441,25 +463,25 @@ service cloud.firestore {
         && (request.resource.data.get('listingId', null) == null
           || tk2BoundListing(request.resource.data.listingId, id, resource.data.brokerUid, tk2Uid()))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid', 'ownerName', 'listingId', 'updatedAt']);
-      allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow delete: if signedIn() && brokerOwns(resource.data.brokerUid);
     }
 
     // "Link to upload photos" (9 Dec 2026): the broker opens a drop for one
     // house; anyone with the link uploads photos to it in Storage (see
     // storage.rules tk2/drops). Only the broker reads it and marks photos taken.
     match /tk2PhotoDrops/{id} {
-      allow get, list: if signedIn() && resource.data.brokerUid == tk2Uid();
-      allow create: if signedIn() && request.resource.data.brokerUid == tk2Uid()
+      allow get, list: if signedIn() && brokerOwns(resource.data.brokerUid);
+      allow create: if signedIn() && brokerOwns(request.resource.data.brokerUid)
         && request.resource.data.keys().hasOnly(['brokerUid', 'listingId', 'title', 'seen', 'createdAt', 'expiresAt'])
         && request.resource.data.listingId is string && request.resource.data.listingId.size() <= 64
         && request.resource.data.title is string && request.resource.data.title.size() <= 120
         && request.resource.data.seen == []
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt < request.time + duration.value(8, 'd');
-      allow update: if signedIn() && resource.data.brokerUid == tk2Uid()
+      allow update: if signedIn() && brokerOwns(resource.data.brokerUid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])
         && request.resource.data.seen is list && request.resource.data.seen.size() <= 50;
-      allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow delete: if signedIn() && brokerOwns(resource.data.brokerUid);
     }
 
     // Public listing: only what tenants may see (tk2PublicPayload) + brokerUid,
@@ -487,8 +509,8 @@ service cloud.firestore {
           && a.get('linkedin', '') is string && a.get('linkedin', '').size() <= 200;
       }
       allow get: if true;
-      allow list: if signedIn() && resource.data.brokerUid == tk2Uid();
-      allow create: if signedIn() && request.resource.data.brokerUid == tk2Uid()
+      allow list: if signedIn() && brokerOwns(resource.data.brokerUid);
+      allow create: if signedIn() && brokerOwns(request.resource.data.brokerUid)
         && request.resource.data.keys().hasOnly(['brokerUid', 'brokerName', 'brokerPhone', 'name', 'phone', 'status', 'createdAt'])
         && request.resource.data.status == 'waiting'
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
@@ -498,10 +520,10 @@ service cloud.firestore {
           && request.resource.data.status == 'filled'
           && request.resource.data.filledAt == request.time
           && tenantAnswers(request.resource.data.answers))
-        || (signedIn() && resource.data.brokerUid == tk2Uid()
+        || (signedIn() && brokerOwns(resource.data.brokerUid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
           && request.resource.data.status in ['cancelled', 'taken']);
-      allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow delete: if signedIn() && brokerOwns(resource.data.brokerUid);
     }
 
     match /tk2Listings/{id} {
@@ -517,14 +539,14 @@ service cloud.firestore {
           && request.resource.data.ownerUid == tk2Uid() && invite.get('listingId', null) in [null, id];
       }
       allow get: if true;
-      allow list: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow list: if signedIn() && brokerOwns(resource.data.brokerUid);
       allow create: if signedIn() && publicOnly() && (
-        request.resource.data.brokerUid == tk2Uid()
+        brokerOwns(request.resource.data.brokerUid)
           && request.resource.data.get('ownerUid', null) == null && request.resource.data.get('inviteId', null) == null
         || request.resource.data.get('inviteId', null) is string && ownerOfInvite());
       allow update: if signedIn() && publicOnly() && tk2Unchanged(['brokerUid', 'ownerUid', 'inviteId'])
-        && (resource.data.brokerUid == tk2Uid() || request.resource.data.get('inviteId', null) is string && ownerOfInvite());
-      allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
+        && (brokerOwns(resource.data.brokerUid) || request.resource.data.get('inviteId', null) is string && ownerOfInvite());
+      allow delete: if signedIn() && brokerOwns(resource.data.brokerUid);
     }
 
     // The full listing for the broker (and the owner who added it): door no.,
@@ -538,18 +560,18 @@ service cloud.firestore {
         return inviteId is string && data.get('ownerUid', null) == tk2Uid()
           && tk2BoundInvite(tk2Invite(inviteId), data.brokerUid, tk2Uid());
       }
-      allow get: if signedIn() && (resource.data.brokerUid == tk2Uid() || inviteOwner(resource.data));
-      allow list: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow get: if signedIn() && (brokerOwns(resource.data.brokerUid) || inviteOwner(resource.data));
+      allow list: if signedIn() && brokerOwns(resource.data.brokerUid);
       allow create: if signedIn() && request.resource.data.brokerUid == listingDoc().brokerUid
         && request.resource.data.get('ownerUid', null) == listingDoc().get('ownerUid', null)
         && request.resource.data.get('inviteId', null) == listingDoc().get('inviteId', null)
-        && (request.resource.data.brokerUid == tk2Uid()
+        && (brokerOwns(request.resource.data.brokerUid)
           || !request.resource.data.keys().hasAny(['ownerContact']) && inviteOwner(request.resource.data)
             && getAfter(/databases/$(database)/documents/tk2Invites/$(request.resource.data.inviteId)).data.listingId == id);
       allow update: if signedIn() && tk2Unchanged(['brokerUid', 'ownerUid', 'inviteId'])
-        && (resource.data.brokerUid == tk2Uid()
+        && (brokerOwns(resource.data.brokerUid)
           || tk2Unchanged(['ownerContact']) && inviteOwner(resource.data));
-      allow delete: if signedIn() && resource.data.brokerUid == tk2Uid();
+      allow delete: if signedIn() && brokerOwns(resource.data.brokerUid);
     }
 
     // Payment intents, capture reservations and rate limits are server-owned.
@@ -566,11 +588,11 @@ service cloud.firestore {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
           && resource.data.status == 'booked' && request.resource.data.status in to;
       }
-      allow get: if signedIn() && tk2Uid() in [resource.data.brokerUid, resource.data.customerUid];
-      allow list: if signedIn() && (resource.data.brokerUid == tk2Uid() || resource.data.customerUid == tk2Uid());
+      allow get: if signedIn() && (resource.data.customerUid == tk2Uid() || brokerOwns(resource.data.brokerUid));
+      allow list: if signedIn() && (brokerOwns(resource.data.brokerUid) || resource.data.customerUid == tk2Uid());
       allow create: if false;
       allow update: if signedIn() && (
-        resource.data.brokerUid == tk2Uid() && ((resource.data.get('paymentVersion', 0) != 1 && onlyStatus(['cancelled', 'noShow']))
+        brokerOwns(resource.data.brokerUid) && ((resource.data.get('paymentVersion', 0) != 1 && onlyStatus(['cancelled', 'noShow']))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gatePass', 'updatedAt']))
         || resource.data.customerUid == tk2Uid() && resource.data.get('paymentVersion', 0) != 1 && (
           onlyStatus(['customerCancelled']) && request.time < resource.data.createdAt + duration.value(5, 'm')
@@ -589,7 +611,7 @@ service cloud.firestore {
     // Tenant journey per house (step, liked, details for the agreement).
     // id = <tenant uid>_<listing id>. The broker of the house can read it.
     match /tk2Trips/{id} {
-      allow get, list: if signedIn() && tk2Uid() in [resource.data.customerUid, resource.data.brokerUid];
+      allow get, list: if signedIn() && (resource.data.customerUid == tk2Uid() || brokerOwns(resource.data.brokerUid));
       allow create, update: if signedIn() && request.resource.data.customerUid == tk2Uid()
         && id == tk2Uid() + '_' + request.resource.data.listingId
         && request.resource.data.brokerUid == get(/databases/$(database)/documents/tk2Listings/$(request.resource.data.listingId)).data.brokerUid
@@ -604,7 +626,7 @@ service cloud.firestore {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
       }
       function mine() {
-        return resource.data.brokerUid == tk2Uid() || resource.data.tenantUid == tk2Uid()
+        return brokerOwns(resource.data.brokerUid) || resource.data.tenantUid == tk2Uid()
           || resource.data.get('verifiedOwnerUid', null) == tk2Uid();
       }
       function intendedOwner() {
@@ -630,7 +652,7 @@ service cloud.firestore {
       // Cloud deal creation is reserved for the backend payment workflow.
       allow create: if false;
       allow update: if signedIn() && (
-        resource.data.brokerUid == tk2Uid() && onlyKeys(['b', 'ownerName', 'ownerPhone', 'updatedAt'])
+        brokerOwns(resource.data.brokerUid) && onlyKeys(['b', 'ownerName', 'ownerPhone', 'updatedAt'])
         || resource.data.tenantUid == tk2Uid() && onlyKeys(['t', 'updatedAt']) && clientPart('t', tenantCompletionFields())
         || resource.data.get('verifiedOwnerUid', null) == tk2Uid() && onlyKeys(['o', 'updatedAt']) && clientPart('o', ownerCompletionFields())
         || resource.data.get('verifiedOwnerUid', null) == null && tk2Uid() != resource.data.tenantUid && tk2Uid() != resource.data.brokerUid
@@ -643,10 +665,10 @@ service cloud.firestore {
     // them (the team writes 'steps' and 'checked' from the console).
     match /tk2Playbooks/{slug} {
       allow get: if signedIn();
-      allow create: if signedIn() && request.resource.data.brokerUid == tk2Uid() && request.resource.data.checked == false
+      allow create: if signedIn() && brokerOwns(request.resource.data.brokerUid) && request.resource.data.checked == false
         && request.resource.data.steps is list && request.resource.data.steps.size() <= 30;
       allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['proposed', 'updatedAt'])
-        && request.resource.data.proposed.brokerUid == tk2Uid() && request.resource.data.proposed.steps.size() <= 30;
+        && brokerOwns(request.resource.data.proposed.brokerUid) && request.resource.data.proposed.steps.size() <= 30;
       allow delete, list: if false;
     }
 

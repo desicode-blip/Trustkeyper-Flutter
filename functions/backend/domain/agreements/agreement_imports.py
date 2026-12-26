@@ -1,5 +1,6 @@
 """Python port of agreement-imports.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 from backend.shared.crypto import createHash
 from backend.domain.accounts.verified_phone import verifiedPhone
@@ -340,11 +341,7 @@ def createAgreementImportService(_arg29=UNDEFINED, *_extra):
                         )
                         if truth(
                             _v34 := (
-                                binary(
-                                    "===",
-                                    get(person, "approvalStatus", False),
-                                    "approved",
-                                )
+                                await broker_approved(transaction, get(auth, "uid", False), person)
                                 if truth(
                                     _v33 := chain_end(
                                         call(

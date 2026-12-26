@@ -1,5 +1,6 @@
 """Python port of broker-updates.js; callable/data contracts preserved."""
 
+from backend.domain.accounts.broker_access import broker_approved
 from backend.shared.compat import *
 from backend.shared.crypto import createHash
 
@@ -144,9 +145,7 @@ async def deliverBrokerUpdate(
                                 ),
                             )
                         )
-                        else binary(
-                            "!==", get(profile, "approvalStatus", False), "approved"
-                        )
+                        else not await broker_approved(transaction, brokerUid, profile)
                     )
                 )
                 else binary("===", get(profile, "paused", False), True)

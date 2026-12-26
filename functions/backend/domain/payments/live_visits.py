@@ -13,7 +13,7 @@ def destination(document, broker):
     row = record(document)
     require(row.get("mode") == "live" and row.get("approved") is True
             and row.get("uid") == broker and row.get("role") == "broker"
-            and row.get("ownershipVerified") is True,
+            and row.get("ownershipVerified") is True and not row.get("verificationSuspended"),
             "The broker must finish verified Route onboarding before taking payments.")
     target = {k: row.get(k) for k in ("role", "uid", "accountId", "productId", "settlementAccountId")}
     validate_destination(target)
@@ -73,8 +73,16 @@ class LiveVisits(VisitPaymentService):
             return {"verified": True}
         return await self.store.transaction(activate)
 
+    async def broker_tools(self, uid):
+        async def read(tx):
+            await live_onboarding.eligible(tx, uid)
+            return destination(await tx.get("tkLiveBeneficiaries/" + reference(uid)), uid)
+        return await self.store.transaction(read)
+
     async def history(self, auth, data):
         uid, _ = self.identity(auth)
+        if data.get("broker") is True:
+            await self.broker_tools(uid)
         rows = await self.store.history(uid, data.get("broker") is True)
         return {"visits": [{"visitId": key, "at": row.get("at"),
                             "status": row.get("status"), "fee": row.get("fee")}
@@ -82,6 +90,7 @@ class LiveVisits(VisitPaymentService):
 
     async def my_listings(self, auth, data):
         uid, _ = self.identity(auth)
+        await self.broker_tools(uid)
         rows = await self.store.listings(uid)
         return {"listings": [{"listingId": key, "title": row["title"], "fee": row["fee"]}
                               for key, row in rows if row.get("active") is True
@@ -110,10 +119,9 @@ class LiveVisits(VisitPaymentService):
             old = record(await tx.get(path))
             require(not old or old.get("brokerUid") == uid, "This listing belongs to another broker.",
                     "permission-denied")
-            if data.get("active", True) is True:
-                await live_onboarding.eligible(tx, uid)
-                destination(await tx.get("tkLiveBeneficiaries/" + reference(uid)), uid)
-            else:
+            await live_onboarding.eligible(tx, uid)
+            destination(await tx.get("tkLiveBeneficiaries/" + reference(uid)), uid)
+            if data.get("active", True) is not True:
                 require(old, "Listing unavailable.")
             fields = {"title": title.strip(), "fee": fee, "brokerUid": uid,
                       "active": data.get("active", True) is True, "updatedAtMs": self.now()}
@@ -143,11 +151,10 @@ class LiveVisits(VisitPaymentService):
             require(row.get("active") is True and broker != uid, "Use a separate tenant account.")
             require(type(row.get("fee")) is int and row["fee"] * 100 == expected,
                     "The fee changed. Review the listing before paying.")
-            if expected:
-                check_fee(expected)
-                target = destination(await self.store.read("tkLiveBeneficiaries/" + broker), broker)
-                require(await check_destination(self.provider, target) == "verified_provider_destination",
-                        "The broker payment destination is not ready.")
+            check_fee(expected)
+            target = await self.broker_tools(broker)
+            require(await check_destination(self.provider, target) == "verified_provider_destination",
+                    "The broker payment destination is not ready.")
         return await super().begin(auth, {**data, "_verified": target, "_payer": uid})
 
     async def reservation_fields(self, tx, listing, data, payment_id):
@@ -163,20 +170,20 @@ class LiveVisits(VisitPaymentService):
             booked = record(await tx.get("tk2Visits/" + previous["paymentId"]))
             require(old.get("state") == "abandoned" or booked.get("status") in (
                 "customerCancelled", "cancelled"), "Check your existing booking before paying again.")
-        if not amount:
-            tx.set(slot_path, {"paymentId": payment_id})
-            return {}
         target = destination(await tx.get("tkLiveBeneficiaries/" + broker), broker)
         await live_onboarding.eligible(tx, broker)
         check_fee(amount)
         require(target == data["_verified"] and not await money_paused(tx, broker),
                 "This broker cannot receive payments right now.")
         tx.set(slot_path, {"paymentId": payment_id})
+        if not amount:
+            return {}
         tx.set("tkLiveVisitQueue/" + payment_id, {"dueAtMs": self.now() + 300000, "kind": "capture"})
         return {"route": target}
 
     async def complete(self, auth, data):
-        self.identity(auth)
+        uid, _ = self.identity(auth)
+        await self.broker_tools(uid)
         identifier(data.get("visitId"))
         visit = record(await self.store.read("tk2Visits/" + data["visitId"]))
         require(visit.get("paymentMode") in ("live", "free"), "Visit unavailable.")
@@ -189,6 +196,8 @@ class LiveVisits(VisitPaymentService):
         visit = record(await self.store.read("tk2Visits/" + ref))
         require(visit.get("paymentMode") in ("live", "free") and uid in
                 (visit.get("brokerUid"), visit.get("customerUid")), "Visit unavailable.", "permission-denied")
+        if uid == visit["brokerUid"]:
+            await self.broker_tools(uid)
         fields = ("status", "fee", "amountPaise", "paymentStatus", "brokerAbsence", "at",
                   "refundStatus", "refundAmountPaise", "settlementStatus", "brokerEntitlementPaise",
                   "commissionPaise", "penaltyVisit", "penaltyVisitOwed", "remainingPenaltyVisits")
