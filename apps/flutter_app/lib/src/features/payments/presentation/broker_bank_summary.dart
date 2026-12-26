@@ -44,7 +44,7 @@ class BankStatus {
       'verified' => 'Ready to receive visit payouts.',
       'profile' => 'You can add a bank account after broker approval.',
       'pending' =>
-        'Razorpay is verifying your bank. Payouts will start after verification.',
+        'Razorpay is verifying your bank. Refresh here to check when your broker tools unlock.',
       'changing' =>
         'We are waiting for confirmation of the change. Payouts are paused.',
       'review' =>

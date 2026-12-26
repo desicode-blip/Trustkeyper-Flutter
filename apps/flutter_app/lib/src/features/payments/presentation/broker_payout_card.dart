@@ -120,7 +120,7 @@ class _PayoutState extends State<BrokerPayoutCard>
     final register = state == 'register' || state == 'addRole';
     final needsHelp = info.submitted && !editable && !bank;
     final explanation = changing
-        ? 'Enter your new account under the same legal name. Paid visits and payouts pause until Razorpay verifies the replacement. Submit within 15 minutes of phone sign-in.'
+        ? 'Enter your new account under the same legal name. Broker tools and payouts lock until Razorpay verifies the replacement. Submit within 15 minutes of phone sign-in.'
         : switch (state) {
             'register' =>
               'Enter your full name to request a broker profile. TrustKeyper reviews the profile before you can add a bank.',

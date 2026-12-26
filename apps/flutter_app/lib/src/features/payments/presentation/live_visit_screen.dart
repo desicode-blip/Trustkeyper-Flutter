@@ -93,8 +93,11 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       title.text = listing!['title'] as String;
       fee.text = listing!['fee'].toString();
     }
-    await history();
-    if (broker) await checkBank();
+    if (broker) {
+      await checkBank();
+    } else {
+      await history();
+    }
   }
 
   int bankRevision = 0;
@@ -148,7 +151,13 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       bank = {'state': 'error'};
       rethrow;
     }
-    if (!widget.bankOnly) await loadListings();
+    if (!widget.bankOnly && bank?['state'] == 'verified') {
+      await loadListings();
+      await history();
+    } else {
+      saved = [];
+      visits = [];
+    }
   }
 
   Future<void> loadListings() async {
@@ -172,8 +181,11 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       bank = null;
       selectListing(null);
     });
-    await history();
-    if (broker) await checkBank();
+    if (broker) {
+      await checkBank();
+    } else {
+      await history();
+    }
   }
 
   Future<void> history() async {
@@ -447,9 +459,12 @@ class _LiveVisitState extends State<LiveVisitScreen> {
             sent = false;
             pin.clear();
           }),
-      ] else if (widget.bankOnly)
-        bankCard()
-      else if (receipt != null)
+      ] else if (widget.bankOnly ||
+          (broker && bank?['state'] != 'verified')) ...[
+        bankCard(),
+        if (!widget.embedded && widget.listingId.isEmpty)
+          button('My bookings', () => switchRole(false)),
+      ] else if (receipt != null)
         ...details(receipt!)
       else ...[
         if (widget.listingId.isEmpty && !widget.embedded)

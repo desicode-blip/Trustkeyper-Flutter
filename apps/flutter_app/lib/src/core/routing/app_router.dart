@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../features/broker/presentation/broker_access_gate.dart';
 import '../../features/broker/presentation/broker_desk_gate.dart';
 import '../widgets/session_bound_screen.dart';
 import '../../features/agreement_approvals/presentation/recipient_approval_screen.dart';
@@ -42,7 +43,7 @@ import '../../features/tenancy/tenancy_picker_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
-  routes: [
+  routes: protectBrokerRoutes([
     GoRoute(
       path: '/listing/:id',
       builder: (context, state) =>
@@ -183,6 +184,9 @@ final appRouter = GoRouter(
       builder: (context, state) {
         final user = FirebaseAuthService.instance.currentUser;
         if (kIsWeb) return const BrokerDeskGate();
+        if (liveBrokerAccessRequired) {
+          return const BrokerShell(approvalPending: false);
+        }
         return BrokerApprovalScreen(
           phoneVerified: user?.phoneNumber?.isNotEmpty == true,
           emailVerified: user?.emailVerified == true,
@@ -283,7 +287,7 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/broker/bank',
       builder: (context, state) => SessionBoundScreen(
-        child: const bool.fromEnvironment('TK2_LIVE_VISITS')
+        child: liveBrokerAccessRequired
             ? const LiveVisitScreen(
                 listingId: '',
                 embedded: true,
@@ -363,7 +367,7 @@ final appRouter = GoRouter(
       builder: (context, state) =>
           const AdminAccessGate(child: AdminDashboardScreen()),
     ),
-  ],
+  ]),
 );
 
 /// "Onboard property" journey (choose → send link to owner / add manually →

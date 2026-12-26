@@ -9,11 +9,13 @@ class ApprovedBrokerNavigation extends StatelessWidget {
     required this.onSelected,
     this.labels = defaultLabels,
     this.icons,
+    this.locked = const {},
     super.key,
   });
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final List<String> labels;
+  final Set<int> locked;
 
   /// Icon file names (assets/design/nav-NAME.svg); defaults to the labels.
   final List<String>? icons;
@@ -50,19 +52,24 @@ class ApprovedBrokerNavigation extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: List.generate(labels.length, (index) {
+            final disabled = locked.contains(index);
             final selected = index == selectedIndex;
             final color = selected ? AppColors.primaryDark : AppColors.muted;
             return Expanded(
               flex: labels[index].length > 7 ? 13 : 10,
               child: Semantics(
                 selected: selected,
+                enabled: !disabled,
+                hint: disabled
+                    ? "Locked until broker and bank verification"
+                    : null,
                 button: true,
                 child: Material(
                   color: selected ? AppColors.primarySoft : Colors.transparent,
                   borderRadius: BorderRadius.circular(26),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(26),
-                    onTap: () => onSelected(index),
+                    onTap: disabled ? null : () => onSelected(index),
                     child: Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: compact ? 1 : 4,
@@ -71,15 +78,22 @@ class ApprovedBrokerNavigation extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SvgPicture.asset(
-                            'assets/design/nav-${(icons ?? labels)[index].toLowerCase()}.svg',
-                            width: 24,
-                            height: 24,
-                            colorFilter: ColorFilter.mode(
-                              color,
-                              BlendMode.srcIn,
+                          if (disabled)
+                            const Icon(
+                              Icons.lock_outline,
+                              size: 24,
+                              color: AppColors.disabled,
+                            )
+                          else
+                            SvgPicture.asset(
+                              'assets/design/nav-${(icons ?? labels)[index].toLowerCase()}.svg',
+                              width: 24,
+                              height: 24,
+                              colorFilter: ColorFilter.mode(
+                                color,
+                                BlendMode.srcIn,
+                              ),
                             ),
-                          ),
                           const SizedBox(height: 3),
                           FittedBox(
                             fit: BoxFit.scaleDown,

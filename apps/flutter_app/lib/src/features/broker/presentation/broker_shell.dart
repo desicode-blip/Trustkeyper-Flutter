@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import 'approved_broker_home.dart';
+import 'broker_access_gate.dart';
 import '../../payments/presentation/live_visit_screen.dart';
 import '../../payments/data/live_visit_gateway.dart';
 import '../../payments/presentation/broker_bank_summary.dart';
@@ -63,8 +64,6 @@ class _BrokerShellState extends State<BrokerShell> {
   FirebaseBrokerPropertyRepository? recordPropertyRepository;
   DocumentRequests? recordDocuments;
   AccountGateway? accountGateway;
-  Future<LiveRow>? bankStatus;
-  String? bankUid;
 
   Future<void> openPayouts({bool visits = false, bool edit = false}) async {
     await Navigator.of(context).push(
@@ -77,7 +76,7 @@ class _BrokerShellState extends State<BrokerShell> {
         ),
       ),
     );
-    if (mounted) setState(() => bankStatus = null);
+    if (mounted) BrokerAccess.of(context)?.refresh();
   }
 
   @override
@@ -163,51 +162,20 @@ class _BrokerShellState extends State<BrokerShell> {
           );
           unawaited(push!.start());
         }
-        if (!const bool.fromEnvironment('TK2_LIVE_VISITS') ||
-            widget.repository != null) {
-          return tabs(profile, approvalPending, null);
-        }
-        final uid = FirebaseAuth.instance.currentUser?.uid;
-        if (uid != bankUid || approvalPending) {
-          bankUid = uid;
-          bankStatus = null;
-        }
-        return FutureBuilder<LiveRow>(
-          key: ValueKey(uid),
-          future: approvalPending || uid == null
-              ? null
-              : (bankStatus ??= LiveVisitGateway(uid).payoutStatus()),
-          builder: (context, result) => tabs(
-            profile,
-            approvalPending,
-            approvalPending
-                ? {'state': 'profile'}
-                : result.hasError
-                ? {'state': 'error'}
-                : result.data ?? {'state': 'loading'},
-            refreshing:
-                result.connectionState == ConnectionState.waiting &&
-                result.hasData,
-          ),
-        );
+        final access = BrokerAccess.of(context);
+        return tabs(profile, approvalPending, access?.bank);
       },
     );
   }
 
-  Widget tabs(
-    BrokerProfile profile,
-    bool approvalPending,
-    LiveRow? bank, {
-    bool refreshing = false,
-  }) {
+  Widget tabs(BrokerProfile profile, bool approvalPending, LiveRow? bank) {
     final live = bank != null;
     final bankCard = bank == null
         ? null
         : BrokerBankSummary(
             bank: bank,
-            refreshing: refreshing,
             open: () => openPayouts(edit: BankStatus(bank).submitted),
-            refresh: () => setState(() => bankStatus = null),
+            refresh: BrokerAccess.of(context)?.refresh,
           );
     final visitLink = ListTile(
       leading: const Icon(Icons.event_available_outlined),
@@ -337,7 +305,9 @@ class _BrokerShellState extends State<BrokerShell> {
       bottomNavigationBar: ApprovedBrokerNavigation(
         selectedIndex: selectedIndex,
         onSelected: (index) => setState(() {
-          if (index == 3 && selectedIndex != 3) bankStatus = null;
+          if (index == 3 && selectedIndex != 3) {
+            BrokerAccess.of(context)?.refresh();
+          }
           selectedIndex = index;
         }),
       ),
