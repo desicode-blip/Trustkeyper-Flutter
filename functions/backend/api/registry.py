@@ -21,6 +21,7 @@ from backend.api import (
     properties,
     reminders,
     repairs,
+    route_webhook,
     tenancy,
     tk2,
     visit_payments,
@@ -49,6 +50,7 @@ MODULES = (
 def endpoints():
     result = live_finance.endpoints(os.environ)
     result.update(live_visits.endpoints(os.environ))
+    result.update(route_webhook.endpoints(os.environ))
     for module in MODULES:
         # Never publish Test checkout, synthetic ledger tools or their timers
         # into production. Existing deployed functions require separate review.

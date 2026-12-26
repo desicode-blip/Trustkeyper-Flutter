@@ -1,8 +1,37 @@
 """Server-only Firestore queries for Live visits."""
+import asyncio
+from weakref import WeakValueDictionary
+
+from google.api_core.exceptions import AlreadyExists
+
+from backend.domain.payments.route_events import INBOX
+from backend.infrastructure.firebase.firestore import getFirestore
 from backend.infrastructure.repositories.records import RecordRepository
 
 
+class RouteInbox:
+    # The Firebase runtime shares one event loop per instance. Serialize
+    # concurrent notifications for one account here to reduce contention.
+    # Across instances the create-only precondition remains authoritative.
+    _locks = WeakValueDictionary()
+
+    async def create_hint(self, path, data):
+        key = (asyncio.get_running_loop(), path)
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            try:
+                await getFirestore().doc(path).raw.create(data, timeout=3, retry=None)
+                return True
+            except AlreadyExists:
+                return False
+
+
 class LiveVisitRecords(RecordRepository):
+    async def route_hints(self, now):
+        queue = self.database.collection(INBOX.rstrip("/"))
+        rows = await queue.where("dueAtMs", "<=", now).orderBy("dueAtMs").limit(4).get()
+        return [doc.id for doc in rows.docs]
+
     async def due(self, now):
         queue = self.database.collection("tkLiveVisitQueue")
         jobs = await queue.where("dueAtMs", "<=", now).orderBy("dueAtMs").limit(8).get()

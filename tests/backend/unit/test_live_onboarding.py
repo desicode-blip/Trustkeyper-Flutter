@@ -374,7 +374,10 @@ async def test_account_without_product_is_retained_and_can_recover_without_post(
 
     x.provider.create_linked = partial
     initial = await x.service.onboard(LOGIN, FORM)
-    assert initial["state"] == "review" and "product reference" in initial["reason"]
+    assert initial == {"state": "pending", "canEdit": False}
+    x.clock[0] += 900000
+    review = await x.service.bank_status(LOGIN, {})
+    assert review["state"] == "review" and "product reference" in review["reason"]
     with pytest.raises(FinanceError):
         await x.service.onboard(LOGIN, FORM)
 

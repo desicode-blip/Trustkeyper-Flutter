@@ -7,6 +7,7 @@ import uuid
 from backend.domain.admin.holds import money_paused
 from backend.domain.payments.finance.live_review import check_destination, provider_id
 from backend.domain.payments.finance.model import require, reference, record
+from backend.domain.payments.route_events import INBOX, REQUESTS, request_reference
 from backend.domain.payments.visit_payments import VisitPaymentError
 
 
@@ -85,12 +86,19 @@ async def submit(service, auth, data):
         row = {"state": "sending", "digest": digest, "operation": old["operation"] if retry else str(uuid.uuid4()),
                "last2": data["number"][-2:], "consentedAtMs": now, "retryAtMs": now + 60000,
                "retry": retry, "attempts": old.get("attempts", 0) + 1}
+        operation = row["operation"]
+        row["routingDigest"] = routing_digest(service, operation, data["ifsc"])
+        lookup = REQUESTS + request_reference(operation)
+        existing = record(await tx.get(lookup))
+        binding = {"operation": operation, "uid": uid}
+        require(not existing or existing == binding, "Registration reference conflict.")
+        tx.set(lookup, binding)
         tx.set(path, row)
         return row
 
     row = await service.store.transaction(reserve)
     operation = row["operation"]
-    ref = "tk" + operation.replace("-", "")[:18]
+    ref = request_reference(operation)
     try:
         result = await service.provider.create_linked({**body, "reference_id": ref}, operation)
     except VisitPaymentError as exc:
@@ -111,12 +119,23 @@ async def submit(service, auth, data):
     product_id = record(result.get("product_config")).get("id")
     if isinstance(product_id, str) and re.fullmatch(r"acc_prd_[a-zA-Z0-9]{1,64}", product_id):
         candidate["candidateProductId"] = product_id
-    candidate["routingDigest"] = routing_digest(service, operation, data["ifsc"])
+    # Preserve the settlement reference before the first provider lookup.
+    # A masked number and verification status still require fresh validation.
+    entries = record(record(result.get("product_config")).get("active_configuration")).get("settlement_accounts")
+    if isinstance(entries, list) and len(entries) == 1:
+        bank = record(entries[0])
+        bank_id = bank.get("id")
+        if (bank.get("method") == "bank_account" and isinstance(bank_id, str)
+                and re.fullmatch(r"sa_[A-Za-z0-9]{1,64}", bank_id)):
+            candidate["candidateSettlementAccountId"] = bank_id
 
     async def checkpoint(tx):
         current = record(await tx.get(path))
         require(current.get("operation") == operation and current.get("candidateAccountId", account_id) == account_id,
                 "Registration changed. Refresh the status.")
+        for field in ("candidateProductId", "candidateSettlementAccountId"):
+            require(field not in candidate or current.get(field, candidate[field]) == candidate[field],
+                    "Registration changed. Refresh the status.")
         if not current.get("target"):
             tx.update(path, candidate)
 
@@ -133,9 +152,18 @@ def failure(message):
     return {"state": "review", "reason": message}
 
 
+def product_problem(state):
+    if state == "rejected":
+        return {"state": "rejected", "canEdit": False,
+                "reason": "Razorpay declined the linked account. Contact TrustKeyper before submitting again."}
+    if state == "needs_clarification":
+        return failure("Razorpay needs more information for this account. Contact TrustKeyper to check what is missing.")
+    return None
+
+
 async def match_registration(service, uid, phone, path, row, created):
     account_id = provider_id(row["candidateAccountId"], "acc")
-    ref = "tk" + row["operation"].replace("-", "")[:18]
+    ref = request_reference(row["operation"])
     account = await service.provider.account(account_id)
     if not (account.get("id") == account_id and account.get("reference_id") == ref
             and account.get("type") == "route" and matches_phone(account.get("phone"), phone)
@@ -148,7 +176,14 @@ async def match_registration(service, uid, phone, path, row, created):
     if row.get("candidateProductId") and product_id != row["candidateProductId"]:
         return failure("The Route product no longer matches the original registration.")
     if not product_id:
-        return failure("Razorpay has not supplied the Route product reference. Ask support to check the account link.")
+        hint = record(await service.store.read(INBOX + account_id))
+        if hint.get("mode") == "live":
+            product_id = hint.get("productId")
+    if not product_id:
+        if row.get("routingDigest") and 0 <= service.now() - row.get("consentedAtMs", 0) < 900000:
+            return {"state": "pending", "canEdit": False}
+        return failure("TrustKeyper is waiting for the Razorpay Route product reference. "
+                       "Refresh status or contact support. Do not register again.")
     product_id = provider_id(product_id, "acc_prd")
     banks = record(product.get("active_configuration")).get("settlement_accounts")
     if not banks:
@@ -156,8 +191,16 @@ async def match_registration(service, uid, phone, path, row, created):
         require(product.get("id") == product_id and product.get("account_id") == account_id
                 and product.get("product_name") == "route", "Route product mismatch.")
         banks = record(product.get("active_configuration")).get("settlement_accounts")
+    if not banks:
+        issue = product_problem(product.get("activation_status"))
+        if issue:
+            return issue
+        if product.get("activation_status") in ("under_review", "requested"):
+            return {"state": "pending", "canEdit": False}
     if not isinstance(banks, list) or len(banks) != 1 or record(banks[0]).get("method") != "bank_account":
         return failure("Razorpay did not return one settlement bank account. Contact TrustKeyper to check the link.")
+    if row.get("candidateSettlementAccountId", banks[0].get("id")) != banks[0].get("id"):
+        return failure("The settlement bank changed during verification. Contact TrustKeyper.")
     details = record(banks[0].get("bank_account"))
     code = details.get("code")
     if (not str(details.get("account_number", "")).endswith(row["last2"])
@@ -172,7 +215,12 @@ async def match_registration(service, uid, phone, path, row, created):
         await eligible(tx, uid)
         current = record(await tx.get(path))
         assigned = record(await tx.get("tkLiveRouteOwners/" + account_id))
-        require(current == row and not assigned and not await tx.get("tkLiveBeneficiaries/" + uid)
+        if current.get("operation") == row["operation"] and current.get("target") == target:
+            return current
+        # The worker can fill in exactly this product while the status request
+        # is waiting for the provider. No other concurrent edits are accepted.
+        enriched = {**row, "candidateProductId": product_id, "state": "matching"}
+        require(current in (row, enriched) and not assigned and not await tx.get("tkLiveBeneficiaries/" + uid)
                 and not await tx.get("tkLiveBrokerReviews/" + uid),
                 "This payout account needs independent review.")
         fields = {"state": "pending", "target": target, "reference": ref, "accountId": account_id}
@@ -240,6 +288,9 @@ async def status(service, auth, *, created=None):
         return {**response, "state": "pending", "canEdit": False}
     if result != "verified_provider_destination":
         await suspend_access()
+        issue = product_problem(result.removeprefix("product_"))
+        if issue:
+            return {**response, **issue}
         if result in ("bank_review", "bank_rejected", "product_review"):
             return {**response, "state": "rejected" if result == "bank_rejected" else "pending",
                     "canEdit": result != "product_review" and row["state"] in ("pending", "bank_pending")}

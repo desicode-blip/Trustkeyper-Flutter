@@ -102,6 +102,8 @@ async def check_destination(provider, row, *, account=None):
     product = await provider.product(account_id, provider_id(product_id, "acc_prd"))
     require(product.get("id") == product_id and product.get("account_id") == account_id
             and product.get("product_name") == "route", "Route product mismatch.")
+    if product.get("activation_status") in ("rejected", "needs_clarification"):
+        return "product_" + product["activation_status"]
     if product.get("activation_status") != "activated":
         return "product_review"
     entries = record(product.get("active_configuration")).get("settlement_accounts")

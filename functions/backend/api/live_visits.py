@@ -1,4 +1,5 @@
 """Production-only visit callable and private scheduler, separate from Test finance."""
+import asyncio
 import os
 from functools import cache
 
@@ -7,6 +8,7 @@ from backend.api.tk2_environment import PRODUCTION, target
 from backend.api.transport import Endpoint, onCall
 from backend.domain.payments.finance.model import FinanceError, require
 from backend.domain.payments.live_recovery import reconcile
+from backend.domain.payments.route_events import recover
 from backend.domain.payments.live_visits import LiveVisits
 from backend.domain.payments.visit_payments import VisitPaymentError, record
 from backend.domain.tk2.tk2 import Tk2Error
@@ -51,6 +53,11 @@ async def worker(_):
         print("Live visit network, credentials and Route reads verified.", flush=True)
     for ref in jobs:
         await reconcile(visits, ref)
+    # No outbound calls in the public webhook. Resolve missing account
+    # references here using the existing restricted production network.
+    if os.getenv("TK_ROUTE_RECOVERY") == "enabled":
+        accounts = await visits.store.route_hints(visits.now())
+        await asyncio.gather(*(recover(visits, account) for account in accounts))
 
 
 @cache
