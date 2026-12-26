@@ -30,13 +30,13 @@ def application(data, phone, *, replacing=False):
     def field(key, pattern):
         value = data.get(key)
         require(isinstance(value, str) and re.fullmatch(pattern, value),
-                "Check your name, email, PAN, IFSC and account details.", "invalid-argument")
+                "Check your name, email, IFSC and account details.", "invalid-argument")
         return value
 
     require(data.get("consent") is True and re.fullmatch(r"\+91[6-9]\d{9}", phone),
             "Use your verified Indian mobile number and accept the Route terms.")
-    name = field("name", r"[A-Za-z][A-Za-z .'-]{1,99}")
-    bank = field("number", r"[0-9]{6,20}")
+    name = field("name", r"[A-Za-z][A-Za-z .'-]{3,199}")
+    bank = field("number", r"[0-9]{5,20}")
     require(bank == data.get("confirmNumber"), "Account numbers must match.", "invalid-argument")
     body = {"tnc_accepted": True, "settlement_accounts": [
         {"method": "bank_account", "bank_account": {
@@ -47,9 +47,10 @@ def application(data, phone, *, replacing=False):
         return body
     email = field("email", r"[^\s@]{1,64}@[a-zA-Z0-9.-]{1,150}\.[A-Za-z]{2,24}")
     require(not email.lower().endswith((".test", ".invalid")), "Use your business email.")
+    # Route's field specification reserves legal_info.pan for company PANs.
+    # Construct an allowlisted individual request even for legacy app versions.
     return {**body, "type": "route", "business_type": "individual",
-            "email": email, "phone": phone, "legal_business_name": name,
-            "legal_info": {"pan": field("pan", r"[A-Z]{3}P[A-Z][0-9]{4}[A-Z]")}}
+            "email": email, "phone": phone, "legal_business_name": name}
 
 
 def fresh_login(auth, now):
@@ -74,6 +75,7 @@ async def submit(service, auth, data):
         require(not await tx.get("tkLiveBeneficiaries/" + uid)
                 and not await tx.get("tkLiveBrokerReviews/" + uid),
                 "Your account is already linked or under review. Check payout status.")
+        require(old.get("state") != "review", "Your payout registration needs support review.")
         require(not old.get("accountId"), "Your request was submitted. Check payout status.")
         require(now >= old.get("retryAtMs", 0), "Wait a minute, then check payout status.")
         require(old.get("attempts", 0) < 6, "Contact support to review the previous attempts.")
@@ -92,11 +94,12 @@ async def submit(service, auth, data):
     try:
         result = await service.provider.create_linked({**body, "reference_id": ref}, operation)
     except VisitPaymentError as exc:
-        if exc.code == "invalid-argument" and not row["retry"]:
+        if exc.code in ("invalid-argument", "already-exists", "failed-precondition") and not row["retry"]:
             async def reject(tx):
                 current = record(await tx.get(path))
                 if current == row:
-                    tx.update(path, {"state": "correction"})
+                    state = "review" if exc.code == "already-exists" else "correction"
+                    tx.update(path, {"state": state})
             await service.store.transaction(reject)
         raise
     require(result.get("reference_id") == ref and result.get("type") == "route"

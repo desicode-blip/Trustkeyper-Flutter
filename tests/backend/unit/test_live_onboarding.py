@@ -34,6 +34,8 @@ def applicant(live):
 
     async def create(body, operation):
         assert body["tnc_accepted"] and body["phone"] == LOGIN["token"]["phone_number"]
+        assert body["business_type"] == "individual"
+        assert not {"pan", "legal_info", "stakeholder", "confirmNumber"} & body.keys()
         live.calls.append((body["reference_id"], operation))
         if live.lost:
             raise VisitPaymentError("unavailable", "Timed out")
@@ -68,7 +70,7 @@ async def test_pending_verified_then_paused(applicant):
     assert not x.provider.sent
 
 
-@pytest.mark.parametrize("change", [{"confirmNumber": "11"}, {"pan": "bad"}, {"consent": False}, {"ifsc": ""}])
+@pytest.mark.parametrize("change", [{"confirmNumber": "11"}, {"name": "A B"}, {"consent": False}, {"ifsc": ""}])
 async def test_invalid_never_submits(applicant, change):
     with pytest.raises(FinanceError):
         await applicant.service.onboard(LOGIN, {**FORM, **change})
@@ -255,3 +257,56 @@ async def test_concurrent_edits_submit_once(editable):
                                    return_exceptions=True)
     assert x.changes == 1 and sum(isinstance(result, FinanceError) for result in results) == 1
     assert not x.store.rows[DEST]["approved"]
+
+
+async def test_individual_registration_without_pan_and_legacy_input_filtering(applicant):
+    from backend.domain.payments.live_onboarding import application
+
+    new = {key: value for key, value in FORM.items() if key != "pan"}
+    expected = application(new, applicant.phone)
+    assert expected == application({**FORM, "legal_info": {"pan": FORM["pan"]}}, applicant.phone)
+    assert set(expected) == {"type", "tnc_accepted", "email", "phone", "business_type",
+                             "legal_business_name", "settlement_accounts"}
+    assert (await applicant.service.onboard(LOGIN, new))["state"] == "pending"
+
+
+@pytest.mark.parametrize("status,field,reason,tip", [
+    (400, "settlement_accounts[0].bank_account.code", "", "IFSC"),
+    (400, "legal_info.pan", "", "individual registration"),
+    (400, "business_type", "", "individual broker"),
+    (400, "email", "", "email"),
+    (422, "settlement_accounts[0].bank_account.beneficiary_name", "", "holder name"),
+    (400, "other", "feature_not_enabled", "Route access"),
+    (409, "other", "", "conflict"),
+    (403, "other", "", "did not authorize"),
+    (500, "other", "", "did not confirm"),
+])
+async def test_registration_errors_use_safe_messages(applicant, status, field, reason, tip, caplog):
+    from backend.infrastructure.payments.visit_transport import VisitTransport
+
+    async def fake(url, options):
+        assert url == "https://api.razorpay.com/v2/accounts" and options["method"] == "POST"
+        return {"ok": False, "status": status, "json": lambda: {"error": {
+            "description": FORM["number"], "field": field, "reason": reason,
+            "metadata": {"sensitive": FORM["email"]}}}}
+
+    transport = VisitTransport()
+    transport.key_id, transport.key_secret, transport.fetcher = "fixture", "fixture", fake
+
+    async def create(body, operation):
+        return await transport.request("accounts", version="v2", body=body)
+
+    applicant.provider.create_linked = create
+    with pytest.raises(VisitPaymentError) as exc:
+        await applicant.service.onboard(LOGIN, FORM)
+    assert tip in exc.value.message
+    assert FORM["number"] not in exc.value.message and FORM["email"] not in exc.value.message
+    assert FORM["number"] not in caplog.text and FORM["email"] not in caplog.text
+    if field == "legal_info.pan":
+        assert "route.registration.invalid.pan" in caplog.text
+    state = (await applicant.service.bank_status(LOGIN, {}))["state"]
+    assert state == ("sending" if status == 500 else "review" if status == 409 else "correction")
+    if status == 409:
+        applicant.clock[0] += 61000
+        with pytest.raises(FinanceError, match="support review"):
+            await applicant.service.onboard(LOGIN, FORM)

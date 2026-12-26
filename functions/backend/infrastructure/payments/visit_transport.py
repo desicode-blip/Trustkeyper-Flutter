@@ -2,9 +2,57 @@
 
 import base64
 import json
+import logging
 from urllib.parse import urlencode
 
 from backend.domain.payments.visit_payments import RefundAccessDenied, VisitPaymentError
+
+
+def registration_error(response):
+    """Map provider errors to fixed messages. Never expose the provider's raw values."""
+    if response.get("status") == 409:
+        return VisitPaymentError("already-exists",
+            "Razorpay reported a registration conflict. Contact TrustKeyper before trying again.")
+    if response.get("status") in (401, 403):
+        return VisitPaymentError("failed-precondition",
+            "Razorpay did not authorize TrustKeyper to register this account. Contact support.")
+    if response.get("status") not in (400, 422):
+        return VisitPaymentError("unavailable",
+            "Razorpay did not confirm registration. Check payout status before retrying.")
+    try:
+        error = response["json"]()["error"]
+        field = str(error.get("field", "")).split(".")[-1]
+        reason = str(error.get("reason", ""))
+        description = str(error.get("description", "")).lower()
+    except (LookupError, TypeError, AttributeError, ValueError):
+        field = reason = description = ""
+    if reason in ("feature_not_enabled", "access_denied") or "not enabled" in description:
+        return VisitPaymentError("failed-precondition",
+            "Razorpay has restricted this registration. TrustKeyper support needs to check Route access.")
+    if "already" in description and any(word in description for word in ("linked", "registered", "exists", "in use")):
+        return VisitPaymentError("already-exists",
+            "Razorpay reports an existing registration. Contact TrustKeyper to check your payout profile.")
+    fields = {
+        "legal_business_name": "Check your full legal name against your bank records.",
+        "beneficiary_name": "Use the exact account holder name on your bank records.",
+        "email": "Check the email address for this payout profile.",
+        "phone": "Check your verified mobile number with TrustKeyper support.",
+        "account_number": "Check your bank account number and enter it twice.",
+        "code": "Check the IFSC with your bank.",
+        "ifsc": "Check the IFSC with your bank.",
+        "pan": "Ask TrustKeyper support to review the individual registration requirements.",
+        "business_type": "Ask TrustKeyper support to check individual broker registration.",
+    }
+    if not field and "ifsc" in description:
+        field = "ifsc"
+    if not field and "pan" in description.split():
+        field = "pan"
+    # Only log labels defined above. Provider descriptions, IDs and metadata
+    # can contain the applicant's identity or bank details.
+    logging.getLogger("trustkeyper").warning("route.registration.invalid.%s",
+                                          field if field in fields else "unclassified")
+    tip = fields.get(field, "Contact TrustKeyper support before trying again.")
+    return VisitPaymentError("invalid-argument", "Razorpay declined registration. " + tip)
 
 
 class VisitTransport:
@@ -32,11 +80,7 @@ class VisitTransport:
                     raise VisitPaymentError("invalid-argument",
                         "Razorpay declined the change. Check payout status and your bank details.")
                 if path == "accounts" and version == "v2" and body is not None:
-                    if response.get("status") in (400, 422):
-                        raise VisitPaymentError("invalid-argument",
-                            "Razorpay declined registration. Check your bank details or contact support if already registered.")
-                    raise VisitPaymentError("unavailable",
-                        "Razorpay did not confirm registration. Check payout status before retrying.")
+                    raise registration_error(response)
                 if response.get("status") == 403 and ("/refund" in path or path.startswith("refunds/")):
                     raise RefundAccessDenied()
                 raise VisitPaymentError(
