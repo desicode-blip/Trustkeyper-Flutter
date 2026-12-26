@@ -31,14 +31,7 @@ class _PayoutState extends State<BrokerPayoutCard>
     with AutomaticKeepAliveClientMixin {
   final form = GlobalKey<FormState>();
   final fields = {
-    for (final key in [
-      'name',
-      'email',
-      'pan',
-      'number',
-      'confirmNumber',
-      'ifsc',
-    ])
+    for (final key in ['name', 'email', 'number', 'confirmNumber', 'ifsc'])
       key: TextEditingController(),
   };
   late bool editing = widget.startEditing;
@@ -140,9 +133,9 @@ class _PayoutState extends State<BrokerPayoutCard>
       'sending' =>
         'Submission not confirmed. Check status first. After one minute you can retry with exactly the same details.',
       'correction' =>
-        'Check your details and retry after one minute. If already registered, contact TrustKeyper.',
+        'Registration was not completed. Check the details below. If you already have a payout account, contact TrustKeyper before retrying.',
       'new' =>
-        'Use your own individual Indian bank account. Your legal name must match your PAN and bank. Sign in by phone within 15 minutes of submitting.',
+        'Use your own Indian bank account. Enter your full legal name exactly as it appears on your bank records. Submit within 15 minutes of signing in by phone.',
       'verified' =>
         changing
             ? 'Enter your new bank details under the same legal name. Finish outstanding payments first. Paid visits and payouts pause until Razorpay verifies the new account. Sign in by phone within 15 minutes of submitting.'
@@ -200,7 +193,9 @@ class _PayoutState extends State<BrokerPayoutCard>
                 input(
                   'name',
                   'Full legal name',
-                  r"^[A-Za-z][A-Za-z .'-]{1,99}$",
+                  bank
+                      ? r"^[A-Za-z][A-Za-z .'-]{3,199}$"
+                      : r"^[A-Za-z][A-Za-z .'-]{1,99}$",
                 ),
               if (editable && !changing)
                 FilledButton(
@@ -209,27 +204,21 @@ class _PayoutState extends State<BrokerPayoutCard>
                 ),
               if (bank && !changing) ...[
                 input('email', 'Email', r'^[^\s@]+@[^\s@]+\.[A-Za-z]{2,24}$'),
-                input(
-                  'pan',
-                  'Individual PAN',
-                  r'^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$',
-                  upper: true,
-                  hide: true,
-                ),
               ],
               if (bank) ...[
                 input(
                   'number',
                   'Bank account number',
-                  r'^[0-9]{6,20}$',
+                  r'^[0-9]{5,20}$',
                   numeric: true,
                   hide: true,
                 ),
                 input(
                   'confirmNumber',
                   'Re-enter account number',
-                  r'^[0-9]{6,20}$',
+                  r'^[0-9]{5,20}$',
                   numeric: true,
+                  hide: true,
                 ),
                 input('ifsc', 'IFSC', r'^[A-Z]{4}0[A-Z0-9]{6}$', upper: true),
                 TextButton(
@@ -277,11 +266,10 @@ class _PayoutState extends State<BrokerPayoutCard>
                               entry.key: entry.value.text.trim(),
                             'consent': true,
                           };
-                          for (final key in ['pan', 'ifsc']) {
-                            data[key] = (data[key] as String).toUpperCase();
-                          }
+                          data['ifsc'] = fields['ifsc']!.text
+                              .trim()
+                              .toUpperCase();
                           if (changing) {
-                            data.remove('pan');
                             data.remove('email');
                             widget.changeBank!(data);
                           } else {

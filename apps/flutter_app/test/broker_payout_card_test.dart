@@ -116,11 +116,17 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(page('new'));
+    expect(find.text('Individual PAN'), findsNothing);
+    expect(
+      tester
+          .widgetList<TextField>(find.byType(TextField))
+          .where((field) => field.obscureText),
+      hasLength(2),
+    );
     final fields = find.byType(TextFormField);
     const values = [
       'Example Broker',
       'broker@example.org',
-      'zzzpz1234z',
       '000000000099',
       '000000000098',
       'zzzz0000000',
@@ -140,7 +146,7 @@ void main() {
     await send();
     expect(sent, isNull);
     expect(find.text('The account numbers must match'), findsOneWidget);
-    await tester.enterText(fields.at(4), values[3]);
+    await tester.enterText(fields.at(3), values[2]);
     await send();
     expect(sent, isNull);
     await tester.ensureVisible(find.byType(Checkbox));
@@ -149,6 +155,6 @@ void main() {
     await send();
     expect(sent?['consent'], true);
     expect(sent?['ifsc'], 'ZZZZ0000000');
-    expect(sent?['pan'], 'ZZZPZ1234Z');
+    expect(sent?.containsKey('pan'), false);
   });
 }
