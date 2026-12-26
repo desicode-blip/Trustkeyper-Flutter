@@ -76,7 +76,7 @@ async def submit(service, auth, data):
                 and not await tx.get("tkLiveBrokerReviews/" + uid),
                 "Your account is already linked or under review. Check payout status.")
         require(old.get("state") != "review", "Your payout registration needs support review.")
-        require(not old.get("accountId"), "Your request was submitted. Check payout status.")
+        require(not old.get("accountId") and not old.get("candidateAccountId"), "Your request was submitted. Check payout status.")
         require(now >= old.get("retryAtMs", 0), "Wait a minute, then check payout status.")
         require(old.get("attempts", 0) < 6, "Contact support to review the previous attempts.")
         retry = old.get("state") == "sending"
@@ -94,41 +94,95 @@ async def submit(service, auth, data):
     try:
         result = await service.provider.create_linked({**body, "reference_id": ref}, operation)
     except VisitPaymentError as exc:
-        if exc.code in ("invalid-argument", "already-exists", "failed-precondition") and not row["retry"]:
+        if exc.code in ("invalid-argument", "already-exists", "failed-precondition"):
             async def reject(tx):
                 current = record(await tx.get(path))
                 if current == row:
-                    state = "review" if exc.code == "already-exists" else "correction"
-                    tx.update(path, {"state": state})
+                    # A conflict on a retry can mean the original call succeeded.
+                    state = "review" if exc.code == "already-exists" or row["retry"] else "correction"
+                    # Only the transport's fixed, sanitised messages can reach this field.
+                    tx.update(path, {"state": state, "reason": exc.message})
             await service.store.transaction(reject)
         raise
-    require(result.get("reference_id") == ref and result.get("type") == "route"
-            and matches_phone(result.get("phone"), phone) and result.get("mode", "live") == "live",
-            "Razorpay account details need support review.")
-    product = record(result.get("product_config"))
-    banks = record(product.get("active_configuration")).get("settlement_accounts") or []
-    require(len(banks) == 1 and banks[0].get("method") == "bank_account",
-            "Razorpay bank details need support review.")
+    # Keep the provider reference before parsing optional product data. If the
+    # response lacks the settlement record, status can retry a GET, never a POST.
+    account_id = provider_id(result.get("id"), "acc")
+    candidate = {"candidateAccountId": account_id, "state": "matching"}
+    product_id = record(result.get("product_config")).get("id")
+    if isinstance(product_id, str) and re.fullmatch(r"acc_prd_[a-zA-Z0-9]{1,64}", product_id):
+        candidate["candidateProductId"] = product_id
+    candidate["routingDigest"] = routing_digest(service, operation, data["ifsc"])
+
+    async def checkpoint(tx):
+        current = record(await tx.get(path))
+        require(current.get("operation") == operation and current.get("candidateAccountId", account_id) == account_id,
+                "Registration changed. Refresh the status.")
+        if not current.get("target"):
+            tx.update(path, candidate)
+
+    await service.store.transaction(checkpoint)
+    return await status(service, auth, created=result)
+
+
+def routing_digest(service, operation, value):
+    return hmac.digest(service.provider.key_secret.encode(),
+                       (operation + ":" + value).encode(), "sha256").hex()
+
+
+def failure(message):
+    return {"state": "review", "reason": message}
+
+
+async def match_registration(service, uid, phone, path, row, created):
+    account_id = provider_id(row["candidateAccountId"], "acc")
+    ref = "tk" + row["operation"].replace("-", "")[:18]
+    account = await service.provider.account(account_id)
+    if not (account.get("id") == account_id and account.get("reference_id") == ref
+            and account.get("type") == "route" and matches_phone(account.get("phone"), phone)
+            and account.get("mode", "live") == "live"):
+        return failure("The linked account does not match your original registration and verified phone.")
+    product = record(account.get("product_config"))
+    if created and created.get("id") == account_id and created.get("reference_id") == ref:
+        product = record(created.get("product_config")) or product
+    product_id = product.get("id") or row.get("candidateProductId")
+    if row.get("candidateProductId") and product_id != row["candidateProductId"]:
+        return failure("The Route product no longer matches the original registration.")
+    if not product_id:
+        return failure("Razorpay has not supplied the Route product reference. Ask support to check the account link.")
+    product_id = provider_id(product_id, "acc_prd")
+    banks = record(product.get("active_configuration")).get("settlement_accounts")
+    if not banks:
+        product = await service.provider.product(account_id, product_id)
+        require(product.get("id") == product_id and product.get("account_id") == account_id
+                and product.get("product_name") == "route", "Route product mismatch.")
+        banks = record(product.get("active_configuration")).get("settlement_accounts")
+    if not isinstance(banks, list) or len(banks) != 1 or record(banks[0]).get("method") != "bank_account":
+        return failure("Razorpay did not return one settlement bank account. Contact TrustKeyper to check the link.")
     details = record(banks[0].get("bank_account"))
-    require(str(details.get("account_number", "")).endswith(row["last2"])
-            and details.get("code", data["ifsc"]) == data["ifsc"],
-            "Razorpay returned different bank details. Contact support.")
-    target = {"uid": uid, "role": "broker", "accountId": provider_id(result.get("id"), "acc"),
-              "productId": provider_id(product.get("id"), "acc_prd"),
+    code = details.get("code")
+    if (not str(details.get("account_number", "")).endswith(row["last2"])
+            or (row.get("routingDigest") and code is not None and (
+                not isinstance(code, str) or not hmac.compare_digest(
+                    row["routingDigest"], routing_digest(service, row["operation"], code))))):
+        return failure("The bank returned by Razorpay does not match this submission. Contact TrustKeyper.")
+    target = {"uid": uid, "role": "broker", "accountId": account_id, "productId": product_id,
               "settlementAccountId": provider_id(banks[0].get("id"), "sa")}
 
     async def save(tx):
+        await eligible(tx, uid)
         current = record(await tx.get(path))
-        require(current.get("operation") == operation and current.get("target", target) == target,
-                "Your application changed. Check payout status.")
-        if not current.get("target"):
-            tx.update(path, {"state": "pending", "target": target, "reference": ref,
-                             "accountId": target["accountId"]})
-    await service.store.transaction(save)
-    return await status(service, auth)
+        assigned = record(await tx.get("tkLiveRouteOwners/" + account_id))
+        require(current == row and not assigned and not await tx.get("tkLiveBeneficiaries/" + uid)
+                and not await tx.get("tkLiveBrokerReviews/" + uid),
+                "This payout account needs independent review.")
+        fields = {"state": "pending", "target": target, "reference": ref, "accountId": account_id}
+        tx.update(path, fields)
+        return {**row, **fields}
+
+    return await service.store.transaction(save)
 
 
-async def status(service, auth):
+async def status(service, auth, *, created=None):
     uid, phone = service.identity(auth)
     path = "tkLiveOnboarding/" + reference(uid)
     dest = "tkLiveBeneficiaries/" + uid
@@ -138,25 +192,48 @@ async def status(service, auth):
         return {"state": "paused"}
     row = record(await service.store.read(path))
     if row.get("state") == "changing":
+        if service.now() > row.get("changeRequestedAtMs", 0) + 120000:
+            return failure("Razorpay did not confirm the bank change. Payouts are paused while support checks it.")
         return {"state": "changing"}
+    if not row.get("target") and row.get("candidateAccountId"):
+        row = await match_registration(service, uid, phone, path, row, created)
+        if not row.get("target"):
+            return row
     if not row.get("target"):
         if await service.store.read("tkLiveBrokerReviews/" + uid):
             await service.verify_broker(auth, {})
             return {"state": "verified"}
         if await service.store.read(dest):
             return {"state": "review"}
-        return {"state": row.get("state", "new")}
+        state = row.get("state", "new")
+        if state == "sending" and (row.get("retry") or service.now() >= row.get("retryAtMs", 0)):
+            return {"state": "unconfirmed", "reason":
+                    "TrustKeyper could not link the original Razorpay registration. Contact support before submitting again."}
+        if state == "correction" and row.get("attempts", 0) >= 6:
+            return failure("Registration attempt limit reached. Contact TrustKeyper to check previous attempts.")
+        if state in ("review", "correction") and row.get("reason"):
+            return {"state": state, "reason": row["reason"]}
+        return {"state": state}
     target = row["target"]
     account = await service.provider.account(target["accountId"])
     if account.get("reference_id") != row["reference"] or not matches_phone(account.get("phone"), phone):
-        return {"state": "review"}
+        return failure("Razorpay account ownership could not be confirmed. Contact TrustKeyper.")
     result = await check_destination(service.provider, target, account=account)
     response = {"last2": row["last2"]}
     if row.get("state") == "bank_pending" and result == "bank_changed":
-        return {**response, "state": "pending"}
+        return {**response, "state": "pending", "canEdit": False}
     if result != "verified_provider_destination":
-        pending = result in ("product_review", "bank_review")
-        return {**response, "state": "pending" if pending else "review"}
+        if result in ("bank_review", "bank_rejected", "product_review"):
+            return {**response, "state": "rejected" if result == "bank_rejected" else "pending",
+                    "canEdit": result != "product_review" and row["state"] in ("pending", "bank_pending")}
+        reasons = {
+            "bank_changed": "Razorpay returned a different bank. Ask TrustKeyper to check your account link.",
+            "account_review": "The linked account is not active at Razorpay.",
+            "bank_verification_unavailable": "Razorpay did not return a bank verification result.",
+            "ambiguous_destination": "Razorpay did not report a single active bank account.",
+            "product_changed": "The linked Route product has changed. Ask support to review it.",
+        }
+        return {**response, **failure(reasons.get(result, "TrustKeyper could not confirm the payout destination."))}
     owner = "tkLiveRouteOwners/" + target["accountId"]
 
     async def activate(tx):

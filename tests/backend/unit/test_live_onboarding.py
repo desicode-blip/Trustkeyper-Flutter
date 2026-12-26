@@ -50,7 +50,7 @@ async def test_pending_verified_then_paused(applicant):
     assert (await x.service.bank_status(LOGIN, {}))["state"] == "new"
     x.phone = x.phone[3:]
     result = await x.service.onboard(LOGIN, {**FORM, "accountId": "acc_Attacker"})
-    assert result == {"state": "pending", "last2": "99"}
+    assert result == {"state": "pending", "last2": "99", "canEdit": True}
     assert all(FORM[k] not in str(x.store.rows) for k in ("name", "email", "number", "pan", "ifsc"))
     with pytest.raises(FinanceError):
         await x.service.begin(AUTH, request())
@@ -145,7 +145,7 @@ def editable(applicant):
         assert account == "acc_Example" and key == "acc_prd_Example"
         assert set(body) == {"settlement_accounts", "tnc_accepted"}
         assert body["settlement_accounts"][0]["bank_account"]["account_number"] == CHANGE["number"]
-        assert x.store.rows[DEST]["approved"] is False
+        assert not x.store.rows.get(DEST, {}).get("approved")
         x.changes += 1
         if x.fault:
             raise VisitPaymentError(x.fault, "Provider error")
@@ -162,7 +162,7 @@ async def test_bank_edit_must_reverify_and_never_accept_client_destination(edita
     x = editable
     assert (await x.service.onboard(LOGIN, FORM))["canEdit"]
     result = await x.service.change_bank(LOGIN, {**CHANGE, "accountId": "acc_Other", "uid": "other"})
-    assert result == {"state": "pending", "last2": "88"}
+    assert result == {"state": "pending", "last2": "88", "canEdit": True}
     assert all(CHANGE[k] not in str(x.store.rows) for k in ("name", "number", "ifsc"))
     assert x.store.rows[DEST]["approved"] is False
     with pytest.raises(FinanceError):
@@ -310,3 +310,114 @@ async def test_registration_errors_use_safe_messages(applicant, status, field, r
         applicant.clock[0] += 61000
         with pytest.raises(FinanceError, match="support review"):
             await applicant.service.onboard(LOGIN, FORM)
+
+
+@pytest.mark.parametrize("bank", ["pending", "failed"])
+async def test_first_bank_edit_before_activation(editable, bank):
+    x = editable
+    x.bank = bank
+    initial = await x.service.onboard(LOGIN, FORM)
+    assert initial["state"] == ("pending" if bank == "pending" else "rejected")
+    assert initial["canEdit"] and DEST not in x.store.rows
+    result = await x.service.change_bank(LOGIN, CHANGE)
+    assert result["state"] == "pending" and result["last2"] == "88"
+    assert len(x.calls) == 1 and x.changes == 1 and DEST not in x.store.rows
+    with pytest.raises(FinanceError):
+        await x.service.begin(AUTH, request())
+    x.bank = "verified"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
+    assert x.store.rows[DEST]["settlementAccountId"] == "sa_New"
+
+
+async def test_rejected_edit_of_pending_registration_restores_pending(editable):
+    x = editable
+    x.bank = "pending"
+    initial = await x.service.onboard(LOGIN, FORM)
+    x.fault = "invalid-argument"
+    with pytest.raises(VisitPaymentError):
+        await x.service.change_bank(LOGIN, CHANGE)
+    assert await x.service.bank_status(LOGIN, {}) == initial and DEST not in x.store.rows
+
+
+async def test_retry_conflict_shows_reason_and_stops_more_posts(applicant):
+    x = applicant
+    x.lost = True
+    with pytest.raises(VisitPaymentError):
+        await x.service.onboard(LOGIN, FORM)
+    x.clock[0] += 61000
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "unconfirmed"
+
+    async def conflict(*args):
+        raise VisitPaymentError("already-exists", "Already registered. Contact support.")
+
+    x.provider.create_linked = conflict
+    with pytest.raises(VisitPaymentError):
+        await x.service.onboard(LOGIN, FORM)
+    assert await x.service.bank_status(LOGIN, {}) == {
+        "state": "review", "reason": "Already registered. Contact support."}
+    with pytest.raises(FinanceError):
+        await x.service.onboard(LOGIN, FORM)
+
+
+async def test_account_without_product_is_retained_and_can_recover_without_post(applicant):
+    x = applicant
+    post, account = x.provider.create_linked, x.provider.account
+
+    async def partial(body, operation):
+        result = await post(body, operation)
+        result.pop("product_config")
+        return result
+
+    x.provider.create_linked = partial
+    initial = await x.service.onboard(LOGIN, FORM)
+    assert initial["state"] == "review" and "product reference" in initial["reason"]
+    with pytest.raises(FinanceError):
+        await x.service.onboard(LOGIN, FORM)
+
+    async def full_account(key):
+        return {**await account(key), "product_config": await x.provider.product(key, "acc_prd_Example")}
+
+    x.provider.account = full_account
+    x.phone = "9000000000"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "review"
+    x.phone = LOGIN["token"]["phone_number"]
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "pending"
+    assert len(x.calls) == 1 and DEST not in x.store.rows
+    x.bank = "verified"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
+
+
+async def test_recovery_never_trusts_client_or_mismatched_reference(applicant):
+    x = applicant
+    x.lost = True
+    with pytest.raises(VisitPaymentError):
+        await x.service.onboard(LOGIN, FORM)
+    x.clock[0] += 61000
+    assert (await x.service.bank_status(LOGIN, {"candidateAccountId": "acc_Example"}))["state"] == "unconfirmed"
+    row = x.store.rows["tkLiveOnboarding/broker"]
+    row.update(candidateAccountId="acc_Example", candidateProductId="acc_prd_Example")
+    original = x.calls[0]
+    x.calls[0] = ("another", original[1])
+    x.bank = "verified"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "review"
+    assert DEST not in x.store.rows
+    x.calls[0] = original
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
+    assert len(x.calls) == 1
+
+
+async def test_provider_lookup_interruption_keeps_reference_without_reposting(applicant):
+    x = applicant
+    account = x.provider.account
+
+    async def unavailable(key):
+        raise VisitPaymentError("unavailable", "No response")
+
+    x.provider.account = unavailable
+    with pytest.raises(VisitPaymentError):
+        await x.service.onboard(LOGIN, FORM)
+    row = x.store.rows["tkLiveOnboarding/broker"]
+    assert row["candidateProductId"] == "acc_prd_Example" and FORM["ifsc"] not in str(row)
+    x.provider.account = account
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "pending"
+    assert len(x.calls) == 1 and DEST not in x.store.rows
