@@ -88,19 +88,26 @@ class LiveVisitProvider(VisitTransport):
             if (isinstance(destination, dict) and isinstance(destination.get("destination"), str)
                     and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", destination["destination"])):
                 activated = details.get("activated_at")
+                # The account-by-ID success example omits the error field. Only a
+                # single registration with an independently confirmed penny credit
+                # can use that shape. Never infer this for the whole merchant.
+                error_key = "bank_details_verification_error"
+                pilot_success = (self.penny_registration is not None and error_key not in details
+                                 and type(submitted) is int and type(activated) is int
+                                 and 0 < activated - submitted <= 60
+                                 and details.get("can_submit", True) is True)
+                no_error = (error_key in details and details[error_key] is None) or pilot_success
                 if (type(submitted) is int and type(activated) is int
                         and (self.penny_registration or (self.penny_from and self.penny_from <= submitted))
                         and submitted <= activated <= int(time.time())
-                        and "bank_details_verification_error" in details
-                        and details["bank_details_verification_error"] is None
+                        and no_error
                         and details.get("fields_pending") == [] and data.get("tnc_accepted") is True):
                     return {"bankId": destination["destination"], "activatedAt": activated}
                 if self.penny_registration and submitted is not None:
                     # Report only fixed categories, never provider or account values.
                     if type(activated) is not int or not submitted <= activated <= int(time.time()):
                         provider_event("razorpay.route", error_type="pilot_activation_time")
-                    if ("bank_details_verification_error" not in details
-                            or details["bank_details_verification_error"] is not None):
+                    if not no_error:
                         provider_event("razorpay.route", error_type="pilot_bank_result_incomplete")
                     if details.get("fields_pending") != []:
                         provider_event("razorpay.route", error_type="pilot_requirements_incomplete")

@@ -720,7 +720,10 @@ async def test_penny_destination_rechecked_at_checkout_and_payout(penny, change)
 
 
 @pytest.mark.parametrize("variant", ["uid", "account", "product", "ref", "time", "mixed",
-                                     "late", "failed", "missing_result", "removed", "approved"])
+                                     "late", "failed", "missing_result", "removed", "approved",
+                                     "omitted_error", "omitted_disabled", "omitted_immediate",
+                                     "omitted_late", "omitted_terms", "omitted_pending",
+                                     "blank", "false_value", "pending_status", "omitted_changed"])
 async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, caplog):
     from backend.domain.payments.finance.live_review import registration_key
     x = penny
@@ -737,14 +740,33 @@ async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, 
         x.details["activated_at"] = NOW // 1000 + 901
     if variant == "failed":
         x.details["status"] = "verification_failed"
-    if variant == "missing_result":
+    if variant.startswith("omitted") or variant == "missing_result":
         del x.details["bank_details_verification_error"]
+        x.details["can_submit"] = True
+    if variant == "missing_result":
+        x.details["can_submit"] = False
+    if variant == "omitted_disabled":
+        x.provider.penny_registration = None
+    if variant == "omitted_immediate":
+        x.details["activated_at"] = NOW // 1000
+    if variant == "omitted_late":
+        x.details["activated_at"] = NOW // 1000 + 61
+    if variant == "omitted_terms":
+        x.accepted = False
+    if variant == "omitted_pending":
+        x.details["fields_pending"] = ["required"]
+    if variant == "blank":
+        x.details["bank_details_verification_error"] = ""
+    if variant == "false_value":
+        x.details["bank_details_verification_error"] = False
+    if variant == "pending_status":
+        x.details["status"] = "verification_pending"
     x.clock[0] += 1000000
     result = await x.service.bank_status(LOGIN, {})
     if variant == "missing_result":
         assert "pilot_bank_result_incomplete" in caplog.text
         assert all(data not in caplog.text for data in (x.penny_id, FORM["ifsc"], x.calls[0][0]))
-    if variant not in ("approved", "removed"):
+    if variant not in ("approved", "removed", "omitted_error", "omitted_changed"):
         assert result["state"] != "verified" and DEST not in x.store.rows
         with pytest.raises(FinanceError):
             await x.service.begin(AUTH, request())
@@ -752,8 +774,11 @@ async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, 
     assert result["state"] == "verified"
     ref = await capture(x)
     await x.service.complete(LOGIN, {"visitId": ref, "code": "4821"})
-    if variant == "removed":
-        x.provider.penny_registration = None
+    if variant in ("removed", "omitted_changed"):
+        if variant == "removed":
+            x.provider.penny_registration = None
+        else:
+            x.penny_id = "ba_Unexpected"
         with pytest.raises(FinanceError):
             await payout(x.service, ref)
         assert not x.provider.sent
