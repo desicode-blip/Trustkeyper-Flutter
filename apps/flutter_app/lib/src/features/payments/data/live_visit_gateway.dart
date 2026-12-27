@@ -8,18 +8,28 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../broker/data/private_documents.dart';
 import 'gateway_checkout.dart';
+import 'visit_site.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 typedef LiveRow = Map<String, dynamic>;
 
 /// Receipts, order IDs and the one outstanding request are bound to one account.
 class LiveVisitGateway {
   LiveVisitGateway(this.uid);
+  static FirebaseApp get app => kIsWeb && Uri.base.host == visitHost
+      ? Firebase.app(visitAppName)
+      : Firebase.app();
+  static FirebaseAuth get auth => FirebaseAuth.instanceFor(app: app);
+  FirebaseFunctions get functions =>
+      FirebaseFunctions.instanceFor(app: app, region: 'asia-south1');
+  FirebaseFirestore get database => FirebaseFirestore.instanceFor(app: app);
+
   final String uid;
   String get key => 'tk_live_visit_pending_$uid';
 
   void check() {
-    if (Firebase.app().options.projectId != 'trustkeyper' ||
-        FirebaseAuth.instance.currentUser?.uid != uid) {
+    if (app.options.projectId != 'trustkeyper' ||
+        auth.currentUser?.uid != uid) {
       throw const DocumentFailure('Sign in again before continuing.');
     }
   }
@@ -27,7 +37,7 @@ class LiveVisitGateway {
   Future<LiveRow> call(String action, [LiveRow data = const {}]) async {
     check();
     try {
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+      final result = await functions
           .httpsCallable(
             'tkLiveVisits',
             options: HttpsCallableOptions(
@@ -47,7 +57,7 @@ class LiveVisitGateway {
   Future<LiveRow> payoutStatus() async {
     final result = await call('bank_status');
     if (result['state'] != 'profile') return result;
-    final doc = await FirebaseFirestore.instance
+    final doc = await database
         .collection('users')
         .doc(uid)
         .get();
@@ -66,10 +76,10 @@ class LiveVisitGateway {
   Future<LiveRow> registerBroker(String name, {required bool existing}) async {
     check();
     if (existing) {
-      await FirebaseAccountRoleGateway().add('broker');
+      await FirebaseAccountRoleGateway(functions: functions).add('broker');
     } else {
-      final user = FirebaseAuth.instance.currentUser!;
-      final db = FirebaseFirestore.instance;
+      final user = auth.currentUser!;
+      final db = database;
       final doc = db.collection('users').doc(uid);
       await db.runTransaction((tx) async {
         if ((await tx.get(doc)).exists) return;
@@ -126,6 +136,9 @@ class LiveVisitGateway {
     DateTime at,
     int amount,
   ) async {
+    if (kIsWeb && !validVisitSite(Uri.base, visitHost)) {
+      throw const DocumentFailure('Reopen the visit on trustkeyper.com to pay.');
+    }
     if (await pending() != null) {
       throw const DocumentFailure('Check the earlier checkout first.');
     }

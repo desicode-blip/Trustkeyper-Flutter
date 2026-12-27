@@ -37,6 +37,8 @@ const startupTimeout = window.setTimeout(() => {
 }, 30000);
 
 async function removeLegacyOfflineCache() {
+  // A nested app must never clear another app's caches or service workers.
+  if (new URL(document.baseURI).pathname !== '/') return false;
   const hadController = Boolean(navigator.serviceWorker?.controller);
   const registrations = 'serviceWorker' in navigator
     ? await navigator.serviceWorker.getRegistrations()

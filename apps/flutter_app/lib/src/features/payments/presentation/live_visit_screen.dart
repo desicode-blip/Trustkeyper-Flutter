@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +5,10 @@ import '../../../tk2/tk2_cloud.dart';
 import '../../../tk2/tk2_store.dart';
 import '../../broker/data/private_documents.dart';
 import '../data/live_visit_gateway.dart';
+import '../data/visit_site.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'broker_payout_card.dart';
 
 class LiveVisitScreen extends StatefulWidget {
@@ -42,7 +45,30 @@ class _LiveVisitState extends State<LiveVisitScreen> {
   @override
   void initState() {
     super.initState();
-    if (FirebaseAuth.instance.currentUser != null) run(load);
+    if (previousSite || LiveVisitGateway.auth.currentUser != null) {
+      run(startVisit);
+    }
+  }
+
+  bool get previousSite => kIsWeb && Uri.base.host == previousVisitHost &&
+      widget.listingId.isNotEmpty;
+
+  Future<void> openCurrentSite() async {
+    if (!await launchUrl(visitLink(widget.listingId), webOnlyWindowName: '_self')) {
+      throw const DocumentFailure('Reopen your visit link to continue.');
+    }
+  }
+
+  Future<void> startVisit() async {
+    if (previousSite) {
+      // A pending checkout belongs to this origin and this user. Keep its
+      // recovery controls available before starting any new checkout.
+      final prefs = await SharedPreferences.getInstance();
+      if (!prefs.getKeys().any((key) => key.startsWith('tk_live_visit_pending_'))) {
+        return openCurrentSite();
+      }
+    }
+    if (LiveVisitGateway.auth.currentUser != null) await load();
   }
 
   @override
@@ -78,10 +104,11 @@ class _LiveVisitState extends State<LiveVisitScreen> {
   }
 
   Future<void> load() async {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final uid = LiveVisitGateway.auth.currentUser!.uid;
     gateway = LiveVisitGateway(uid);
     if (widget.bankOnly) return checkBank();
     pending = await gateway!.pending() != null;
+    if (previousSite && !pending) return openCurrentSite();
     if (widget.listingId.isNotEmpty) {
       try {
         listing = await gateway!.call('listing', {'listingId': id});
@@ -214,9 +241,9 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     }
     final error = sent
         ? await Tk2Cloud.verifyCode(pin.text.trim())
-        : await Tk2Cloud.sendCode(phone.text.trim());
+        : await Tk2Cloud.sendCode(phone.text.trim(), webAuth: LiveVisitGateway.auth);
     if (error != null) throw DocumentFailure(error);
-    if (FirebaseAuth.instance.currentUser != null) {
+    if (LiveVisitGateway.auth.currentUser != null) {
       await load();
     } else {
       sent = true;
@@ -443,9 +470,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
   Widget build(BuildContext context) {
     final linked = listing != null;
     final price = listing?['fee'] as int? ?? 0;
-    final url = Uri.https('trustkeyper-visits.web.app', '/', {
-      'listing': id,
-    }).toString();
+    final url = linked ? visitLink(id).toString() : '';
     final items = <Widget>[
       Column(
         children: [
@@ -557,6 +582,8 @@ class _LiveVisitState extends State<LiveVisitScreen> {
             ],
           ],
           if (linked) button('Close this listing', () => publish(false)),
+        ] else if (previousSite && !pending) ...[
+          button('Continue on trustkeyper.com', openCurrentSite, primary: true),
         ] else if (linked) ...[
           Text(title.text, style: Theme.of(context).textTheme.headlineSmall),
           input('Your name', name),
@@ -604,7 +631,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
               onPressed: busy
                   ? null
                   : () => run(() async {
-                      await FirebaseAuth.instance.signOut();
+                      await LiveVisitGateway.auth.signOut();
                       gateway = null;
                       bank = null;
                       listing = null;

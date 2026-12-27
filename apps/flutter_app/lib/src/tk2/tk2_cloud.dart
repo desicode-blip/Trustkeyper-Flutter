@@ -131,7 +131,7 @@ class Tk2Cloud {
 
   /// Sends a 6-digit code to a phone (+91 …) or email. Returns the red message
   /// to show, or null when sent (or when Android signed in on its own).
-  static Future<String?> sendCode(String destination) async {
+  static Future<String?> sendCode(String destination, {FirebaseAuth? webAuth}) async {
     _webCode = null;
     _verificationId = null;
     _email = null;
@@ -145,7 +145,7 @@ class Tk2Cloud {
       }
       final phone = destination.replaceAll(RegExp(r'[^0-9+]'), '');
       if (kIsWeb) {
-        _webCode = await auth.signInWithPhoneNumber(phone);
+        _webCode = await (webAuth ?? auth).signInWithPhoneNumber(phone);
         return null;
       }
       final sent = Completer<String?>();
@@ -177,7 +177,7 @@ class Tk2Cloud {
   /// Checks the 6-digit code. Returns the red message, or null when signed in.
   static Future<String?> verifyCode(String code) async {
     try {
-      if (auth.currentUser != null && _webCode == null && _verificationId == null && _emailChallenge == null) return null;
+      if (_webCode == null && _verificationId == null && _emailChallenge == null && auth.currentUser != null) return null;
       if (_emailChallenge != null) {
         final r = await FirebaseFunctions.instanceFor(
           region: _region,

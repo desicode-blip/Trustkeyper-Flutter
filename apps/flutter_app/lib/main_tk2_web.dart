@@ -4,6 +4,9 @@ import 'firebase_options.dart';
 import 'src/core/startup/web_firebase_startup.dart';
 import 'src/core/theme/app_theme.dart';
 import 'src/features/payments/presentation/live_visit_screen.dart';
+import 'src/features/payments/data/visit_site.dart';
+import 'src/features/auth/data/recipient_web_persistence.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'src/features/broker/presentation/broker_property_screen.dart';
@@ -28,15 +31,22 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (const bool.fromEnvironment('TK2_LIVE_VISITS')) {
     const host = String.fromEnvironment('TK2_LIVE_VISIT_HOST');
-    if (host != 'trustkeyper-visits.web.app' ||
-        Uri.base.origin != 'https://$host' ||
+    if (!validVisitSite(Uri.base, host) ||
         DefaultFirebaseOptions.web.projectId != 'trustkeyper' ||
         const String.fromEnvironment('TK2_EMULATOR_HOST').isNotEmpty ||
         const String.fromEnvironment('TK2_FIREBASE_PROJECT_ID').isNotEmpty) {
       throw StateError('Check the production visit host and Firebase project.');
     }
     await prepareWebFirebase();
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.web);
+    // A named app keeps tenant sign-in separate from the admin portal on
+    // the same origin. The old site retains its existing session for recovery.
+    final app = await Firebase.initializeApp(
+      name: host == visitHost ? visitAppName : null,
+      options: DefaultFirebaseOptions.web,
+    );
+    if (host == visitHost) {
+      await configureRecipientWebPersistence(FirebaseAuth.instanceFor(app: app));
+    }
     runApp(MaterialApp(
       title: 'TrustKeyper',
       debugShowCheckedModeBanner: false,
