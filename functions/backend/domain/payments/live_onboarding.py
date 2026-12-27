@@ -194,6 +194,7 @@ async def legacy_status(service, uid, row, account, product, fallback):
                 evidence = penny_destination(service.provider, state, settlement, account, product["id"], submitted, uid)
                 if evidence:
                     return evidence
+                provider_event("razorpay.route", error_type="pilot_binding_incomplete")
                 state = "unconfirmed"
         else:
             state = await service.provider.linked_activation(account_id)

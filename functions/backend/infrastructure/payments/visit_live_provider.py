@@ -6,6 +6,7 @@ import time
 from backend.domain.payments.finance.live_review import provider_id
 from backend.domain.payments.finance.model import FinanceError, require, ROUTE_MIN_PAISE
 from backend.domain.payments.visit_payments import VisitPaymentError
+from backend.shared.diagnostics import provider_event
 from backend.infrastructure.http import fetch
 from backend.infrastructure.payments.visit_transport import VisitTransport
 
@@ -94,6 +95,17 @@ class LiveVisitProvider(VisitTransport):
                         and details["bank_details_verification_error"] is None
                         and details.get("fields_pending") == [] and data.get("tnc_accepted") is True):
                     return {"bankId": destination["destination"], "activatedAt": activated}
+                if self.penny_registration and submitted is not None:
+                    # Report only fixed categories, never provider or account values.
+                    if type(activated) is not int or not submitted <= activated <= int(time.time()):
+                        provider_event("razorpay.route", error_type="pilot_activation_time")
+                    if ("bank_details_verification_error" not in details
+                            or details["bank_details_verification_error"] is not None):
+                        provider_event("razorpay.route", error_type="pilot_bank_result_incomplete")
+                    if details.get("fields_pending") != []:
+                        provider_event("razorpay.route", error_type="pilot_requirements_incomplete")
+                    if data.get("tnc_accepted") is not True:
+                        provider_event("razorpay.route", error_type="pilot_terms_incomplete")
                 return "activated_with_destination"
         return "unconfirmed"
 

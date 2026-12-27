@@ -721,7 +721,7 @@ async def test_penny_destination_rechecked_at_checkout_and_payout(penny, change)
 
 @pytest.mark.parametrize("variant", ["uid", "account", "product", "ref", "time", "mixed",
                                      "late", "failed", "missing_result", "removed", "approved"])
-async def test_single_penny_registration_is_exact_and_rechecked(penny, variant):
+async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, caplog):
     from backend.domain.payments.finance.live_review import registration_key
     x = penny
     x.provider.penny_from = None
@@ -741,6 +741,9 @@ async def test_single_penny_registration_is_exact_and_rechecked(penny, variant):
         del x.details["bank_details_verification_error"]
     x.clock[0] += 1000000
     result = await x.service.bank_status(LOGIN, {})
+    if variant == "missing_result":
+        assert "pilot_bank_result_incomplete" in caplog.text
+        assert all(data not in caplog.text for data in (x.penny_id, FORM["ifsc"], x.calls[0][0]))
     if variant not in ("approved", "removed"):
         assert result["state"] != "verified" and DEST not in x.store.rows
         with pytest.raises(FinanceError):
