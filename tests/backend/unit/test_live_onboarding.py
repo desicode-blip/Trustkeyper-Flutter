@@ -651,7 +651,7 @@ async def onboard_penny(x):
 
 
 @pytest.mark.parametrize("reason", ["disabled", "preexisting", "activation_old", "future", "error",
-                                    "missing_flag", "kyc", "terms", "modern", "ifsc", "bank", "invalid_id"])
+                                    "missing_flag", "blank_error", "kyc", "terms", "modern", "ifsc", "bank", "invalid_id"])
 async def test_legacy_rejects_insufficient_evidence(penny, reason):
     x = penny
     if reason == "disabled":
@@ -664,6 +664,8 @@ async def test_legacy_rejects_insufficient_evidence(penny, reason):
         x.details["activated_at"] += 1000
     elif reason == "error":
         x.details["bank_details_verification_error"] = "error"
+    elif reason == "blank_error":
+        x.details["bank_details_verification_error"] = ""
     elif reason == "missing_flag":
         del x.details["bank_details_verification_error"]
     elif reason == "kyc":
@@ -723,7 +725,8 @@ async def test_penny_destination_rechecked_at_checkout_and_payout(penny, change)
                                      "late", "failed", "missing_result", "removed", "approved",
                                      "omitted_error", "omitted_disabled", "omitted_immediate",
                                      "omitted_late", "omitted_terms", "omitted_pending",
-                                     "blank", "false_value", "pending_status", "omitted_changed"])
+                                     "blank", "blank_restricted", "blank_late", "blank_changed",
+                                     "space", "empty_list", "false_value", "pending_status", "omitted_changed"])
 async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, caplog):
     from backend.domain.payments.finance.live_review import registration_key
     x = penny
@@ -755,8 +758,15 @@ async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, 
         x.accepted = False
     if variant == "omitted_pending":
         x.details["fields_pending"] = ["required"]
-    if variant == "blank":
+    if variant.startswith("blank"):
         x.details["bank_details_verification_error"] = ""
+        x.details["can_submit"] = variant != "blank_restricted"
+        if variant == "blank_late":
+            x.details["activated_at"] = NOW // 1000 + 61
+    if variant == "space":
+        x.details["bank_details_verification_error"] = " "
+    if variant == "empty_list":
+        x.details["bank_details_verification_error"] = []
     if variant == "false_value":
         x.details["bank_details_verification_error"] = False
     if variant == "pending_status":
@@ -766,7 +776,7 @@ async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, 
     if variant == "missing_result":
         assert "pilot_bank_result_incomplete" in caplog.text
         assert all(data not in caplog.text for data in (x.penny_id, FORM["ifsc"], x.calls[0][0]))
-    if variant not in ("approved", "removed", "omitted_error", "omitted_changed"):
+    if variant not in ("approved", "removed", "omitted_error", "omitted_changed", "blank", "blank_changed"):
         assert result["state"] != "verified" and DEST not in x.store.rows
         with pytest.raises(FinanceError):
             await x.service.begin(AUTH, request())
@@ -774,7 +784,7 @@ async def test_single_penny_registration_is_exact_and_rechecked(penny, variant, 
     assert result["state"] == "verified"
     ref = await capture(x)
     await x.service.complete(LOGIN, {"visitId": ref, "code": "4821"})
-    if variant in ("removed", "omitted_changed"):
+    if variant in ("removed", "omitted_changed", "blank_changed"):
         if variant == "removed":
             x.provider.penny_registration = None
         else:
@@ -794,3 +804,41 @@ async def test_mixed_penny_configuration_is_disabled(selector):
     client = LiveVisitProvider("rzp_live_Fixture", "synthetic-placeholder-only",
                                penny_from=str(NOW // 1000), penny_registration=selector)
     assert client.penny_from is None and client.penny_registration is None
+
+
+async def test_pilot_ten_rupee_visit_through_bank_settlement(penny):
+    from backend.domain.payments.finance.live_review import registration_key
+    from backend.domain.payments.live_recovery import reconcile
+    from test_live_visits import DATA, signed
+    x = penny
+    x.details.update(bank_details_verification_error="", can_submit=True, activated_at=NOW // 1000 + 18)
+    x.provider.penny_from = None
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    x.provider.penny_registration = registration_key("broker", "acc_Example", "acc_prd_Example",
+                                                      x.calls[0][0], NOW // 1000)
+    x.clock[0] += 900000
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
+    await x.service.publish(LOGIN, {"listingId": "home", "title": "Pilot visit", "fee": 10})
+    result = await x.service.begin(AUTH, request(10))
+    ref = result["id"]
+    assert result["checkout"]["amount"] == 1000
+    x.provider.capture(result, fee=24, tax=4)
+    await x.service.confirm(AUTH, {"paymentId": ref, "gatewayPaymentId": "pay_Synthetic01",
+                                   "signature": signed(x, result)})
+    tenant = await x.service.receipt(AUTH, {"visitId": ref})
+    assert tenant["paymentStatus"] == "captured"
+    assert "code" not in await x.service.receipt(LOGIN, {"visitId": ref})
+    x.clock[0] = DATA["at"]
+    assert (await x.service.complete(LOGIN, {"visitId": ref, "code": "0000"}))["result"] == "wrong"
+    assert not x.provider.sent
+    await x.service.complete(LOGIN, {"visitId": ref, "code": tenant["code"]})
+    assert await reconcile(x.service, ref) == "processed"
+    broker = await x.service.receipt(LOGIN, {"visitId": ref})
+    assert broker["brokerEntitlementPaise"] == 950 and broker["commissionPaise"] == 50
+    assert broker["settlementStatus"] == "processed"
+    assert x.provider.sent[0]["amount"] == 950
+    x.provider.sent[0].update(settlement_status="settled", recipient_settlement_id="setl_Example")
+    x.clock[0] += 300001
+    assert await reconcile(x.service, ref) == "settled"
+    assert (await x.service.receipt(LOGIN, {"visitId": ref}))["settlementStatus"] == "settled"
+    assert len(x.provider.sent) == 1

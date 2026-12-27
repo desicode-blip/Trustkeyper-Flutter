@@ -88,11 +88,12 @@ class LiveVisitProvider(VisitTransport):
             if (isinstance(destination, dict) and isinstance(destination.get("destination"), str)
                     and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", destination["destination"])):
                 activated = details.get("activated_at")
-                # The account-by-ID success example omits the error field. Only a
-                # single registration with an independently confirmed penny credit
-                # can use that shape. Never infer this for the whole merchant.
+                # Account lookup may omit the error field or return empty text.
+                # Only the reviewed registration with a confirmed penny credit
+                # can use these shapes. Do not accept arbitrary falsey values.
                 error_key = "bank_details_verification_error"
-                pilot_success = (self.penny_registration is not None and error_key not in details
+                pilot_success = (self.penny_registration is not None
+                                 and (error_key not in details or details[error_key] == "")
                                  and type(submitted) is int and type(activated) is int
                                  and 0 < activated - submitted <= 60
                                  and details.get("can_submit", True) is True)
