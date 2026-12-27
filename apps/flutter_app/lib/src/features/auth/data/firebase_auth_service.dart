@@ -49,7 +49,13 @@ String firebaseAuthErrorMessage({required String code, String? message}) {
 }
 
 class AuthResult {
-  const AuthResult({required this.route, this.isNewUser = false});
+  const AuthResult({
+    required this.route,
+    this.isNewUser = false,
+    this.emailConfirmedNeedsPhone = false,
+  });
+
+  final bool emailConfirmedNeedsPhone;
 
   final String route;
   final bool isNewUser;
@@ -191,6 +197,21 @@ class FirebaseAuthService {
       throw const FirebaseAuthFailure('Request a new email code to continue.');
     }
     final requestId = _profileEmailRequestId;
+    // Updating a Firebase email can revoke the original phone refresh token.
+    // Only the exact bound server receipt may lead to the success screen.
+    bool confirmedProfile = false;
+    AuthResult resumeByPhone() {
+      if (!confirmedProfile ||
+          requestId != _profileEmailRequestId ||
+          (currentUser != null && currentUser?.uid != uid)) {
+        throw const FirebaseAuthFailure('Your login changed. Log in again.');
+      }
+      _clearProfileEmailChallenge();
+      _pendingEmail = null;
+      _pendingName = null;
+      return const AuthResult(route: '/login', emailConfirmedNeedsPhone: true);
+    }
+
     try {
       final response = await _functions
           .httpsCallable(
@@ -204,7 +225,8 @@ class FirebaseAuthService {
             'code': code,
             'challengeId': challengeId,
           });
-      if (currentUser?.uid != uid ||
+      if ((currentUser?.uid != uid &&
+              (purpose != 'profile' || currentUser != null)) ||
           requestId != _profileEmailRequestId ||
           response.data['uid'] != uid ||
           response.data['email'] != address ||
@@ -213,6 +235,8 @@ class FirebaseAuthService {
           'Email verification could not be confirmed. Log in again.',
         );
       }
+      confirmedProfile = purpose == 'profile';
+      if (confirmedProfile && currentUser == null) return resumeByPhone();
       if (purpose == 'account') {
         final token = response.data['customToken'];
         if (token is! String || token.isEmpty) {
@@ -229,6 +253,7 @@ class FirebaseAuthService {
       }
       await currentUser!.reload();
       final refreshed = currentUser;
+      if (confirmedProfile && refreshed == null) return resumeByPhone();
       if (refreshed?.uid != uid ||
           requestId != _profileEmailRequestId ||
           refreshed?.email?.toLowerCase() != address ||
@@ -238,6 +263,7 @@ class FirebaseAuthService {
         );
       }
       await refreshed!.getIdToken(true);
+      if (confirmedProfile && currentUser == null) return resumeByPhone();
       if (currentUser?.uid != uid || requestId != _profileEmailRequestId) {
         throw const FirebaseAuthFailure('Your login changed. Log in again.');
       }
@@ -250,6 +276,16 @@ class FirebaseAuthService {
     } on FirebaseFunctionsException catch (error) {
       throw FirebaseAuthFailure(_emailOtpError(error));
     } on FirebaseAuthException catch (error) {
+      if (confirmedProfile &&
+          const {
+            'user-token-expired',
+            'invalid-user-token',
+            'user-signed-out',
+            'requires-recent-login',
+            'network-request-failed',
+          }.contains(error.code)) {
+        return resumeByPhone();
+      }
       throw FirebaseAuthFailure(_friendlyMessage(error));
     }
   }

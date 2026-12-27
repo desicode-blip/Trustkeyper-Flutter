@@ -853,6 +853,7 @@ class _OtpScreenState extends State<OtpScreen> {
   int secondsLeft = 30;
   String? errorMessage;
   String? emailChallengeId;
+  bool emailConfirmedNeedsPhone = false;
   FirebaseAuthService get auth =>
       widget.authService ?? FirebaseAuthService.instance;
   String get editRoute =>
@@ -899,6 +900,34 @@ class _OtpScreenState extends State<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (emailConfirmedNeedsPhone) {
+      return ApprovedAuthScaffold(
+        showBack: false,
+        onBack: () => context.go('/login'),
+        footer: PrimaryButton(
+          label: 'Continue with phone',
+          icon: Icons.phone_outlined,
+          onPressed: () => context.go('/login'),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _AuthArtboardHeader(),
+            const SizedBox(height: 32),
+            const Icon(Icons.check_circle, color: Color(0xff116847), size: 48),
+            const SizedBox(height: 16),
+            Text(
+              'Email verified',
+              style: Theme.of(context).textTheme.displaySmall,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Sign in again with the same phone number to finish setting up your account. You do not need another email code.',
+            ),
+          ],
+        ),
+      );
+    }
     final digits = widget.destination.replaceAll(RegExp(r'\D'), '');
     final destinationLabel =
         widget.method == LoginMethod.phone && digits.length == 10
@@ -1015,7 +1044,14 @@ class _OtpScreenState extends State<OtpScreen> {
               otpController.text,
               linkToCurrentUser: widget.profilePhoneVerification,
             );
-      if (mounted) context.go(result.route);
+      if (!mounted) return;
+      if (widget.profileEmailVerification && result.emailConfirmedNeedsPhone) {
+        resendTimer?.cancel();
+        otpController.clear();
+        setState(() => emailConfirmedNeedsPhone = true);
+        return;
+      }
+      context.go(result.route);
     } on FirebaseAuthFailure catch (error) {
       if (mounted) {
         setState(() {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:trustkeyper/src/features/auth/presentation/login_method.dart';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -210,7 +211,115 @@ class EmailFirstProfileUserFake extends PhoneProfileUserFake {
   String? get phoneNumber => null;
 }
 
+class ExpiredPhoneUser extends PhoneProfileUserFake {
+  ExpiredPhoneUser({this.atReload = false});
+  final bool atReload;
+
+  @override
+  Future<void> reload() async {
+    if (atReload) throw FirebaseAuthException(code: 'invalid-user-token');
+    await super.reload();
+  }
+
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async {
+    throw FirebaseAuthException(code: 'user-token-expired');
+  }
+}
+
 void main() {
+  for (final switched in [false, true]) {
+    test(
+      'profile email response when signed out or switched: $switched',
+      () async {
+        final auth = EmailAuthFake()..activeUser = PhoneProfileUserFake();
+        final functions = EmailFunctionsFake();
+        final service = FirebaseAuthService.forTesting(
+          auth: auth,
+          functions: functions,
+        );
+        const email = 'ajay@example.com';
+        final challenge = await service.requestProfileEmailOtp(email);
+        functions.responseOverride = (_, _) async {
+          auth.activeUser = switched
+              ? PhoneProfileUserFake(userUid: 'other')
+              : null;
+          return {'uid': 'phone-user', 'email': email, 'verified': true};
+        };
+        final response = service.verifyProfileEmailOtp(
+          email: email,
+          code: '123456',
+          challengeId: challenge,
+        );
+        if (switched) {
+          await expectLater(response, throwsA(isA<FirebaseAuthFailure>()));
+          expect(auth.activeUser?.uid, 'other');
+        } else {
+          final result = await response;
+          expect(result.emailConfirmedNeedsPhone, isTrue);
+          expect(result.route, '/login');
+        }
+        expect(auth.signedInTokens, isEmpty);
+      },
+    );
+  }
+
+  for (final atReload in [true, false]) {
+    testWidgets('confirmed email, expired phone session at reload=$atReload', (
+      tester,
+    ) async {
+      final auth = EmailAuthFake()
+        ..activeUser = ExpiredPhoneUser(atReload: atReload);
+      final functions = EmailFunctionsFake();
+      final service = FirebaseAuthService.forTesting(
+        auth: auth,
+        functions: functions,
+      );
+      const email = 'ajay@example.com';
+      service.savePendingProfile(name: 'Test', email: email);
+      final challenge = await service.requestProfileEmailOtp(email);
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => OtpScreen(
+              authService: service,
+              destination: email,
+              method: LoginMethod.email,
+              challengeId: challenge,
+              profileEmailVerification: true,
+            ),
+          ),
+          GoRoute(path: '/login', builder: (_, _) => const Text('Phone login')),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), '123456');
+      await tester.pumpAndSettle();
+      expect(find.text('Email verified'), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      expect(functions.calls.length, 2);
+      expect(auth.signedInTokens, isEmpty);
+      expect(service.pendingName, isNull);
+      await tester.tap(find.text('Continue with phone'));
+      await tester.pumpAndSettle();
+      expect(find.text('Phone login'), findsOneWidget);
+      await expectLater(
+        service.verifyProfileEmailOtp(
+          email: email,
+          code: '123456',
+          challengeId: challenge,
+        ),
+        throwsA(isA<FirebaseAuthFailure>()),
+      );
+      expect(functions.calls.length, 2);
+    });
+  }
+
   testWidgets(
     'automatic profile phone verification advances instead of reopening the same page',
     (tester) async {
