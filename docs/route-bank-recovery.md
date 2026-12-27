@@ -21,6 +21,14 @@ Check the live visit API logs for the matching request time and the provider cat
 | `bank_result_missing` | The API could not confirm bank verification from the available result. Ask Razorpay to confirm whether bank verification is enabled and whether it completed. |
 | `ambiguous_bank_configuration` | The configuration does not identify a single usable bank. Confirm the current active destination with support. Never pick the first entry. |
 
+### Read-only account lookup on supported revisions
+
+After the initial wait, when an activated product only has legacy settlement data, the new lookup checks the submitted suffix and IFSC digest before requesting the [managed account by ID](https://razorpay.com/docs/api/payments/route/account-apis) through the existing static IP. A mismatch or incomplete bank information produces `legacy_bank_unmatched` without a second lookup. The backend discards the raw account response.
+
+- `legacy_pending`, `legacy_failed` and `legacy_inactive` distinguish the provider’s pending bank check, failed check and incomplete activation.
+- `legacy_lookup_unavailable` means the request could not be completed. `legacy_unconfirmed` means the response did not meet the expected conditions.
+- `legacy_activated_with_destination` confirms an active account with a legacy destination. A `ba_` destination cannot replace an `sa_` settlement reference. [Penny Testing](https://razorpay.com/docs/payments/route/faqs) is conditional. Keep the broker locked until a fresh, matching result confirms the active verified bank.
+
 Keep personal details, raw responses and bank data out of logs and tickets. Do not repeat registration, edit the bank to trigger a check or change approval flags. After the provider resolves the issue, refresh the original account and confirm that Payments displays **Verified** before testing a paid visit.
 
 See Razorpay's [composite registration](https://razorpay.com/docs/api/payments/route/create-linked-account-composite/) and [product lookup](https://razorpay.com/docs/api/payments/route/fetch-product-config/) examples.

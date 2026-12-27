@@ -6,7 +6,7 @@ import uuid
 
 from backend.domain.admin.holds import money_paused
 from backend.domain.payments.finance.live_review import check_destination, provider_id
-from backend.domain.payments.finance.model import require, reference, record
+from backend.domain.payments.finance.model import FinanceError, require, reference, record
 from backend.domain.payments.route_events import INBOX, REQUESTS, request_reference
 from backend.domain.payments.visit_payments import VisitPaymentError
 from backend.shared.diagnostics import provider_event
@@ -168,6 +168,44 @@ def missing_bank_result(service, row, *, legacy=False):
             "last2": row["last2"], "canEdit": False}
 
 
+async def legacy_status(service, row, account_id, settlement, fallback):
+    """Supplement a missing v2 result. The v1 response can never approve a bank."""
+    number = record(settlement).get("account_number")
+    code = record(settlement).get("ifsc_code")
+    digest = row.get("routingDigest")
+    if (not isinstance(number, str) or not number.endswith(row["last2"])
+            or not isinstance(code, str) or not isinstance(digest, str)
+            or not hmac.compare_digest(digest, routing_digest(service, row["operation"], code))):
+        provider_event("razorpay.route", error_type="legacy_bank_unmatched")
+        return {**fallback, "reason": "We could not match Razorpay’s settlement details to your submission. "
+                                     "Contact TrustKeyper to check the existing registration. Do not register again."}
+    try:
+        state = await service.provider.linked_activation(account_id)
+    except (VisitPaymentError, FinanceError):
+        state = "unavailable"
+    # Never log provider text or use the legacy bank destination as a settlement ID.
+    labels = {
+        "verification_pending": "legacy_pending",
+        "verification_failed": "legacy_failed",
+        "not_activated": "legacy_inactive",
+        "activated_with_destination": "legacy_activated_with_destination",
+        "unavailable": "legacy_lookup_unavailable",
+    }
+    provider_event("razorpay.route", error_type=labels.get(state, "legacy_unconfirmed"))
+    if state == "verification_pending":
+        return {**fallback, "state": "pending",
+                "reason": "Razorpay is still verifying your bank. Refresh later. Do not register again."}
+    if state == "verification_failed":
+        return {**fallback, "state": "rejected",
+                "reason": "Razorpay could not verify your bank. Contact TrustKeyper to correct the existing account."}
+    if state == "activated_with_destination":
+        return {**fallback, "reason": "Razorpay activated your account. TrustKeyper still needs confirmation "
+                                     "of bank verification before payouts. Do not register again."}
+    if state == "not_activated":
+        return {**fallback, "reason": "Razorpay has not activated this account. Contact TrustKeyper for help."}
+    return fallback
+
+
 def product_problem(state):
     if state == "rejected":
         return {"state": "rejected", "canEdit": False,
@@ -214,7 +252,11 @@ async def match_registration(service, uid, phone, path, row, created):
         if product.get("activation_status") in ("under_review", "requested"):
             return {"state": "pending", "canEdit": False}
         config = record(product.get("active_configuration"))
-        return missing_bank_result(service, row, legacy="settlements" in config)
+        result = missing_bank_result(service, row, legacy="settlements" in config)
+        if (result["state"] == "review" and "settlements" in config
+                and product.get("activation_status") == "activated"):
+            return await legacy_status(service, row, account_id, config["settlements"], result)
+        return result
     if isinstance(banks, list) and len(banks) > 1 and all(
             type(record(entry).get("active")) is bool for entry in banks):
         # A deactivated historical bank must not obscure the sole active bank.

@@ -513,3 +513,81 @@ async def test_missing_bank_on_an_already_verified_account_suspends_immediately(
     x.provider.product = legacy
     assert (await x.service.bank_status(LOGIN, {}))["state"] == "review"
     assert x.store.rows[DEST]["verificationSuspended"] is True
+
+
+@pytest.mark.parametrize("lookup,expected", [
+    ("verification_pending", "pending"), ("verification_failed", "rejected"),
+    ("not_activated", "review"), ("activated_with_destination", "review"),
+    ("unconfirmed", "review"), ("timeout", "review"), ("mismatch", "review"),
+])
+async def test_legacy_lookup_never_activates_or_resubmits(applicant, lookup, expected):
+    x = applicant
+    create, product = x.provider.create_linked, x.provider.product
+    reads = []
+
+    async def partial(*args):
+        response = await create(*args)
+        response.pop("product_config")
+        return {**response, "product_config": {"id": "acc_prd_Example"}}
+
+    async def legacy(*args):
+        settlement = {"account_number": "XXXXXXXX99",
+                      "ifsc_code": "ABCD0123456" if lookup == "mismatch" else FORM["ifsc"]}
+        return {**await product(*args), "active_configuration": {"settlements": settlement}}
+
+    async def activation(account_id):
+        reads.append(account_id)
+        if lookup == "timeout":
+            raise VisitPaymentError("unavailable", "private provider text")
+        return lookup
+
+    x.provider.create_linked, x.provider.product = partial, legacy
+    x.provider.linked_activation = activation
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    assert not reads
+    x.clock[0] += 900000
+    response = await x.service.bank_status(LOGIN, {})
+    assert response["state"] == expected and response["canEdit"] is False
+    assert "private provider text" not in str(response)
+    assert reads == ([] if lookup == "mismatch" else ["acc_Example"])
+    assert len(x.calls) == 1 and DEST not in x.store.rows
+    assert "target" not in x.store.rows["tkLiveOnboarding/broker"]
+    with pytest.raises(FinanceError):
+        await x.service.broker_tools("broker")
+
+
+@pytest.mark.parametrize("change,expected", [
+    ({}, "activated_with_destination"),
+    ({"activation_details": {"status": "verification_pending"}}, "verification_pending"),
+    ({"activation_details": {"status": "verification_failed",
+                             "bank_details_verification_error": "private provider text"}}, "verification_failed"),
+    ({"activation_details": {"status": "activated", "bank_details_verification_error": "conflict"}}, "unconfirmed"),
+    ({"activation_details": None}, "unconfirmed"),
+    ({"fund_transfer": {"destination": "sa_Example"}}, "unconfirmed"),
+    ({"id": "acc_Other"}, "unconfirmed"), ({"managed": False}, "unconfirmed"),
+    ({"live": False}, "unconfirmed"), ({"entity": "other"}, "unconfirmed"),
+])
+async def test_legacy_read_is_scoped_and_minimal(monkeypatch, change, expected):
+    from backend.infrastructure.payments import visit_live_provider as adapter
+    calls = []
+
+    async def network(fetcher):
+        calls.append("network")
+
+    async def fake(url, options):
+        assert calls == ["network"]
+        assert url == "https://api.razorpay.com/v1/beta/accounts/acc_Example"
+        assert "body" not in options
+        calls.append(options["method"])
+        return {"ok": True, "json": lambda: {
+            "id": "acc_Example", "entity": "account", "managed": True, "live": True,
+            "activation_details": {"status": "activated", "bank_details_verification_error": None},
+            "fund_transfer": {"destination": "ba_Example"}, **change}}
+
+    monkeypatch.setattr(adapter, "check_egress", network)
+    client = adapter.LiveVisitProvider("rzp_live_Fixture", "synthetic-placeholder-only", fetcher=fake)
+    assert await client.linked_activation("acc_Example") == expected
+    assert calls == ["network", "GET"]
+    with pytest.raises(FinanceError):
+        await client.linked_activation("acc_Example/other")
+    assert calls == ["network", "GET"]

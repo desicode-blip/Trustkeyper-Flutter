@@ -58,6 +58,26 @@ class LiveVisitProvider(VisitTransport):
     async def account(self, account):
         return await self.request("accounts/" + provider_id(account, "acc"), version="v2")
 
+    async def linked_activation(self, account):
+        """Read only this managed account. Never return KYC or bank details."""
+        data = await self.request("beta/accounts/" + provider_id(account, "acc"))
+        if (data.get("id") != account or data.get("entity") != "account"
+                or data.get("managed") is not True or data.get("live") is not True):
+            return "unconfirmed"
+        details = data.get("activation_details")
+        if not isinstance(details, dict):
+            return "unconfirmed"
+        state = details.get("status")
+        if state in ("verification_pending", "verification_failed", "not_activated"):
+            return state
+        if state == "activated" and not details.get("bank_details_verification_error"):
+            # Even with a destination, activation alone cannot prove penny testing.
+            destination = data.get("fund_transfer")
+            if (isinstance(destination, dict) and isinstance(destination.get("destination"), str)
+                    and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", destination["destination"])):
+                return "activated_with_destination"
+        return "unconfirmed"
+
     async def product(self, account, product):
         return await self.request("accounts/" + provider_id(account, "acc")
                                   + "/products/" + provider_id(product, "acc_prd"), version="v2")
