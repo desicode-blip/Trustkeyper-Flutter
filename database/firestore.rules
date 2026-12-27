@@ -21,6 +21,16 @@ service cloud.firestore {
       return request.auth.token.get('aud', '') == 'trustkeyper';
     }
 
+    function validBankReference(bank) {
+      return (!bank.keys().hasAny(['legacyBankId', 'pennySubmittedAt', 'pennyBinding'])
+          && bank.get('settlementAccountId', '').matches('^sa_[A-Za-z0-9]{1,64}$'))
+        || (!bank.keys().hasAny(['settlementAccountId'])
+          && bank.get('legacyBankId', '').matches('^ba_[A-Za-z0-9]{1,64}$')
+          && bank.get('pennySubmittedAt', 0) is int
+          && bank.pennySubmittedAt >= 1000000000 && bank.pennySubmittedAt <= 9999999999
+          && bank.get('pennyBinding', '').matches('^[a-f0-9]{64}$'));
+    }
+
     function hasPayoutBank() {
       let bank = get(/databases/$(database)/documents/tkLiveBeneficiaries/$(request.auth.uid)).data;
       return bank.uid == request.auth.uid && bank.role == 'broker' && bank.mode == 'live'
@@ -28,7 +38,7 @@ service cloud.firestore {
         && bank.get('verificationSuspended', false) == false
         && bank.accountId.matches('^acc_[A-Za-z0-9]{1,64}$')
         && bank.productId.matches('^acc_prd_[A-Za-z0-9]{1,64}$')
-        && bank.settlementAccountId.matches('^sa_[A-Za-z0-9]{1,64}$')
+        && validBankReference(bank)
         && (!exists(/databases/$(database)/documents/tk2AdminBrokers/$(request.auth.uid))
           || get(/databases/$(database)/documents/tk2AdminBrokers/$(request.auth.uid)).data.get('moneyPaused', false) != true);
     }

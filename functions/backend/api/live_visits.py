@@ -26,7 +26,8 @@ def service():
             and os.getenv("K_SERVICE") in ("tklivevisits", "tklivevisitrecovery"),
             "Live visits are unavailable.", "unavailable")
     return LiveVisits(LiveVisitRecords(), LiveVisitProvider(
-        os.getenv("RAZORPAY_LIVE_KEY_ID"), os.getenv("RAZORPAY_LIVE_KEY_SECRET")))
+        os.getenv("RAZORPAY_LIVE_KEY_ID"), os.getenv("RAZORPAY_LIVE_KEY_SECRET"),
+        penny_from=os.getenv("TK_ROUTE_PENNY_TEST_FROM")))
 
 
 async def handle(request):

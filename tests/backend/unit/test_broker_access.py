@@ -39,3 +39,15 @@ async def test_revocation_and_pause_lock_business_actions(tx):
     assert not await broker_approved(tx, "broker", PROFILE)
     tx.rows.clear()
     assert not await broker_approved(tx, "broker", {**PROFILE, "bankName": "Example"})
+
+
+@pytest.mark.parametrize("change", [{"settlementAccountId": "sa_Mixed"}, {"legacyBankId": "sa_Other"},
+                                    {"pennySubmittedAt": True}, {"pennyBinding": "bad"},
+                                    {"verificationSuspended": True}, {"ownershipVerified": False}])
+async def test_penny_bank_requires_exclusive_server_binding(tx, change):
+    bank = tx.rows["tkLiveBeneficiaries/broker"]
+    del bank["settlementAccountId"]
+    bank.update(legacyBankId="ba_Synthetic", pennySubmittedAt=1800000000, pennyBinding="a" * 64)
+    assert await broker_approved(tx, "broker", PROFILE)
+    bank.update(change)
+    assert not await broker_approved(tx, "broker", PROFILE)

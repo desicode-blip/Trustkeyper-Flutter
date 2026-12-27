@@ -1,6 +1,7 @@
 """Production visit operations. Payers never supply a payout destination."""
 import hashlib
 from backend.domain.payments import live_bank_changes, live_onboarding
+from backend.domain.accounts.broker_access import PENNY_FIELDS, valid_bank_reference
 from backend.domain.admin.holds import money_paused
 from backend.domain.payments.finance.live_review import check_destination, validate_destination
 from backend.domain.payments.finance.model import require, reference
@@ -15,8 +16,11 @@ def destination(document, broker):
             and row.get("uid") == broker and row.get("role") == "broker"
             and row.get("ownershipVerified") is True and not row.get("verificationSuspended"),
             "The broker must finish verified Route onboarding before taking payments.")
-    target = {k: row.get(k) for k in ("role", "uid", "accountId", "productId", "settlementAccountId")}
+    require(valid_bank_reference(row), "Check bank verification before accepting a booking.")
+    target = {k: row.get(k) for k in ("role", "uid", "accountId", "productId")}
     validate_destination(target)
+    keys = PENNY_FIELDS if "legacyBankId" in row else ("settlementAccountId",)
+    target.update({key: row[key] for key in keys})
     return target
 
 
@@ -48,6 +52,7 @@ class LiveVisits(VisitPaymentService):
         uid, phone = self.identity(auth)
         path = "tkLiveBrokerReviews/" + reference(uid)
         reviewed = record(await self.store.read(path))
+        require("legacyBankId" not in reviewed, "Legacy banks require broker-owned onboarding.")
         target = destination(reviewed, uid)
         require(reviewed.get("reviewerUid") and reviewed["reviewerUid"] != uid
                 and reviewed.get("verifiedPhone") == phone, "An independent review is required.")

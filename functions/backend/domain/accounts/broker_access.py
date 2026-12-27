@@ -3,6 +3,21 @@
 import re
 
 
+PENNY_FIELDS = ("legacyBankId", "pennySubmittedAt", "pennyBinding")
+
+
+def valid_bank_reference(bank):
+    if not any(field in bank for field in PENNY_FIELDS):
+        return bool(isinstance(bank.get("settlementAccountId"), str)
+                    and re.fullmatch(r"sa_[A-Za-z0-9]{1,64}", bank["settlementAccountId"]))
+    return bool("settlementAccountId" not in bank and isinstance(bank.get("legacyBankId"), str)
+                and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", bank["legacyBankId"])
+                and type(bank.get("pennySubmittedAt")) is int
+                and 1000000000 <= bank["pennySubmittedAt"] <= 9999999999
+                and isinstance(bank.get("pennyBinding"), str)
+                and re.fullmatch(r"[a-f0-9]{64}", bank["pennyBinding"]))
+
+
 async def broker_approved(tx, uid, profile, *, actor=None):
     if not isinstance(profile, dict) or profile.get("approvalStatus") != "approved":
         return False
@@ -17,9 +32,10 @@ async def broker_approved(tx, uid, profile, *, actor=None):
     bank = await tx.get("tkLiveBeneficiaries/" + uid)
     if not (isinstance(bank, dict) and bank.get("uid") == uid and bank.get("role") == "broker"
             and bank.get("approved") is True and bank.get("ownershipVerified") is True
-            and bank.get("mode") == "live" and not bank.get("verificationSuspended") and all(
+            and bank.get("mode") == "live" and not bank.get("verificationSuspended")
+            and valid_bank_reference(bank) and all(
                 isinstance(bank.get(field), str) and re.fullmatch(prefix + r"_[A-Za-z0-9]{1,64}", bank[field])
-                for field, prefix in (("accountId", "acc"), ("productId", "acc_prd"), ("settlementAccountId", "sa")))):
+                for field, prefix in (("accountId", "acc"), ("productId", "acc_prd")))):
         return False
     hold = await tx.get("tk2AdminBrokers/" + uid)
     return not (isinstance(hold, dict) and hold.get("moneyPaused") is True)

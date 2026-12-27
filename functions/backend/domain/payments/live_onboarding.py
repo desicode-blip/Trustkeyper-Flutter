@@ -5,7 +5,7 @@ import re
 import uuid
 
 from backend.domain.admin.holds import money_paused
-from backend.domain.payments.finance.live_review import check_destination, provider_id
+from backend.domain.payments.finance.live_review import check_destination, provider_id, penny_destination
 from backend.domain.payments.finance.model import FinanceError, require, reference, record
 from backend.domain.payments.route_events import INBOX, REQUESTS, request_reference
 from backend.domain.payments.visit_payments import VisitPaymentError
@@ -168,10 +168,13 @@ def missing_bank_result(service, row, *, legacy=False):
             "last2": row["last2"], "canEdit": False}
 
 
-async def legacy_status(service, row, account_id, settlement, fallback):
-    """Supplement a missing v2 result. The v1 response can never approve a bank."""
-    number = record(settlement).get("account_number")
-    code = record(settlement).get("ifsc_code")
+async def legacy_status(service, row, account, product, fallback):
+    """Match the submission before requesting independent activation evidence."""
+    account_id = account["id"]
+    config = record(product.get("active_configuration"))
+    settlement = record(config.get("settlements"))
+    number = settlement.get("account_number")
+    code = settlement.get("ifsc_code")
     digest = row.get("routingDigest")
     if (not isinstance(number, str) or not number.endswith(row["last2"])
             or not isinstance(code, str) or not isinstance(digest, str)
@@ -180,7 +183,19 @@ async def legacy_status(service, row, account_id, settlement, fallback):
         return {**fallback, "reason": "We could not match Razorpay’s settlement details to your submission. "
                                      "Contact TrustKeyper to check the existing registration. Do not register again."}
     try:
-        state = await service.provider.linked_activation(account_id)
+        submitted_ms = row.get("consentedAtMs")
+        if (getattr(service.provider, "penny_from", None) and type(submitted_ms) is int
+                and "settlement_accounts" not in config and not row.get("candidateSettlementAccountId")
+                and not row.get("changeId") and row.get("state") == "matching"):
+            submitted = submitted_ms // 1000
+            state = await service.provider.linked_activation(account_id, submitted=submitted)
+            if isinstance(state, dict):
+                evidence = penny_destination(service.provider, state, settlement, account, product["id"], submitted)
+                if evidence:
+                    return evidence
+                state = "unconfirmed"
+        else:
+            state = await service.provider.linked_activation(account_id)
     except (VisitPaymentError, FinanceError):
         state = "unavailable"
     # Never log provider text or use the legacy bank destination as a settlement ID.
@@ -255,26 +270,29 @@ async def match_registration(service, uid, phone, path, row, created):
         result = missing_bank_result(service, row, legacy="settlements" in config)
         if (result["state"] == "review" and "settlements" in config
                 and product.get("activation_status") == "activated"):
-            return await legacy_status(service, row, account_id, config["settlements"], result)
-        return result
-    if isinstance(banks, list) and len(banks) > 1 and all(
-            type(record(entry).get("active")) is bool for entry in banks):
-        # A deactivated historical bank must not obscure the sole active bank.
-        banks = [entry for entry in banks if entry["active"]]
-    if not isinstance(banks, list) or len(banks) != 1 or record(banks[0]).get("method") != "bank_account":
-        provider_event("razorpay.route", error_type="ambiguous_bank_configuration")
-        return failure("We could not identify one payout bank. Contact TrustKeyper before making changes.")
-    if row.get("candidateSettlementAccountId", banks[0].get("id")) != banks[0].get("id"):
-        return failure("The settlement bank changed during verification. Contact TrustKeyper.")
-    details = record(banks[0].get("bank_account"))
-    code = details.get("code")
-    if (not str(details.get("account_number", "")).endswith(row["last2"])
-            or (row.get("routingDigest") and code is not None and (
-                not isinstance(code, str) or not hmac.compare_digest(
-                    row["routingDigest"], routing_digest(service, row["operation"], code))))):
-        return failure("The bank returned by Razorpay does not match this submission. Contact TrustKeyper.")
-    target = {"uid": uid, "role": "broker", "accountId": account_id, "productId": product_id,
-              "settlementAccountId": provider_id(banks[0].get("id"), "sa")}
+            result = await legacy_status(service, row, account, product, result)
+        if "legacyBankId" not in result:
+            return result
+        target = {"uid": uid, "role": "broker", "accountId": account_id, "productId": product_id, **result}
+    else:
+        if isinstance(banks, list) and len(banks) > 1 and all(
+                type(record(entry).get("active")) is bool for entry in banks):
+            # A deactivated historical bank must not obscure the sole active bank.
+            banks = [entry for entry in banks if entry["active"]]
+        if not isinstance(banks, list) or len(banks) != 1 or record(banks[0]).get("method") != "bank_account":
+            provider_event("razorpay.route", error_type="ambiguous_bank_configuration")
+            return failure("We could not identify one payout bank. Contact TrustKeyper before making changes.")
+        if row.get("candidateSettlementAccountId", banks[0].get("id")) != banks[0].get("id"):
+            return failure("The settlement bank changed during verification. Contact TrustKeyper.")
+        details = record(banks[0].get("bank_account"))
+        code = details.get("code")
+        if (not str(details.get("account_number", "")).endswith(row["last2"])
+                or (row.get("routingDigest") and code is not None and (
+                    not isinstance(code, str) or not hmac.compare_digest(
+                        row["routingDigest"], routing_digest(service, row["operation"], code))))):
+            return failure("The bank returned by Razorpay does not match this submission. Contact TrustKeyper.")
+        target = {"uid": uid, "role": "broker", "accountId": account_id, "productId": product_id,
+                  "settlementAccountId": provider_id(banks[0].get("id"), "sa")}
 
     async def save(tx):
         await eligible(tx, uid)
@@ -358,7 +376,8 @@ async def status(service, auth, *, created=None):
             return {**response, **issue}
         if result in ("bank_review", "bank_rejected", "product_review"):
             return {**response, "state": "rejected" if result == "bank_rejected" else "pending",
-                    "canEdit": result != "product_review" and row["state"] in ("pending", "bank_pending")}
+                    "canEdit": ("legacyBankId" not in target and result != "product_review"
+                                and row["state"] in ("pending", "bank_pending"))}
         if result == "bank_verification_unavailable":
             return missing_bank_result(service, row)
         reasons = {
@@ -402,5 +421,5 @@ async def status(service, auth, *, created=None):
             tx.set(dest, {**target, "approved": True, "ownershipVerified": True,
                            "mode": "live", "verifiedAtMs": service.now()})
             tx.update(path, {"state": "verified"})
-        return {**response, "state": "verified", "canEdit": True}
+        return {**response, "state": "verified", "canEdit": "legacyBankId" not in target}
     return await service.store.transaction(activate)

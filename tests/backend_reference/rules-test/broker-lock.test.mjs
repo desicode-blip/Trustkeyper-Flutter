@@ -36,6 +36,17 @@ test('broker tools need both approvals and cannot use a forged or replaced bank'
     await seed(path, { ...bank, ...change });
     await assertFails(setDoc(property, draft));
   }
+  const legacy = { ...bank, legacyBankId: 'ba_Synthetic', pennySubmittedAt: 1800000000, pennyBinding: 'b'.repeat(64) };
+  delete legacy.settlementAccountId;
+  await assertFails(setDoc(doc(db, path), legacy));
+  for (const change of [{ settlementAccountId: 'sa_Mixed' }, { pennyBinding: '' }, { pennySubmittedAt: 0 },
+    { legacyBankId: 'sa_Wrong' }, { verificationSuspended: true }, { approved: false }]) {
+    await seed(path, { ...legacy, ...change });
+    await assertFails(setDoc(property, draft));
+  }
+  await seed(path, legacy);
+  await assertSucceeds(setDoc(property, draft));
+  await assertFails(getDoc(doc(db, path)));
   await seed(path, bank);
   await seed('users/' + uid, { ...profile, approvalStatus: 'pending' });
   await assertFails(setDoc(property, draft));

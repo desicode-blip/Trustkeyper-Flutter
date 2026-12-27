@@ -42,6 +42,7 @@ async def change_bank(service, auth, data):
     await service.store.transaction(lambda tx: eligible(tx, uid))
     row = record(await service.store.read(path))
     target = record(row.get("target"))
+    require("legacyBankId" not in target, "Contact TrustKeyper to change this Route bank through support.")
     first_bank = row.get("state") == "pending"
     prior_change = row.get("state") == "bank_pending"
     require((row.get("state") == "verified" or first_bank or prior_change) and target.get("uid") == uid

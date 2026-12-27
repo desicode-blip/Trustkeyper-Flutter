@@ -32,11 +32,14 @@ async def check_egress(fetcher):
 class LiveVisitProvider(VisitTransport):
     mode = "live"
 
-    def __init__(self, key_id, key_secret, *, fetcher=fetch):
+    def __init__(self, key_id, key_secret, *, fetcher=fetch, penny_from=None):
         require(isinstance(key_id, str) and re.fullmatch(r"rzp_live_[a-zA-Z0-9]+", key_id)
                 and isinstance(key_secret, str) and len(key_secret) >= 20,
                 "Live visit gateway is unavailable.", "unavailable")
         self.key_id, self.key_secret, self.fetcher = key_id, key_secret, fetcher
+        # Set only after merchant-specific confirmation of mandatory penny testing.
+        self.penny_from = (int(penny_from) if isinstance(penny_from, str)
+                           and re.fullmatch(r"[1-9][0-9]{9}", penny_from) else None)
 
     async def request(self, path, **options):
         try:
@@ -58,8 +61,8 @@ class LiveVisitProvider(VisitTransport):
     async def account(self, account):
         return await self.request("accounts/" + provider_id(account, "acc"), version="v2")
 
-    async def linked_activation(self, account):
-        """Read only this managed account. Never return KYC or bank details."""
+    async def linked_activation(self, account, *, submitted=None):
+        """Return only a status or an internal destination reference and activation time."""
         data = await self.request("beta/accounts/" + provider_id(account, "acc"))
         if (data.get("id") != account or data.get("entity") != "account"
                 or data.get("managed") is not True or data.get("live") is not True):
@@ -75,6 +78,13 @@ class LiveVisitProvider(VisitTransport):
             destination = data.get("fund_transfer")
             if (isinstance(destination, dict) and isinstance(destination.get("destination"), str)
                     and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", destination["destination"])):
+                activated = details.get("activated_at")
+                if (self.penny_from is not None and type(submitted) is int and type(activated) is int
+                        and self.penny_from <= submitted <= activated <= int(time.time())
+                        and "bank_details_verification_error" in details
+                        and details["bank_details_verification_error"] is None
+                        and details.get("fields_pending") == [] and data.get("tnc_accepted") is True):
+                    return {"bankId": destination["destination"], "activatedAt": activated}
                 return "activated_with_destination"
         return "unconfirmed"
 

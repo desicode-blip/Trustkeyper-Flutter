@@ -4,6 +4,8 @@ No customer data, gateway IDs or bank details belong in the returned report.
 A successful read never approves a beneficiary or authorizes money movement.
 """
 
+import hmac
+import json
 import re
 
 from backend.domain.payments.finance.model import money, record, reference, require
@@ -81,6 +83,48 @@ def validate_review(request):
         require(total <= amount, "Transfers exceed the reviewed payment.")
 
 
+def penny_destination(provider, activation, settlement, account, product_id, submitted):
+    """Bind a bank to this specific linked account, product, activation and registration."""
+    number, code = settlement.get("account_number"), settlement.get("ifsc_code")
+    bank, activated = activation.get("bankId"), activation.get("activatedAt")
+    ref = account.get("reference_id")
+    cutoff = getattr(provider, "penny_from", None)
+    if not (type(cutoff) is int and type(submitted) is int and type(activated) is int
+            and 0 < cutoff <= submitted <= activated
+            and isinstance(bank, str) and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", bank)
+            and isinstance(ref, str) and re.fullmatch(r"tk[a-f0-9]{18}", ref)
+            and isinstance(number, str) and re.fullmatch(r"[0-9Xx*]{3,18}[0-9]{2}", number)
+            and isinstance(code, str) and re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", code)
+            and settlement.get("currency", "INR") == "INR"):
+        return None
+    binding = ["route-penny-v1", account["id"], product_id, ref, bank, activated, submitted, number, code]
+    digest = hmac.digest(provider.key_secret.encode(), json.dumps(binding).encode(), "sha256").hex()
+    return {"legacyBankId": bank, "pennySubmittedAt": submitted, "pennyBinding": digest}
+
+
+async def check_penny_destination(provider, row, account, product):
+    # Legacy records cannot switch to a different bank or override a modern result.
+    config = record(product.get("active_configuration"))
+    embedded = record(record(account.get("product_config")).get("active_configuration"))
+    submitted = row.get("pennySubmittedAt")
+    if ("settlementAccountId" in row or "settlement_accounts" in config
+            or "settlement_accounts" in embedded or row.get("role") != "broker"
+            or type(submitted) is not int or not getattr(provider, "penny_from", None)):
+        return "ambiguous_destination"
+    activation = await provider.linked_activation(account["id"], submitted=submitted)
+    if activation == "verification_pending":
+        return "bank_review"
+    if activation == "verification_failed":
+        return "bank_rejected"
+    if not isinstance(activation, dict):
+        return "bank_verification_unavailable"
+    expected = penny_destination(provider, activation, record(config.get("settlements")),
+                                 account, product["id"], submitted)
+    if not expected or not all(row.get(k) == v for k, v in expected.items()):
+        return "bank_changed"
+    return "verified_provider_destination"
+
+
 async def check_destination(provider, row, *, account=None):
     account_id = row["accountId"]
     if account is None:
@@ -106,6 +150,8 @@ async def check_destination(provider, row, *, account=None):
         return "product_" + product["activation_status"]
     if product.get("activation_status") != "activated":
         return "product_review"
+    if "legacyBankId" in row:
+        return await check_penny_destination(provider, row, account, product)
     entries = record(product.get("active_configuration")).get("settlement_accounts")
     if entries is None and embedded == product_id:
         # Some product responses only include legacy settlements. Accept bank

@@ -591,3 +591,128 @@ async def test_legacy_read_is_scoped_and_minimal(monkeypatch, change, expected):
     with pytest.raises(FinanceError):
         await client.linked_activation("acc_Example/other")
     assert calls == ["network", "GET"]
+
+
+@pytest.fixture
+def penny(applicant, monkeypatch):
+    from backend.infrastructure.payments import visit_live_provider as adapter
+    x = applicant
+    create, product = x.provider.create_linked, x.provider.product
+    x.provider.penny_from = NOW // 1000
+    x.details = {"status": "activated", "activated_at": NOW // 1000 + 10,
+                 "bank_details_verification_error": None, "fields_pending": []}
+    x.settlement = {"account_number": "XXXXXXXX99", "ifsc_code": FORM["ifsc"]}
+    x.penny_id = "ba_Synthetic"
+    x.include_modern = False
+    x.accepted = True
+    x.reads = 0
+
+    async def create_partial(*args):
+        result = await create(*args)
+        result["product_config"].pop("active_configuration")
+        return result
+
+    async def legacy(*args):
+        result = await product(*args)
+        result["active_configuration"] = {"settlements": x.settlement}
+        if x.include_modern:
+            result["active_configuration"]["settlement_accounts"] = []
+        return result
+
+    async def fake(url, options):
+        assert url == "https://api.razorpay.com/v1/beta/accounts/acc_Example" and options["method"] == "GET"
+        x.reads += 1
+        return {"ok": True, "json": lambda: {
+            "id": "acc_Example", "entity": "account", "managed": True, "live": True,
+            "activation_details": x.details, "tnc_accepted": x.accepted,
+            "fund_transfer": {"destination": x.penny_id}}}
+
+    async def network(fetcher):
+        assert fetcher is fake
+
+    async def activation(account_id, *, submitted=None):
+        client = adapter.LiveVisitProvider("rzp_live_Fixture", "synthetic-placeholder-only",
+            fetcher=fake, penny_from=str(x.provider.penny_from))
+        return await client.linked_activation(account_id, submitted=submitted)
+
+    monkeypatch.setattr(adapter, "check_egress", network)
+    monkeypatch.setattr(adapter, "time", type("Clock", (), {"time": lambda: x.clock[0] // 1000}))
+    x.provider.create_linked, x.provider.product = create_partial, legacy
+    x.provider.linked_activation = activation
+    return x
+
+
+async def onboard_penny(x):
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    assert not x.reads
+    x.clock[0] += 900000
+    return await x.service.bank_status(LOGIN, {})
+
+
+@pytest.mark.parametrize("reason", ["disabled", "preexisting", "activation_old", "future", "error",
+                                    "missing_flag", "kyc", "terms", "modern", "ifsc", "bank", "invalid_id"])
+async def test_legacy_rejects_insufficient_evidence(penny, reason):
+    x = penny
+    if reason == "disabled":
+        x.provider.penny_from = None
+    elif reason == "preexisting":
+        x.provider.penny_from += 1
+    elif reason == "activation_old":
+        x.details["activated_at"] = NOW // 1000 - 1
+    elif reason == "future":
+        x.details["activated_at"] += 1000
+    elif reason == "error":
+        x.details["bank_details_verification_error"] = "error"
+    elif reason == "missing_flag":
+        del x.details["bank_details_verification_error"]
+    elif reason == "kyc":
+        x.details["fields_pending"] = ["pending"]
+    elif reason == "terms":
+        x.accepted = False
+    elif reason == "modern":
+        x.include_modern = True
+    elif reason == "ifsc":
+        x.settlement["ifsc_code"] = "AAAA0000000"
+    elif reason == "bank":
+        x.settlement["account_number"] = "XXXXXXXX88"
+    elif reason == "invalid_id":
+        x.penny_id = "sa_NotABank"
+    assert (await onboard_penny(x))["state"] == "review"
+    assert DEST not in x.store.rows
+    with pytest.raises(FinanceError):
+        await x.service.begin(AUTH, request())
+
+
+@pytest.mark.parametrize("change", ["id", "bank", "disabled", "failure", "activation", "none"])
+async def test_penny_destination_rechecked_at_checkout_and_payout(penny, change):
+    x = penny
+    assert await onboard_penny(x) == {"state": "verified", "last2": "99", "canEdit": False}
+    bank = x.store.rows[DEST]
+    assert bank["legacyBankId"] == x.penny_id and "settlementAccountId" not in bank
+    assert "XXXXXXXX99" not in str(x.store.rows) and FORM["ifsc"] not in str(x.store.rows)
+    with pytest.raises(FinanceError):
+        await x.service.change_bank(LOGIN, CHANGE)
+    ref = await capture(x)
+    await x.service.complete(LOGIN, {"visitId": ref, "code": "4821"})
+    if change == "none":
+        assert await payout(x.service, ref) == "processed"
+        assert await payout(x.service, ref) == "processed"
+        assert len(x.provider.sent) == 1 and x.reads >= 4
+        return
+    if change == "id":
+        x.penny_id = "ba_New"
+    elif change == "bank":
+        x.settlement["account_number"] = "XXXX888899"
+    elif change == "disabled":
+        x.provider.penny_from = None
+    elif change == "failure":
+        x.details["status"] = "verification_failed"
+    elif change == "activation":
+        x.details["activated_at"] += 1
+    with pytest.raises(FinanceError):
+        await payout(x.service, ref)
+    assert not x.provider.sent
+    assert (await x.service.bank_status(LOGIN, {}))["state"] != "verified"
+    assert x.store.rows[DEST]["verificationSuspended"] is True
+    with pytest.raises(FinanceError):
+        await x.service.broker_tools("broker")

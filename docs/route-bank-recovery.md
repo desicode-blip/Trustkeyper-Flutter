@@ -33,6 +33,16 @@ Keep personal details, raw responses and bank data out of logs and tickets. Do n
 
 See Razorpay's [composite registration](https://razorpay.com/docs/api/payments/route/create-linked-account-composite/) and [product lookup](https://razorpay.com/docs/api/payments/route/fetch-product-config/) examples.
 
+## Conditional support for older Route bank IDs
+
+Leave `TK_ROUTE_PENNY_TEST_FROM` unset unless Razorpay confirms the merchant's mandatory Penny Testing start time, that activation attests the current bank, and that the legacy destination identifies that bank. A reported credit alone does not supply this evidence. If the provider gives different semantics, keep this path off and use the confirmed API contract instead.
+
+The setting is a server-only Unix timestamp in seconds. Never infer or backdate it from a broker's registration. A broker must have submitted after mandatory testing took effect, and the provider must report activation at or after that submission. A fresh Live account lookup must match the account, terms and completed fields with no bank error. The linked account reference, original submission, phone, IFSC and bank suffix are checked during enrollment. Only broker-owned registrations with a matching Route product and no modern settlement entry qualify.
+
+The server stores the real `ba_` reference separately from `sa_`, the submission time and a keyed binding of the provider data. No raw bank number is recorded. A fresh check must match before approval, a new checkout or a new payout. A changed reference, activation timestamp, masked bank value, key or IFSC blocks the transfer and requires review. Support handles changes for these older destinations. Never rewrite a `ba_` reference as an `sa_` reference.
+
+After staging validation and explicit production approval, coordinate the Firestore rules, services using broker access checks, visit worker and visit API. Enable the setting on the worker and API only after compatible code is ready. Preserve existing static egress. Refresh the original broker registration without resubmission. If disabling the feature later, suspend affected beneficiaries through the approved operations process as well. Removing the setting blocks fresh payment checks but does not rewrite stored access records.
+
 ## Production rollout after explicit approval
 
 - Verify the project is `trustkeyper` and the existing Live visit API and worker use the approved static egress. Verify client reads and writes to the recovery collections are denied. Use the existing Python requirements and constraints.
