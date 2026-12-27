@@ -74,6 +74,58 @@ async def capture(live):
     return result["id"]
 
 
+def mobile_number(value, kind="Int64Value"):
+    return {"@type": "type.googleapis.com/google.protobuf." + kind, "value": str(value)}
+
+
+@pytest.mark.parametrize("kind", ["Int64Value", "UInt64Value", None])
+async def test_live_callable_visit_link_and_checkout(live, monkeypatch, kind):
+    monkeypatch.setattr(api, "service", lambda: live.service)
+
+    def number(value):
+        return mobile_number(value, kind) if kind else value
+
+    listing = "mobile_listing"
+    publish = {"action": "publish", "listingId": listing, "title": "Testing property",
+               "active": True, "fee": number(10)}
+    link = await api.handle({"auth": BROKER, "data": publish})
+    assert link == {"listingId": listing, "active": True, "fee": 10}
+    assert type(live.store.rows["tk2Listings/" + listing]["fee"]) is int
+    checkout = {**DATA, "listingId": listing, "action": "begin", "at": number(DATA["at"]),
+                "expectedAmountPaise": number(1000)}
+    result = await api.handle({"auth": AUTH, "data": checkout})
+    assert result["checkout"]["amount"] == 1000
+    saved = live.store.rows["tk2VisitPayments/" + result["id"]]
+    assert saved["at"] == DATA["at"] and type(saved["at"]) is int
+    retry = await api.handle({"auth": AUTH, "data": checkout})
+    assert retry["id"] == result["id"] and retry["checkout"]["order_id"] == result["checkout"]["order_id"]
+
+
+@pytest.mark.parametrize("fee", [True, 10.0, "10", mobile_number("10.5"), mobile_number(-1),
+                                 mobile_number(1), mobile_number(501), mobile_number(" 10"),
+                                 mobile_number("1" * 30), mobile_number(10, "DoubleValue"),
+                                 {**mobile_number(10), "unexpected": True},
+                                 {**mobile_number(10), "value": 10}])
+async def test_live_callable_invalid_fee_does_not_publish(live, monkeypatch, fee):
+    from firebase_functions.https_fn import HttpsError
+    monkeypatch.setattr(api, "service", lambda: live.service)
+    publish = {"action": "publish", "listingId": "mobile_listing", "title": "Testing property",
+               "active": True, "fee": fee}
+    with pytest.raises(HttpsError):
+        await api.handle({"auth": BROKER, "data": publish})
+    assert "tk2Listings/mobile_listing" not in live.store.rows
+
+
+@pytest.mark.parametrize("field,value", [("expectedAmountPaise", 1000), ("at", "bad")])
+async def test_mobile_checkout_rejects_mismatched_fee_or_invalid_time(live, monkeypatch, field, value):
+    from firebase_functions.https_fn import HttpsError
+    monkeypatch.setattr(api, "service", lambda: live.service)
+    checkout = {**request(), "action": "begin", field: mobile_number(value)}
+    with pytest.raises(HttpsError):
+        await api.handle({"auth": AUTH, "data": checkout})
+    assert not any(path.startswith("tk2VisitPayments/") for path in live.store.rows)
+
+
 def test_registry_and_keys():
     assert not api.endpoints({"GCLOUD_PROJECT": "trustkeyper-app-staging",
                               "TK_LIVE_VISIT_EGRESS": "tk-razorpay-egress"})

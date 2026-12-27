@@ -1,6 +1,7 @@
 """Production-only visit callable and private scheduler, separate from Test finance."""
 import asyncio
 import os
+import re
 from functools import cache
 
 from backend.api.common import execute, request_data
@@ -31,6 +32,23 @@ def service():
         penny_registration=os.getenv("TK_ROUTE_PENNY_REGISTRATION")))
 
 
+def _visit_numbers(action, data):
+    """Decode Firebase mobile Longs only for the three integer visit inputs."""
+    fields = {"publish": ("fee",), "begin": ("expectedAmountPaise", "at")}
+    result = data.copy()
+    for key in fields.get(action, ()):
+        value = data.get(key)
+        # Python's callable SDK leaves these wrappers intact. All supported
+        # amounts and timestamps fit in 14 digits. Domain limits still apply.
+        if (isinstance(value, dict) and value.keys() == {"@type", "value"}
+                and value["@type"] in ("type.googleapis.com/google.protobuf.Int64Value",
+                                       "type.googleapis.com/google.protobuf.UInt64Value")
+                and isinstance(value["value"], str)
+                and re.fullmatch(r"0|[1-9][0-9]{0,13}", value["value"])):
+            result[key] = int(value["value"])
+    return result
+
+
 async def handle(request):
     async def operation():
         data = record(request_data(request))
@@ -38,7 +56,7 @@ async def handle(request):
         require(action in ACTIONS, "Unknown visit action.", "invalid-argument")
         auth = request.get("auth")
         LiveVisits.identity(auth)
-        return await getattr(service(), action)(auth, data)
+        return await getattr(service(), action)(auth, _visit_numbers(action, data))
 
     return await execute(operation, (VisitPaymentError, FinanceError, Tk2Error),
                          "Check your booking status before paying again.",
