@@ -9,6 +9,22 @@ The Route subscription is independent of the checkout webhook. The new code only
 3. A status refresh can use the hint directly when the original account ID was saved. For a lost registration response the existing production worker fetches the account through the static IP, then matches the server-issued reference and current operation. It stores candidate IDs only. It checks up to four hints per scheduled run, retries temporary failures with backoff, and marks the hint for review after ten failures.
 4. The broker opens Payments and refreshes. The app requires an approved profile, matching identity and a fresh provider result for a single active verified bank. Approval, rejection and clarification are evaluated from the current provider response. Old events cannot unlock broker tools. If the original response and all notifications are missing, or the product response has no bank verification evidence, support must recover the missing information.
 
+## When Payments still shows Review required
+
+For an approved broker with a matched Route product, use **Payments → Refresh status** on the existing account. During the first 15 minutes after submission, a missing bank result on a new registration can show Pending. The clock starts at submission and a refresh does not restart it. A previously verified destination that loses verification evidence is suspended immediately.
+
+Check the live visit API logs for the matching request time and the provider category `razorpay.route`. These categories only apply to revisions containing the diagnostics.
+
+| Category | Check |
+| --- | --- |
+| `legacy_settlements_only` | The product includes `settlements` without a usable `settlement_accounts` list. Ask Razorpay which read endpoint returns the current settlement ID and bank verification status for this merchant. |
+| `bank_result_missing` | The API could not confirm bank verification from the available result. Ask Razorpay to confirm whether bank verification is enabled and whether it completed. |
+| `ambiguous_bank_configuration` | The configuration does not identify a single usable bank. Confirm the current active destination with support. Never pick the first entry. |
+
+Keep personal details, raw responses and bank data out of logs and tickets. Do not repeat registration, edit the bank to trigger a check or change approval flags. After the provider resolves the issue, refresh the original account and confirm that Payments displays **Verified** before testing a paid visit.
+
+See Razorpay's [composite registration](https://razorpay.com/docs/api/payments/route/create-linked-account-composite/) and [product lookup](https://razorpay.com/docs/api/payments/route/fetch-product-config/) examples.
+
 ## Production rollout after explicit approval
 
 - Verify the project is `trustkeyper` and the existing Live visit API and worker use the approved static egress. Verify client reads and writes to the recovery collections are denied. Use the existing Python requirements and constraints.

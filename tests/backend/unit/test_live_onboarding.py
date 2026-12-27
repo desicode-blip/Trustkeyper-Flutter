@@ -442,3 +442,74 @@ async def test_revoked_bank_locks_prior_verified_record_until_verified_again(app
     x.bank = "verified"
     assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
     await x.service.broker_tools("broker")
+
+
+@pytest.mark.parametrize("config", [{"settlements": {"account_number": "XXXXXXXX99"}}, {},
+                                    {"settlement_accounts": []}])
+async def test_activation_without_bank_evidence_waits_then_requires_review(applicant, config):
+    x = applicant
+    real_product = x.provider.product
+    create = x.provider.create_linked
+
+    async def partial(*args):
+        response = await create(*args)
+        response["product_config"]["active_configuration"] = config
+        return response
+
+    async def legacy(*args):
+        return {**await real_product(*args), "active_configuration": config}
+
+    x.provider.create_linked = partial
+    x.provider.product = legacy
+    pending = await x.service.onboard(LOGIN, FORM)
+    assert pending["state"] == "pending" and not pending["canEdit"]
+    assert "15 minutes" in pending["reason"] and DEST not in x.store.rows
+    x.clock[0] += 899999
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "pending"
+    x.clock[0] += 1
+    review = await x.service.bank_status(LOGIN, {})
+    assert review["state"] == "review" and "Do not register again" in review["reason"]
+    assert not review["canEdit"] and DEST not in x.store.rows
+    x.provider.product = real_product
+    x.bank = "verified"
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
+    assert len(x.calls) == 1
+
+
+@pytest.mark.parametrize("active,expected", [(True, "review"), (False, "verified"), (None, "review")])
+async def test_extra_bank_requires_unambiguous_current_destination(applicant, active, expected):
+    x = applicant
+    product = x.provider.product
+
+    async def history(*args):
+        response = await product(*args)
+        response["active_configuration"]["settlement_accounts"].insert(
+            0, {"id": "sa_previous", "method": "bank_account", "active": active})
+        return response
+
+    create = x.provider.create_linked
+
+    async def partial(*args):
+        response = await create(*args)
+        response["product_config"].pop("active_configuration")
+        return response
+
+    x.provider.create_linked = partial
+    x.provider.product = history
+    x.bank = "verified"
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == expected
+    assert (DEST in x.store.rows) == (expected == "verified")
+
+
+async def test_missing_bank_on_an_already_verified_account_suspends_immediately(applicant):
+    x = applicant
+    x.bank = "verified"
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "verified"
+    product = x.provider.product
+
+    async def legacy(*args):
+        return {**await product(*args), "active_configuration": {"settlements": {}}}
+
+    x.provider.product = legacy
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "review"
+    assert x.store.rows[DEST]["verificationSuspended"] is True

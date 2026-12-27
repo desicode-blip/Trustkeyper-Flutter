@@ -276,13 +276,25 @@ class _PayoutState extends State<BrokerPayoutCard>
                           }
                         },
                   child: Text(
-                    register
+                    widget.busy
+                        ? 'Submitting…'
+                        : register
                         ? 'Request broker approval'
                         : changing
                         ? 'Verify new bank account'
                         : 'Submit for verification',
                   ),
                 ),
+              if (widget.busy && bank) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+                Semantics(
+                  liveRegion: true,
+                  child: const Text(
+                    'Checking your submission with Razorpay. Please wait and do not submit again.',
+                  ),
+                ),
+              ],
               if (changing || (needsHelp && editing))
                 TextButton(
                   onPressed: widget.busy ? null : () => toggleEdit(false),

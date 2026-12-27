@@ -9,6 +9,7 @@ from backend.domain.payments.finance.live_review import check_destination, provi
 from backend.domain.payments.finance.model import require, reference, record
 from backend.domain.payments.route_events import INBOX, REQUESTS, request_reference
 from backend.domain.payments.visit_payments import VisitPaymentError
+from backend.shared.diagnostics import provider_event
 
 
 def approved(profile):
@@ -152,6 +153,21 @@ def failure(message):
     return {"state": "review", "reason": message}
 
 
+def missing_bank_result(service, row, *, legacy=False):
+    # The linked product can be active before asynchronous bank verification
+    # finishes. Neither the older settlements object nor a timer is evidence.
+    consent = row.get("consentedAtMs")
+    if (row.get("state") in ("sending", "matching", "pending") and type(consent) is int
+            and 0 <= service.now() - consent < 15 * 60 * 1000):
+        return {"state": "pending", "last2": row["last2"], "canEdit": False,
+                "reason": "Bank details submitted. Allow 15 minutes from submission, then refresh. "
+                          "Do not register again."}
+    provider_event("razorpay.route", error_type="legacy_settlements_only" if legacy else "bank_result_missing")
+    return {**failure("Razorpay has not supplied a separate bank verification result. "
+                      "Contact TrustKeyper to check the existing registration. Do not register again."),
+            "last2": row["last2"], "canEdit": False}
+
+
 def product_problem(state):
     if state == "rejected":
         return {"state": "rejected", "canEdit": False,
@@ -191,14 +207,21 @@ async def match_registration(service, uid, phone, path, row, created):
         require(product.get("id") == product_id and product.get("account_id") == account_id
                 and product.get("product_name") == "route", "Route product mismatch.")
         banks = record(product.get("active_configuration")).get("settlement_accounts")
-    if not banks:
-        issue = product_problem(product.get("activation_status"))
-        if issue:
-            return issue
+    issue = product_problem(product.get("activation_status"))
+    if issue and not banks:
+        return issue
+    if banks is None or banks == []:
         if product.get("activation_status") in ("under_review", "requested"):
             return {"state": "pending", "canEdit": False}
+        config = record(product.get("active_configuration"))
+        return missing_bank_result(service, row, legacy="settlements" in config)
+    if isinstance(banks, list) and len(banks) > 1 and all(
+            type(record(entry).get("active")) is bool for entry in banks):
+        # A deactivated historical bank must not obscure the sole active bank.
+        banks = [entry for entry in banks if entry["active"]]
     if not isinstance(banks, list) or len(banks) != 1 or record(banks[0]).get("method") != "bank_account":
-        return failure("Razorpay did not return one settlement bank account. Contact TrustKeyper to check the link.")
+        provider_event("razorpay.route", error_type="ambiguous_bank_configuration")
+        return failure("We could not identify one payout bank. Contact TrustKeyper before making changes.")
     if row.get("candidateSettlementAccountId", banks[0].get("id")) != banks[0].get("id"):
         return failure("The settlement bank changed during verification. Contact TrustKeyper.")
     details = record(banks[0].get("bank_account"))
@@ -294,10 +317,11 @@ async def status(service, auth, *, created=None):
         if result in ("bank_review", "bank_rejected", "product_review"):
             return {**response, "state": "rejected" if result == "bank_rejected" else "pending",
                     "canEdit": result != "product_review" and row["state"] in ("pending", "bank_pending")}
+        if result == "bank_verification_unavailable":
+            return missing_bank_result(service, row)
         reasons = {
             "bank_changed": "Razorpay returned a different bank. Ask TrustKeyper to check your account link.",
             "account_review": "The linked account is not active at Razorpay.",
-            "bank_verification_unavailable": "Razorpay did not return a bank verification result.",
             "ambiguous_destination": "Razorpay did not report a single active bank account.",
             "product_changed": "The linked Route product has changed. Ask support to review it.",
         }

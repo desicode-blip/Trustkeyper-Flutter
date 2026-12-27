@@ -39,7 +39,14 @@ class BankStatus {
 
   String get message {
     final reason = bank['reason'];
-    if (problem && reason is String && reason.isNotEmpty) return reason;
+    if ((problem || waiting) && reason is String && reason.isNotEmpty) {
+      if (reason.startsWith(
+        'Razorpay did not return one settlement bank account.',
+      )) {
+        return 'We could not confirm a single payout bank. Refresh after 15 minutes. If this continues, contact TrustKeyper. Do not register again.';
+      }
+      return reason;
+    }
     return switch (state) {
       'verified' => 'Ready to receive visit payouts.',
       'profile' => 'You can add a bank account after broker approval.',

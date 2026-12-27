@@ -139,7 +139,18 @@ class _LiveVisitState extends State<LiveVisitScreen> {
         } catch (_) {
           bank = {'state': 'error'};
         }
-        rethrow;
+        // An error response can follow a successful provider registration.
+        // Prefer the server's current status over a stale submission error.
+        if (!const {
+          'pending',
+          'verified',
+          'review',
+          'rejected',
+          'sending',
+          'unconfirmed',
+        }.contains(bank?['state'])) {
+          rethrow;
+        }
       }
     }),
   );

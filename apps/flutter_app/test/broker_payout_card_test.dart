@@ -5,6 +5,50 @@ import 'package:trustkeyper/src/features/payments/presentation/broker_payout_car
 import 'package:trustkeyper/src/features/payments/presentation/broker_bank_summary.dart';
 
 void main() {
+  testWidgets(
+    'submission displays progress and disables repeated submissions',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BrokerPayoutCard(
+                status: const {'state': 'new'},
+                busy: true,
+                register: (_) {},
+                submit: (_) => fail('Submitted twice'),
+                refresh: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Submitting…'), findsOneWidget);
+      expect(find.textContaining('do not submit again'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+    },
+  );
+
+  test('pending and legacy verification replies give safe next steps', () {
+    expect(
+      const BankStatus({
+        'state': 'pending',
+        'reason': 'Refresh later.',
+      }).message,
+      'Refresh later.',
+    );
+    const old = BankStatus({
+      'state': 'review',
+      'reason':
+          'Razorpay did not return one settlement bank account. Contact TrustKeyper to check the link.',
+    });
+    expect(old.message, contains('Do not register again'));
+    expect(old.verified || old.canReplace, isFalse);
+  });
+
   Map<String, dynamic>? sent, changed;
   Widget page(String state) => MaterialApp(
     home: Scaffold(
