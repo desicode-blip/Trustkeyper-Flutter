@@ -632,7 +632,8 @@ def penny(applicant, monkeypatch):
 
     async def activation(account_id, *, submitted=None):
         client = adapter.LiveVisitProvider("rzp_live_Fixture", "synthetic-placeholder-only",
-            fetcher=fake, penny_from=str(x.provider.penny_from))
+            fetcher=fake, penny_from=str(x.provider.penny_from) if x.provider.penny_from else None,
+            penny_registration=getattr(x.provider, "penny_registration", None))
         return await client.linked_activation(account_id, submitted=submitted)
 
     monkeypatch.setattr(adapter, "check_egress", network)
@@ -716,3 +717,52 @@ async def test_penny_destination_rechecked_at_checkout_and_payout(penny, change)
     assert x.store.rows[DEST]["verificationSuspended"] is True
     with pytest.raises(FinanceError):
         await x.service.broker_tools("broker")
+
+
+@pytest.mark.parametrize("variant", ["uid", "account", "product", "ref", "time", "mixed",
+                                     "late", "failed", "missing_result", "removed", "approved"])
+async def test_single_penny_registration_is_exact_and_rechecked(penny, variant):
+    from backend.domain.payments.finance.live_review import registration_key
+    x = penny
+    x.provider.penny_from = None
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    params = dict(uid="broker", account="acc_Example", product="acc_prd_Example",
+                  ref=x.calls[0][0], time=NOW // 1000)
+    if variant in params:
+        params[variant] = NOW // 1000 - 1 if variant == "time" else "other"
+    x.provider.penny_registration = registration_key(*params.values())
+    if variant == "mixed":
+        x.provider.penny_from = NOW // 1000
+    if variant == "late":
+        x.details["activated_at"] = NOW // 1000 + 901
+    if variant == "failed":
+        x.details["status"] = "verification_failed"
+    if variant == "missing_result":
+        del x.details["bank_details_verification_error"]
+    x.clock[0] += 1000000
+    result = await x.service.bank_status(LOGIN, {})
+    if variant not in ("approved", "removed"):
+        assert result["state"] != "verified" and DEST not in x.store.rows
+        with pytest.raises(FinanceError):
+            await x.service.begin(AUTH, request())
+        return
+    assert result["state"] == "verified"
+    ref = await capture(x)
+    await x.service.complete(LOGIN, {"visitId": ref, "code": "4821"})
+    if variant == "removed":
+        x.provider.penny_registration = None
+        with pytest.raises(FinanceError):
+            await payout(x.service, ref)
+        assert not x.provider.sent
+        return
+    assert await payout(x.service, ref) == "processed"
+    assert await payout(x.service, ref) == "processed"
+    assert len(x.provider.sent) == 1 and x.provider.sent[0]["recipient"] == "acc_Example"
+
+
+@pytest.mark.parametrize("selector", ["", "0" * 63, "*", "A" * 64, "f" * 64])
+async def test_mixed_penny_configuration_is_disabled(selector):
+    from backend.infrastructure.payments.visit_live_provider import LiveVisitProvider
+    client = LiveVisitProvider("rzp_live_Fixture", "synthetic-placeholder-only",
+                               penny_from=str(NOW // 1000), penny_registration=selector)
+    assert client.penny_from is None and client.penny_registration is None

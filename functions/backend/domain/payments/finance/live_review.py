@@ -4,6 +4,7 @@ No customer data, gateway IDs or bank details belong in the returned report.
 A successful read never approves a beneficiary or authorizes money movement.
 """
 
+import hashlib
 import hmac
 import json
 import re
@@ -83,14 +84,31 @@ def validate_review(request):
         require(total <= amount, "Transfers exceed the reviewed payment.")
 
 
-def penny_destination(provider, activation, settlement, account, product_id, submitted):
+def registration_key(uid, account_id, product_id, ref, submitted):
+    """Opaque deployment selector for one reviewed registration, never a credential."""
+    fields = ["route-registration-v1", uid, account_id, product_id, ref, submitted]
+    return hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
+
+
+def penny_scope(provider, uid, account, product_id, submitted):
+    if type(submitted) is not int or submitted <= 0 or not isinstance(uid, str) or not uid:
+        return False
+    pilot = getattr(provider, "penny_registration", None)
+    cutoff = getattr(provider, "penny_from", None)
+    if pilot is not None:
+        expected = registration_key(uid, account.get("id"), product_id, account.get("reference_id"), submitted)
+        return cutoff is None and isinstance(pilot, str) and hmac.compare_digest(expected, pilot)
+    return type(cutoff) is int and 0 < cutoff <= submitted
+
+
+def penny_destination(provider, activation, settlement, account, product_id, submitted, uid):
     """Bind a bank to this specific linked account, product, activation and registration."""
     number, code = settlement.get("account_number"), settlement.get("ifsc_code")
     bank, activated = activation.get("bankId"), activation.get("activatedAt")
     ref = account.get("reference_id")
-    cutoff = getattr(provider, "penny_from", None)
-    if not (type(cutoff) is int and type(submitted) is int and type(activated) is int
-            and 0 < cutoff <= submitted <= activated
+    if not (penny_scope(provider, uid, account, product_id, submitted)
+            and type(activated) is int and submitted <= activated
+            and (not getattr(provider, "penny_registration", None) or activated - submitted <= 900)
             and isinstance(bank, str) and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", bank)
             and isinstance(ref, str) and re.fullmatch(r"tk[a-f0-9]{18}", ref)
             and isinstance(number, str) and re.fullmatch(r"[0-9Xx*]{3,18}[0-9]{2}", number)
@@ -109,7 +127,7 @@ async def check_penny_destination(provider, row, account, product):
     submitted = row.get("pennySubmittedAt")
     if ("settlementAccountId" in row or "settlement_accounts" in config
             or "settlement_accounts" in embedded or row.get("role") != "broker"
-            or type(submitted) is not int or not getattr(provider, "penny_from", None)):
+            or not penny_scope(provider, row.get("uid"), account, product["id"], submitted)):
         return "ambiguous_destination"
     activation = await provider.linked_activation(account["id"], submitted=submitted)
     if activation == "verification_pending":
@@ -119,7 +137,7 @@ async def check_penny_destination(provider, row, account, product):
     if not isinstance(activation, dict):
         return "bank_verification_unavailable"
     expected = penny_destination(provider, activation, record(config.get("settlements")),
-                                 account, product["id"], submitted)
+                                 account, product["id"], submitted, row["uid"])
     if not expected or not all(row.get(k) == v for k, v in expected.items()):
         return "bank_changed"
     return "verified_provider_destination"

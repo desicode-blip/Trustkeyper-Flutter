@@ -32,7 +32,7 @@ async def check_egress(fetcher):
 class LiveVisitProvider(VisitTransport):
     mode = "live"
 
-    def __init__(self, key_id, key_secret, *, fetcher=fetch, penny_from=None):
+    def __init__(self, key_id, key_secret, *, fetcher=fetch, penny_from=None, penny_registration=None):
         require(isinstance(key_id, str) and re.fullmatch(r"rzp_live_[a-zA-Z0-9]+", key_id)
                 and isinstance(key_secret, str) and len(key_secret) >= 20,
                 "Live visit gateway is unavailable.", "unavailable")
@@ -40,6 +40,14 @@ class LiveVisitProvider(VisitTransport):
         # Set only after merchant-specific confirmation of mandatory penny testing.
         self.penny_from = (int(penny_from) if isinstance(penny_from, str)
                            and re.fullmatch(r"[1-9][0-9]{9}", penny_from) else None)
+
+        # A malformed or mixed deployment must never broaden the pilot.
+        self.penny_registration = None
+        if penny_registration is not None:
+            self.penny_from = None
+            if (penny_from is None and isinstance(penny_registration, str)
+                    and re.fullmatch(r"[0-9a-f]{64}", penny_registration)):
+                self.penny_registration = penny_registration
 
     async def request(self, path, **options):
         try:
@@ -79,8 +87,9 @@ class LiveVisitProvider(VisitTransport):
             if (isinstance(destination, dict) and isinstance(destination.get("destination"), str)
                     and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", destination["destination"])):
                 activated = details.get("activated_at")
-                if (self.penny_from is not None and type(submitted) is int and type(activated) is int
-                        and self.penny_from <= submitted <= activated <= int(time.time())
+                if (type(submitted) is int and type(activated) is int
+                        and (self.penny_registration or (self.penny_from and self.penny_from <= submitted))
+                        and submitted <= activated <= int(time.time())
                         and "bank_details_verification_error" in details
                         and details["bank_details_verification_error"] is None
                         and details.get("fields_pending") == [] and data.get("tnc_accepted") is True):

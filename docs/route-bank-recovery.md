@@ -43,6 +43,12 @@ The server stores the real `ba_` reference separately from `sa_`, the submission
 
 After staging validation and explicit production approval, coordinate the Firestore rules, services using broker access checks, visit worker and visit API. Enable the setting on the worker and API only after compatible code is ready. Preserve existing static egress. Refresh the original broker registration without resubmission. If disabling the feature later, suspend affected beneficiaries through the approved operations process as well. Removing the setting blocks fresh payment checks but does not rewrite stored access records.
 
+### One-registration pilot
+
+For an explicitly approved pilot on a newly registered bank with a reported penny credit, leave the merchant-wide setting unset. The operator can scope the API and recovery worker using `TK_ROUTE_PENNY_REGISTRATION`, the output of `registration_key` for the reviewed broker UID, account, product, request reference and server-recorded submission time in Unix seconds. Keep the selector and its inputs out of source control, logs and support replies. The selector limits eligibility. It cannot supply missing provider evidence.
+
+Both settings together disable this path. A pilot also requires activation within 15 minutes of the original submission. Fresh checks at registration, checkout and payout reject missing or conflicting evidence. The server does not initiate a new penny transfer. If Razorpay changes or contradicts the interpretation of the legacy fields, stop the pilot and review before any further collection. Reconcile outstanding payments before planned shutdown. Removing the selector blocks fresh checkout and payout checks. Separately suspend any stored beneficiary if access needs to be revoked.
+
 ## Production rollout after explicit approval
 
 - Verify the project is `trustkeyper` and the existing Live visit API and worker use the approved static egress. Verify client reads and writes to the recovery collections are denied. Use the existing Python requirements and constraints.

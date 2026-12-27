@@ -27,7 +27,8 @@ def service():
             "Live visits are unavailable.", "unavailable")
     return LiveVisits(LiveVisitRecords(), LiveVisitProvider(
         os.getenv("RAZORPAY_LIVE_KEY_ID"), os.getenv("RAZORPAY_LIVE_KEY_SECRET"),
-        penny_from=os.getenv("TK_ROUTE_PENNY_TEST_FROM")))
+        penny_from=os.getenv("TK_ROUTE_PENNY_TEST_FROM"),
+        penny_registration=os.getenv("TK_ROUTE_PENNY_REGISTRATION")))
 
 
 async def handle(request):

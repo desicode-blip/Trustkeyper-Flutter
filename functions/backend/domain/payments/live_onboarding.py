@@ -5,7 +5,7 @@ import re
 import uuid
 
 from backend.domain.admin.holds import money_paused
-from backend.domain.payments.finance.live_review import check_destination, provider_id, penny_destination
+from backend.domain.payments.finance.live_review import check_destination, provider_id, penny_destination, penny_scope
 from backend.domain.payments.finance.model import FinanceError, require, reference, record
 from backend.domain.payments.route_events import INBOX, REQUESTS, request_reference
 from backend.domain.payments.visit_payments import VisitPaymentError
@@ -168,7 +168,7 @@ def missing_bank_result(service, row, *, legacy=False):
             "last2": row["last2"], "canEdit": False}
 
 
-async def legacy_status(service, row, account, product, fallback):
+async def legacy_status(service, uid, row, account, product, fallback):
     """Match the submission before requesting independent activation evidence."""
     account_id = account["id"]
     config = record(product.get("active_configuration"))
@@ -184,13 +184,14 @@ async def legacy_status(service, row, account, product, fallback):
                                      "Contact TrustKeyper to check the existing registration. Do not register again."}
     try:
         submitted_ms = row.get("consentedAtMs")
-        if (getattr(service.provider, "penny_from", None) and type(submitted_ms) is int
+        if (type(submitted_ms) is int
+                and penny_scope(service.provider, uid, account, product["id"], submitted_ms // 1000)
                 and "settlement_accounts" not in config and not row.get("candidateSettlementAccountId")
                 and not row.get("changeId") and row.get("state") == "matching"):
             submitted = submitted_ms // 1000
             state = await service.provider.linked_activation(account_id, submitted=submitted)
             if isinstance(state, dict):
-                evidence = penny_destination(service.provider, state, settlement, account, product["id"], submitted)
+                evidence = penny_destination(service.provider, state, settlement, account, product["id"], submitted, uid)
                 if evidence:
                     return evidence
                 state = "unconfirmed"
@@ -270,7 +271,7 @@ async def match_registration(service, uid, phone, path, row, created):
         result = missing_bank_result(service, row, legacy="settlements" in config)
         if (result["state"] == "review" and "settlements" in config
                 and product.get("activation_status") == "activated"):
-            result = await legacy_status(service, row, account, product, result)
+            result = await legacy_status(service, uid, row, account, product, result)
         if "legacyBankId" not in result:
             return result
         target = {"uid": uid, "role": "broker", "accountId": account_id, "productId": product_id, **result}
