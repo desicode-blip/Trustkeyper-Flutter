@@ -85,6 +85,7 @@ void main() {
         expect(find.text('Submit for verification'), findsNothing);
         if (state == 'verified') {
           expect(find.text('Payouts verified'), findsOneWidget);
+          expect(find.text('Check payout status'), findsNothing);
         }
       }
     },
@@ -128,7 +129,9 @@ void main() {
         if (entry.key == 'correction') {
           expect(find.text('Check your IFSC.'), findsOneWidget);
         }
-        if (entry.key != 'new') {
+        if (entry.key == 'verified') {
+          expect(find.text('Refresh status'), findsNothing);
+        } else if (entry.key != 'new') {
           await tester.tap(find.text('Refresh status'));
           await tester.pump();
         }
@@ -140,7 +143,7 @@ void main() {
         await tester.pump();
       }
       expect(edits, 10);
-      expect(refreshes, 9);
+      expect(refreshes, 8);
     },
   );
 

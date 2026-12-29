@@ -2,12 +2,40 @@
 
 The Route subscription is independent of the checkout webhook. The new code only becomes operational after the receiver, the Live visit API, the worker flag and the subscription are in place. Keep the checkout subscription and its signing secret unchanged.
 
+## Fast bank activation and closed-app delivery
+
+The first [Razorpay composite response](https://razorpay.com/docs/api/payments/route/create-linked-account-composite/) can report penny testing in progress before the destination appears in a later read. For a single active INR bank with matching original request, phone, product and routing details, preserve its explicit pending bank reference when available. If no reference is supplied, retain only a keyed binding of a fully matched account number. Require a fresh exact match, signed webhook match and timely provider activation for this fallback. Masked digits alone are insufficient. Recovered GETs and retries cannot substitute for the first response. Existing registrations without this evidence still require review if no other bank verification result is available.
+
+The API can receive a timeout or an incomplete reply even when Razorpay created the linked account. For that case it checks recent signed webhook hints for up to nine seconds and reads at most four distinct candidates. The Live account, request reference and phone must all match before the API can pin a bank ID. The scheduled recovery process continues independently if the response or event is late. A late matching reference wakes a parked check. Never repeat the registration to force a notification.
+
+If the creation response lacks a valid modern settlement reference, the original submission can make up to seven short, read-only bank observations within 16 seconds. These stop on a conclusive response, transport failure or timeout. Subsequent checks can also record a pending bank while the product reference is missing or under review. Scheduled retries use minute boundaries so variation in the worker start time does not routinely add a five-minute delay.
+
+An explicit pending result can identify the bank even while Razorpay still has activation fields to collect. Approval still requires a fresh completed result for the same bank. A fast activation with no pending observation stays under review unless an independent confirmation is available. Checks for an unresolved activation continue with bounded backoff. An error, a changed bank, a blocked broker or an unverified payout destination cannot trigger a success alert.
+
+For a lost observation there are two optional enrollment settings on the Live API and recovery worker. Keep the earlier single-broker pilot intact. Neither setting can come from a client.
+
+- `TK_ROUTE_REVIEWED_CREDIT` is the private `registration_key` selector for one reviewed first submission with a confirmed penny credit. Check its original request, matching Live webhook and timed activation. Never log or commit the selector or the inputs. After an approved rollout, a parked registration can be requeued by updating **only** its due time with a precondition on the reviewed document update time. Never set approval or verification fields manually.
+- `TK_ROUTE_MANDATORY_PENNY_FROM` is for future registrations after Razorpay confirms mandatory testing on this merchant and the meaning of activation for the current bank. Use a Unix timestamp in seconds no earlier than both confirmation and rollout. Leave unset while awaiting confirmation. Do not infer the setting from a sample transaction. This enrollment gate preserves older bindings and is independent of the older `TK_ROUTE_PENNY_TEST_FROM` mode. Do not enable multiple merchant-wide modes.
+
+Both settings require a matching webhook record and fresh Live checks including the original broker, phone, submission, product, bank suffix, IFSC, accepted terms, completed activation fields and no provider error. The activation must occur within 60 seconds after submission. The worker re-reads the provider destination before authorizing it. A changed destination will block payout even after enrollment.
+
+To test, register the broker's phone for alerts before submitting. Leave the app closed and signed in. Check the scheduled worker and the matching `tkLiveBankNotices` email and push rows. Each must reach `accepted` independently. Confirm arrival with the broker since provider acceptance cannot establish lock-screen or inbox delivery. Reopening or refreshing a verified bank should create no second event.
+
 ## How recovery works
 
 1. Before sending a registration, the API saves the generated request reference and broker UID in the server-only `tkLiveRouteRequests` collection in the same transaction as the onboarding request. It records the returned account, product and settlement IDs when available before making further calls. No raw bank details are stored in these recovery records.
 2. The separate `tkRouteWebhook` endpoint authenticates the exact request bytes using its own Live signing secret. It accepts only Route product events for the same linked account in the envelope and payload. It creates one private `tkLiveRouteHints` document per account. Later deliveries cannot replace it. It does not retain the payload or use the event as proof of a verified bank.
 3. A status refresh can use the hint directly when the original account ID was saved. For a lost registration response the existing production worker fetches the account through the static IP, then matches the server-issued reference and current operation. It stores candidate IDs only. It checks up to four hints per scheduled run, retries temporary failures with backoff, and marks the hint for review after ten failures.
-4. The broker opens Payments and refreshes. The app requires an approved profile, matching identity and a fresh provider result for a single active verified bank. Approval, rejection and clarification are evaluated from the current provider response. Old events cannot unlock broker tools. If the original response and all notifications are missing, or the product response has no bank verification evidence, support must recover the missing information.
+4. The worker checks new registrations automatically. The broker may also open Payments and refresh. The app requires an approved profile, matching identity and a fresh provider result for a single active verified bank. Approval, rejection and clarification are evaluated from the current provider response. Old events cannot unlock broker tools. If the original response and all notifications are missing, or the product response has no bank verification evidence, support must recover the missing information.
+
+## Automatic checks for new broker registrations
+
+New submissions record a keyed phone binding and a due time on the private registration. The existing five-minute recovery worker checks up to four due registrations per run, with a transaction to prevent concurrent workers from claiming the same check. Retries back off to hourly and stop after 28 attempts or a terminal result. The worker never repeats registration. It requires the approved broker profile, matching phone, unchanged registration and an unclaimed destination. Existing verified registrations and bank edits are excluded. The app reads the saved status when reopened. A broker can also use **Payments → Refresh status**.
+
+- For `settlement_accounts`, the server requires one matching active INR bank and an explicit verified result.
+- For `settlements`, the server can observe [Razorpay's bank-specific pending state](https://razorpay.com/docs/api/payments/route/account-apis) directly on the managed account. Only a subsequent activation of the same bank can qualify through this path. The server also checks the original request, phone, account, product, submission time, bank suffix, IFSC, accepted terms, outstanding fields and verification errors. It binds the result to this broker and rechecks the destination before checkout and payout.
+- A first lookup that already says activated without separate verification evidence cannot establish a pending-to-activated transition. [Penny Testing is conditional](https://razorpay.com/docs/payments/route/faqs). Keep ambiguous cases under review and preserve the existing one-registration pilot. Do not backdate a merchant-wide setting or resubmit bank details.
+- To investigate delayed verification, check the last successful private worker invocation, then inspect only the registration state and next check time. Provider API errors and incomplete data can delay verification. No client should write a verified flag.
 
 ## When Payments still shows Review required
 
@@ -23,7 +51,7 @@ Check the live visit API logs for the matching request time and the provider cat
 
 ### Read-only account lookup on supported revisions
 
-After the initial wait, when an activated product only has legacy settlement data, the new lookup checks the submitted suffix and IFSC digest before requesting the [managed account by ID](https://razorpay.com/docs/api/payments/route/account-apis) through the existing static IP. A mismatch or incomplete bank information produces `legacy_bank_unmatched` without a second lookup. The backend discards the raw account response.
+For an activated product with only legacy settlement data, the enrollment check validates the submitted suffix and IFSC digest before requesting the [managed account by ID](https://razorpay.com/docs/api/payments/route/account-apis) through the existing static IP. A mismatch or incomplete bank information produces `legacy_bank_unmatched` without a second lookup. The backend discards the raw account response.
 
 - `legacy_pending`, `legacy_failed` and `legacy_inactive` distinguish the provider’s pending bank check, failed check and incomplete activation.
 - `legacy_lookup_unavailable` means the request could not be completed. `legacy_unconfirmed` means the response did not meet the expected conditions.

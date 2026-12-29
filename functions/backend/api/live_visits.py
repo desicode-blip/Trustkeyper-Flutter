@@ -5,10 +5,12 @@ import re
 from functools import cache
 
 from backend.api.common import execute, request_data
+from backend.shared.diagnostics import provider_event
 from backend.api.tk2_environment import PRODUCTION, target
 from backend.api.transport import Endpoint, onCall
 from backend.domain.payments.finance.model import FinanceError, require
 from backend.domain.payments.live_recovery import reconcile
+from backend.domain.payments.live_onboarding import refresh_pending
 from backend.domain.payments.route_events import recover
 from backend.domain.payments.live_visits import LiveVisits
 from backend.domain.payments.visit_payments import VisitPaymentError, record
@@ -29,7 +31,9 @@ def service():
     return LiveVisits(LiveVisitRecords(), LiveVisitProvider(
         os.getenv("RAZORPAY_LIVE_KEY_ID"), os.getenv("RAZORPAY_LIVE_KEY_SECRET"),
         penny_from=os.getenv("TK_ROUTE_PENNY_TEST_FROM"),
-        penny_registration=os.getenv("TK_ROUTE_PENNY_REGISTRATION")))
+        penny_registration=os.getenv("TK_ROUTE_PENNY_REGISTRATION"),
+        reviewed_credit=os.getenv("TK_ROUTE_REVIEWED_CREDIT"),
+        mandatory_from=os.getenv("TK_ROUTE_MANDATORY_PENNY_FROM")))
 
 
 def _visit_numbers(action, data):
@@ -55,8 +59,19 @@ async def handle(request):
         action = data.get("action")
         require(action in ACTIONS, "Unknown visit action.", "invalid-argument")
         auth = request.get("auth")
-        LiveVisits.identity(auth)
-        return await getattr(service(), action)(auth, _visit_numbers(action, data))
+        try:
+            LiveVisits.identity(auth)
+            return await getattr(service(), action)(auth, _visit_numbers(action, data))
+        except VisitPaymentError as exc:
+            if action in ("confirm", "status") and exc.code == "permission-denied":
+                # Log only a fixed category, never the signature or user/order details.
+                category = {
+                    "Verify your own phone before booking.": "phone",
+                    "This payment does not belong to your account.": "ownership",
+                    "Payment signature could not be verified.": "signature",
+                }.get(exc.message, "access")
+                provider_event("visit." + action, error_type=category)
+            raise
 
     return await execute(operation, (VisitPaymentError, FinanceError, Tk2Error),
                          "Check your booking status before paying again.",
@@ -78,6 +93,12 @@ async def worker(_):
     if os.getenv("TK_ROUTE_RECOVERY") == "enabled":
         accounts = await visits.store.route_hints(visits.now())
         await asyncio.gather(*(recover(visits, account) for account in accounts))
+        brokers = await visits.store.bank_checks(visits.now())
+        # One unavailable account must not block the existing settlement job.
+        outcomes = await asyncio.gather(*(refresh_pending(visits, uid) for uid in brokers),
+                                        return_exceptions=True)
+        if any(isinstance(result, Exception) for result in outcomes):
+            provider_event("razorpay.route", error_type="bank_retry_incomplete")
 
 
 @cache

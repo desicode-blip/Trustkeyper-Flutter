@@ -1,3 +1,4 @@
+import '../../features/payments/data/live_visit_gateway.dart';
 import '../tk2_store.dart' show Tk2Visit;
 import '../../features/broker/data/private_documents.dart';
 
@@ -17,8 +18,10 @@ class VisitPaymentRepository {
     required this.save,
     required this.newRequestId,
     required this.checkout,
+    this.live = false,
   });
 
+  final bool live;
   final VisitPaymentCall call;
   final String? Function() currentUid;
   final Future<Map<String, dynamic>?> Function(String key) load;
@@ -63,24 +66,42 @@ class VisitPaymentRepository {
     required String listingId,
     required String name,
     required DateTime at,
-  }) => _once(() => _pay(listingId: listingId, name: name, at: at));
+    int? expectedAmountPaise,
+  }) => _once(
+    () => _pay(
+      listingId: listingId,
+      name: name,
+      at: at,
+      amount: expectedAmountPaise,
+    ),
+  );
 
   Future<Tk2Visit> _pay({
     required String listingId,
     required String name,
     required DateTime at,
+    required int? amount,
   }) async {
+    if (live &&
+        (amount == null ||
+            (amount != 0 &&
+                (amount < 1000 || amount > 50000 || amount % 100 != 0)))) {
+      throw const DocumentFailure('Check the visit fee with the broker.');
+    }
     final uid = _identity();
     final key = _key(uid, listingId);
     var pending = await load(key);
     _sameAccount(uid);
-    if (pending != null && pending['at'] != at.millisecondsSinceEpoch) {
+    if (pending != null &&
+        (pending['at'] != at.millisecondsSinceEpoch ||
+            (live && pending['expectedAmountPaise'] != amount))) {
       throw const DocumentFailure(
         'Check your earlier payment before changing the visit time.',
       );
     }
     pending ??= {
       'requestId': newRequestId(),
+      if (live) 'expectedAmountPaise': amount,
       'listingId': listingId,
       'at': at.millisecondsSinceEpoch,
     };
@@ -89,21 +110,39 @@ class VisitPaymentRepository {
     var result = await call('tk2BeginVisitPayment', {...pending, 'name': name});
     _sameAccount(uid);
     if (result['visit'] == null) {
-      final options = result['checkout'];
+      final options = live
+          ? LiveVisitGateway.checkedOptions(result, amount!)
+          : result['checkout'];
       if (options is! Map ||
-          !(options['key'] as String? ?? '').startsWith('rzp_test_')) {
+          (!live &&
+              !(options['key'] as String? ?? '').startsWith('rzp_test_'))) {
         throw const DocumentFailure(
           'Your order is being checked. Tap Check payment status before paying again.',
         );
       }
-      final callback = await checkout(Map<String, dynamic>.from(options));
+      final id = result['id'];
+      try {
+        final callback = await checkout(Map<String, dynamic>.from(options));
+        _sameAccount(uid);
+        result = await call('tk2ConfirmVisitPayment', {
+          'paymentId': id,
+          'gatewayPaymentId': callback['paymentId'],
+          'signature': callback['signature'],
+        });
+      } on DocumentFailure {
+        if (!live) rethrow;
+        _sameAccount(uid);
+        result = await call('tk2VisitPaymentStatus', {
+          'requestId': pending['requestId'],
+        });
+        if (result['visit'] == null) rethrow;
+      }
       _sameAccount(uid);
-      result = await call('tk2ConfirmVisitPayment', {
-        'paymentId': result['id'],
-        'gatewayPaymentId': callback['paymentId'],
-        'signature': callback['signature'],
-      });
-      _sameAccount(uid);
+      if (live && result['id'] != id) {
+        throw const DocumentFailure(
+          'Check the original booking before continuing.',
+        );
+      }
     }
     return _finish(uid, key, result);
   }
@@ -150,6 +189,20 @@ class VisitPaymentRepository {
     _sameAccount(uid);
     final pending = await load(key);
     _sameAccount(uid);
+    if (live &&
+        (pending == null ||
+            result['mode'] != 'live' ||
+            result['currency'] != 'INR' ||
+            result['amountPaise'] != pending['expectedAmountPaise'] ||
+            result['state'] != (visit.fee == 0 ? 'free' : 'captured') ||
+            visit.paymentStatus != result['state'] ||
+            visit.listingId != pending['listingId'] ||
+            visit.at != pending['at'] ||
+            visit.fee * 100 != pending['expectedAmountPaise'] ||
+            visit.paymentMode != (visit.fee == 0 ? 'free' : 'live') ||
+            visit.id != result['id'])) {
+      throw const DocumentFailure('Check your booking before paying again.');
+    }
     if (pending == null) {
       throw const DocumentFailure('Reopen your booking to check its status.');
     }

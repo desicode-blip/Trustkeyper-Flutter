@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../tk2_cloud.dart';
+import '../../features/payments/data/live_visit_gateway.dart';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/broker/data/private_documents.dart';
@@ -11,10 +11,21 @@ import '../../core/startup/tk2_local_scope.dart';
 import 'visit_payment_repository.dart';
 
 VisitPaymentRepository firebaseVisitPayments() => VisitPaymentRepository(
-  currentUid: () => FirebaseAuth.instance.currentUser?.uid,
-  newRequestId: () =>
-      FirebaseFirestore.instance.collection('tk2VisitPayments').doc().id,
+  live: Tk2Cloud.live,
+  currentUid: () => Tk2Cloud.auth.currentUser?.uid,
+  newRequestId: () => Tk2Cloud.db.collection('tk2VisitPayments').doc().id,
   call: (action, data) async {
+    if (Tk2Cloud.live) {
+      final command = switch (action) {
+        'tk2BeginVisitPayment' => 'begin',
+        'tk2ConfirmVisitPayment' => 'confirm',
+        'tk2VisitPaymentStatus' => 'status',
+        'tk2AbandonVisitPayment' => 'abandon',
+        'tk2CancelVisit' => 'cancel',
+        _ => throw StateError('Unsupported visit operation'),
+      };
+      return LiveVisitGateway(Tk2Cloud.uid ?? '').call(command, data);
+    }
     try {
       final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
           .httpsCallable(
@@ -31,10 +42,7 @@ VisitPaymentRepository firebaseVisitPayments() => VisitPaymentRepository(
     }
   },
   load: (name) async {
-    final key = tk2LocalKey(
-      name,
-      project: FirebaseAuth.instance.app.options.projectId,
-    );
+    final key = tk2LocalKey(name, project: Tk2Cloud.auth.app.options.projectId);
     final value = (await SharedPreferences.getInstance()).getString(key);
     if (value == null) return null;
     try {
@@ -46,10 +54,7 @@ VisitPaymentRepository firebaseVisitPayments() => VisitPaymentRepository(
     }
   },
   save: (name, value) async {
-    final key = tk2LocalKey(
-      name,
-      project: FirebaseAuth.instance.app.options.projectId,
-    );
+    final key = tk2LocalKey(name, project: Tk2Cloud.auth.app.options.projectId);
     final preferences = await SharedPreferences.getInstance();
     final saved = value == null
         ? await preferences.remove(key)

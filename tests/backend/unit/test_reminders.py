@@ -186,3 +186,89 @@ async def test_outcome_notification_is_delivered_once_and_opens_private_history(
     update, = [p for p in env.sent if p["data"]["category"] == kind]
     assert update["data"] == {"kind": "tk2_reminder", "screen": "notifications", "category": kind}
     assert update["notification"]["body"]
+
+
+async def test_pending_bank_registers_without_a_workspace_and_preserves_mutes(env):
+    env.store.rows.pop("tk2Brokers/broker")
+    form = {"token": DEVICE["token"], "expectedUid": "broker", "bankOnly": True}
+    with pytest.raises(ReminderError):
+        await env.service.register(AUTH, {**form, "expectedUid": "other"})
+    assert await env.service.register(AUTH, form) == {"registered": True, "bankAlerts": True}
+    device, = await env.store.devices("broker")
+    assert await env.service.send_bank_alert(device, "broker", "event") == "accepted"
+    message, = env.sent
+    assert message["data"] == {"kind": "tk2_reminder", "category": "bank_verified", "screen": "notifications"}
+    assert message["android"]["priority"] == "high"
+    assert "verified" in message["notification"]["body"]
+    assert AUTH["token"]["phone_number"] not in str(message)
+    await env.service.register(AUTH, {**DEVICE, "bankAlerts": False})
+    assert (await env.service.register(AUTH, form))["bankAlerts"] is False
+    stored = await env.store.read(f"{DEVICES}/{device}")
+    assert stored["slots"] == DEVICE["slots"] and stored["visits"] is True
+    assert await env.service.send_bank_alert(device, "broker", "event") == "skipped"
+    assert len(env.sent) == 1
+
+
+@pytest.mark.parametrize("reason", ["expired", "logout", "switch", "invalid"])
+async def test_bank_alert_device_safety(env, reason):
+    await env.service.register(AUTH, {**DEVICE, "bankOnly": True})
+    device, = await env.store.devices("broker")
+    if reason == "expired":
+        env.clock[0] += 33 * 1440 * MINUTE
+    if reason == "logout":
+        await env.service.register(AUTH, {**DEVICE, "remove": True})
+    if reason == "switch":
+        await env.service.register({**AUTH, "uid": "other"}, {**DEVICE, "bankOnly": True})
+    if reason == "invalid":
+        async def invalid(payload):
+            return {"responses": [{"success": False, "error": {"code": "messaging/registration-token-not-registered"}}]}
+        env.service.send = invalid
+    assert await env.service.send_bank_alert(device, "broker", "event") == "skipped"
+    if reason == "invalid":
+        assert not await env.store.devices("broker")
+    assert not env.sent
+
+
+async def test_push_retries_only_failed_device_and_stops_after_change(env):
+    from backend.domain.notifications.bank_alerts import BankAlerts, queue_verified
+    store = env.store
+    store.set("users/broker", {"roles": ["broker"], "approvalStatus": "approved"})
+    store.set("tkLiveRouteOwners/acc_Test", {"uid": "broker", "mode": "live"})
+    bank = {"uid": "broker", "role": "broker", "mode": "live", "approved": True,
+            "ownershipVerified": True, "accountId": "acc_Test", "productId": "acc_prd_Test",
+            "settlementAccountId": "sa_Test", **queue_verified(store, "broker", NOW)}
+    store.set("tkLiveBeneficiaries/broker", bank)
+    sent = []
+    async def push(device, uid, event):
+        sent.append(device)
+        return "retry" if device == "bad" else "accepted"
+    async def devices(uid):
+        return ["good", "bad"]
+    store.devices = devices
+    worker = BankAlerts(store, None, None, lambda: env.clock[0], channels={"push"}, push=push)
+    await asyncio.gather(worker.run(), worker.run())
+    assert sent == ["good", "bad"]
+    env.clock[0] += 3 * MINUTE
+    await worker.run()
+    assert sent == ["good", "bad", "bad"]
+    bank["approved"] = False
+    env.clock[0] += 6 * MINUTE
+    await worker.run()
+    assert len(sent) == 3
+
+
+async def test_bank_notification_is_os_visible_and_short_lived(monkeypatch):
+    from backend.infrastructure.firebase import messaging as transport
+    messages = []
+    def simulate(message):
+        messages.append(message)
+        return SimpleNamespace(responses=[SimpleNamespace(success=True, exception=None)])
+    monkeypatch.setattr(transport.messaging, "send_each_for_multicast", simulate)
+    await transport.getMessaging()["sendEachForMulticast"]({
+        "tokens": [DEVICE["token"]], "data": {"category": "bank_verified"},
+        "notification": {"title": "TrustKeyper", "body": "Payout bank verified"},
+        "android": {"priority": "high", "notification": {"tag": "bank-event"}}})
+    message, = messages
+    assert message.notification.body == "Payout bank verified"
+    assert message.apns.headers["apns-push-type"] == "alert"
+    assert message.android.ttl == 3600 and message.android.notification.tag == "bank-event"

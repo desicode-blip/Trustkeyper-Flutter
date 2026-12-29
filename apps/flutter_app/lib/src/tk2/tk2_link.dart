@@ -56,6 +56,7 @@ Map<String, Object?> tk2PublicPayload(Tk2Listing l, String brokerName, [String b
 String tk2PropertyLink(Tk2Listing l, String brokerName, [String brokerPhone = '', String toName = '', String toPhone = '']) {
   final mark = '?s=${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
   if (!Tk2Cloud.on) return '$tk2WebApp$mark#p-${tk2Pack({...tk2PublicPayload(l, brokerName, brokerPhone), ...tk2ForWhom(toName, toPhone)})}';
+  if (Tk2Cloud.live) return '${Tk2Cloud.webUrl}$mark#l-${l.id}';
   final phone = tk2ShortPhone(toPhone);
   return '${Tk2Cloud.webUrl}p/${l.id}${phone.isEmpty ? '' : '/$phone'}$mark';
 }

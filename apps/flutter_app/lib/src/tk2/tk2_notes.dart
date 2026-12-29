@@ -58,6 +58,21 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
     return '${tk2Day(d, now: now)}, ${tk2Time(d)}';
   }
 
+  final verifiedAt = store.bankVerifiedAtMs;
+  if (verifiedAt != null && verifiedAt > 0) {
+    out.add(
+      Tk2Note(
+        id: 'bank:$verifiedAt',
+        kind: 'money',
+        at: verifiedAt,
+        title: 'Payout bank verified',
+        body: 'Your bank account is ready to receive broker payouts. Open Payments to view your bank.',
+        icon: Icons.account_balance_outlined,
+        tone: 'ok',
+      ),
+    );
+  }
+
   // ---- visits
   for (final v in store.visits) {
     final name = v.customerName.isEmpty ? 'A customer' : v.customerName;
@@ -127,7 +142,7 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
     if (v.grossPolicy && v.fee > 0) {
       final test = v.paymentMode == 'test';
       final refund = v.customerRefundPaise > 0
-          ? 'Tenant refund ${Tk2Store.moneyPaise(v.customerRefundPaise)}${test ? ' · ${v.refundStatus}' : ''}. ' : '';
+          ? 'Tenant refund ${Tk2Store.moneyPaise(v.customerRefundPaise)}${test || v.paymentMode == 'live' ? ' · ${v.refundStatus}' : ''}. ' : '';
       final (headline, detail) = switch (v.status) {
         VisitStatus.done when v.penaltyVisit => ('Free visit completed · ₹0', 'The tenant paid the normal fee. TrustKeyper retains 100%.'),
         VisitStatus.done => ('Visit confirmed · 95% share', 'Your share is ${Tk2Store.moneyPaise(v.brokerSharePaise)}. TrustKeyper covers payment costs.'),
@@ -375,7 +390,8 @@ String _ago(int at, DateTime now) {
 
 /// The bell: every notification, by kind, today and earlier.
 class Tk2Notifications extends StatefulWidget {
-  const Tk2Notifications({required this.store, super.key});
+  const Tk2Notifications({required this.store, this.openPayments, super.key});
+  final VoidCallback? openPayments;
   final Tk2Store store;
 
   @override
@@ -434,13 +450,14 @@ class _Tk2NotificationsState extends State<Tk2Notifications> {
               ),
             ),
             const SizedBox(height: 14),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   unread == 0 ? 'All read' : '$unread unread',
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.muted),
                 ),
-                const Spacer(),
                 if (unread > 0)
                   TextButton(
                     onPressed: () => store.readAllNotes(),
@@ -509,6 +526,16 @@ class _Tk2NotificationsState extends State<Tk2Notifications> {
     final store = widget.store;
     await store.readNote(n.id);
     if (!mounted) return;
+    if (n.id.startsWith('bank:') && widget.openPayments != null) {
+      widget.openPayments!();
+      Navigator.of(context).pop();
+      return;
+    }
+    final booking = store.visits.where((v) => v.id == n.visitId).firstOrNull;
+    if (booking != null && booking.paymentMode == 'live') {
+      await showTk2Visit(context, store, booking);
+      return;
+    }
     final txn = n.txnId == null ? null : tk2Ledger(store).where((x) => x.id == n.txnId).firstOrNull;
     if (txn != null) {
       await Navigator.of(context).push(
@@ -618,7 +645,7 @@ class Tk2NoteSettings extends StatelessWidget {
 
   static const _about = {
     'visits': 'New bookings, visits in 2 hours, codes to enter, cancellations',
-    'money': 'Visit fees, brokerage and repair payments received',
+    'money': 'Payout bank verification, visit fees, brokerage and repairs',
     'deals': 'Token paid, signing, keys, repairs and your next steps',
     'houses': 'Owner added a house, houses that may be free again',
   };

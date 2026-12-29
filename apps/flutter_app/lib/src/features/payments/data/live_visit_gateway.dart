@@ -54,13 +54,14 @@ class LiveVisitGateway {
     }
   }
 
-  Future<LiveRow> payoutStatus() async {
-    final result = await call('bank_status');
+  Future<LiveRow> payoutStatus({bool savedOnly = false}) async {
+    final result = await call('bank_status', {
+      'preferSaved': true,
+      'includeNotice': true,
+      if (savedOnly) 'savedOnly': true,
+    });
     if (result['state'] != 'profile') return result;
-    final doc = await database
-        .collection('users')
-        .doc(uid)
-        .get();
+    final doc = await database.collection('users').doc(uid).get();
     check();
     final profile = doc.data();
     if (profile == null) return {'state': 'register'};
@@ -137,7 +138,9 @@ class LiveVisitGateway {
     int amount,
   ) async {
     if (kIsWeb && !validVisitSite(Uri.base, visitHost)) {
-      throw const DocumentFailure('Reopen the visit on trustkeyper.com to pay.');
+      throw const DocumentFailure(
+        'Reopen the visit on trustkeyper.com to pay.',
+      );
     }
     if (await pending() != null) {
       throw const DocumentFailure('Check the earlier checkout first.');
@@ -157,12 +160,34 @@ class LiveVisitGateway {
     if (row['visit'] != null) return finish(row);
     final options = checkedOptions(row, amount);
     check();
-    final response = await openGatewayCheckout(options);
-    final confirmed = await call('confirm', {
-      'paymentId': row['id'],
-      'gatewayPaymentId': response['paymentId'],
-      'signature': response['signature'],
-    });
+    return confirmCheckout(row, options);
+  }
+
+  Future<Map<String, String>> checkout(LiveRow options) =>
+      openGatewayCheckout(options);
+
+  Future<LiveRow> confirmCheckout(LiveRow row, LiveRow options) async {
+    LiveRow confirmed;
+    try {
+      final response = await checkout(options);
+      confirmed = await call('confirm', {
+        'paymentId': row['id'],
+        'gatewayPaymentId': response['paymentId'],
+        'signature': response['signature'],
+      });
+    } on DocumentFailure {
+      // A failed or missing callback is never proof of payment. The server
+      // fetches the signed-in tenant's original order directly from Razorpay.
+      confirmed = await call('status', {'paymentId': row['id']});
+      if (confirmed['visit'] == null) rethrow;
+    }
+    if (confirmed['id'] != row['id'] ||
+        confirmed['amountPaise'] != row['amountPaise'] ||
+        confirmed['currency'] != 'INR') {
+      throw const DocumentFailure(
+        'Check the original payment before continuing.',
+      );
+    }
     return finish(confirmed);
   }
 

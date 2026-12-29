@@ -842,3 +842,565 @@ async def test_pilot_ten_rupee_visit_through_bank_settlement(penny):
     assert await reconcile(x.service, ref) == "settled"
     assert (await x.service.receipt(LOGIN, {"visitId": ref}))["settlementStatus"] == "settled"
     assert len(x.provider.sent) == 1
+
+
+@pytest.mark.parametrize("change", ["none", "suspended", "owner", "paused", "bank", "role"])
+async def test_saved_status_only_reuses_an_active_binding(applicant, change):
+    x = applicant
+    x.bank = "verified"
+    first = await x.service.onboard(LOGIN, FORM)
+    assert first["state"] == "verified"
+    rows = x.store.rows
+
+    async def unexpected(*args):
+        pytest.fail("Navigation must not request verification again")
+
+    x.provider.account = x.provider.product = unexpected
+    if change == "suspended":
+        rows["tkLiveBeneficiaries/broker"]["verificationSuspended"] = True
+    elif change == "owner":
+        rows["tkLiveRouteOwners/acc_Example"]["uid"] = "other"
+    elif change == "paused":
+        rows["tk2AdminBrokers/broker"] = {"moneyPaused": True}
+    elif change == "bank":
+        rows["tkLiveBeneficiaries/broker"]["settlementAccountId"] = "sa_Other"
+    elif change == "role":
+        rows["users/broker"]["roles"] = []
+    saved = await x.service.bank_status(LOGIN, {"preferSaved": True})
+    if change == "none":
+        assert saved == first
+    else:
+        assert saved["state"] in ("review", "paused", "profile")
+
+
+async def test_saved_pending_still_checks_and_manual_refresh_can_revoke(applicant):
+    x = applicant
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    x.bank = "verified"
+    assert (await x.service.bank_status(LOGIN, {"preferSaved": True}))["state"] == "verified"
+    x.phone = "9000000000"
+    assert (await x.service.bank_status(LOGIN, {"preferSaved": False}))["state"] == "review"
+    assert (await x.service.bank_status(LOGIN, {"preferSaved": True}))["state"] == "review"
+
+
+@pytest.fixture
+def observed(penny, monkeypatch):
+    """Production adapter with synthetic managed-account responses only."""
+    import asyncio
+    from backend.infrastructure.payments.visit_live_provider import LiveVisitProvider
+    x = penny
+    sleep = asyncio.sleep
+
+    async def no_backoff(_):
+        await sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", no_backoff)
+    x.provider.penny_from = None
+    x.provider.penny_registration = "f" * 64  # a different broker's pilot stays active
+    x.store.rows["users/broker"]["phone"] = x.phone
+    x.details.update(status="verification_pending", can_submit=True)
+    x.lookup = []
+    x.managed = True
+    x.provider.bank_observation = LiveVisitProvider.bank_observation.__get__(x.provider)
+
+    async def read(path):
+        assert path == "beta/accounts/acc_Example"
+        x.lookup.append(path)
+        return {"id": "acc_Example", "entity": "account", "managed": x.managed, "live": True,
+                "activation_details": x.details, "tnc_accepted": x.accepted,
+                "fund_transfer": {"destination": x.penny_id}}
+
+    x.provider.request = read
+    monkeypatch.setattr("backend.infrastructure.payments.visit_live_provider.time.time", lambda: x.clock[0] / 1000)
+    return x
+
+
+@pytest.mark.parametrize("variant", [
+    "bound_id", "full_account", "masked_only", "different_id", "same_suffix", "wrong_phone",
+    "wrong_ifsc", "other_ref", "inactive", "failed", "unknown_id", "mixed", "missing_hint", "truncated",
+])
+async def test_composite_pending_before_destination_exists(observed, variant):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = observed
+    create, read = x.provider.create_linked, x.provider.request
+    exact = variant in ("full_account", "same_suffix", "missing_hint")
+
+    async def initial(*args):
+        result = await create(*args)
+        bank = {"account_number": FORM["number"] if exact else "XXXXXXXX99",
+                "code_type": "ifsc", "code": FORM["ifsc"], "currency": "INR"}
+        entry = {"method": "bank_account", "active": True, "verification_status": "pending",
+                 "bank_account": bank}
+        if not exact and variant != "masked_only":
+            entry["id"] = x.penny_id
+        if variant == "other_ref":
+            result["reference_id"] = "tk" + "d" * 18
+        if variant == "wrong_phone":
+            result["phone"] = "+919000000001"
+        if variant == "wrong_ifsc":
+            bank["code"] = "ABCD0000000"
+        if variant == "inactive":
+            entry["active"] = False
+        if variant == "truncated":
+            bank["account_number"] = "000099"
+        if variant == "failed":
+            entry["verification_status"] = "failed"
+        if variant == "unknown_id":
+            entry["id"] = "other_Bank"
+        result["product_config"]["active_configuration"] = {
+            "settlement_accounts": [entry, entry] if variant == "mixed" else [entry]}
+        return result
+
+    async def first_read(path):
+        return {**await read(path), "fund_transfer": {}}
+
+    x.provider.create_linked, x.provider.request = initial, first_read
+    assert (await x.service.onboard(LOGIN, FORM))["state"] in ("pending", "review")
+    assert not notices(x) and DEST not in x.store.rows
+    assert FORM["number"] not in str(x.store.rows) and FORM["ifsc"] not in str(x.store.rows)
+    if variant != "missing_hint":
+        x.store.rows["tkLiveRouteHints/acc_Example"] = {
+            "mode": "live", "productId": "acc_prd_Example", "state": "matched"}
+    if variant == "different_id":
+        x.penny_id = "ba_Changed"
+    if exact:
+        x.settlement["account_number"] = "111111111199" if variant == "same_suffix" else FORM["number"]
+    x.provider.request = read
+    x.details.update(status="activated", activated_at=NOW // 1000 + 25)
+    x.clock[0] += 300000
+    await refresh_pending(x.service, "broker")
+    assert len(x.calls) == 1
+    if variant in ("bound_id", "full_account"):
+        assert x.store.rows[DEST]["legacyBankId"] == x.penny_id
+        assert len(notices(x)) == 3
+    else:
+        assert DEST not in x.store.rows and not notices(x)
+
+
+@pytest.mark.parametrize("variant", ["delayed", "partial_bank", "under_review", "failed", "never_ready"])
+async def test_capture_transient_pending_before_product_activation(observed, variant):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = observed
+    create, product, request = x.provider.create_linked, x.provider.product, x.provider.request
+    phase = ["creating"]
+
+    async def composite(*args):
+        result = await create(*args)
+        if variant == "partial_bank":
+            result["product_config"]["active_configuration"] = {"settlement_accounts": [
+                {"method": "bank_account", "bank_account": {"account_number": "XXXXXXXX99"}}]}
+        return result
+
+    async def provisioning(*args):
+        result = await product(*args)
+        if phase[0] != "active":
+            result["activation_status"] = "under_review"
+        return result
+
+    async def observation(path):
+        result = await request(path)
+        if variant == "failed":
+            return {**result, "activation_details": {"status": "verification_failed"}}
+        if variant == "never_ready" or (phase[0] == "creating"
+                and (variant == "under_review" or len(x.lookup) < 4)):
+            return {**result, "fund_transfer": {}}
+        return result
+
+    x.provider.create_linked, x.provider.product, x.provider.request = composite, provisioning, observation
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    assert not notices(x) and DEST not in x.store.rows
+    if variant == "under_review":
+        assert len(x.lookup) == 7
+        phase[0] = "checking"
+        x.clock[0] += 300000
+        await refresh_pending(x.service, "broker")
+    if variant in ("failed", "never_ready"):
+        assert len(x.lookup) == (1 if variant == "failed" else 7)
+        assert not x.store.rows["tkLiveOnboarding/broker"].get("pendingBankId")
+        return
+    assert x.store.rows["tkLiveOnboarding/broker"]["pendingBankId"] == x.penny_id
+    phase[0] = "active"
+    x.details["status"] = "activated"
+    x.clock[0] += 600000
+    await refresh_pending(x.service, "broker")
+    assert x.store.rows[DEST]["legacyBankId"] == x.penny_id and len(x.calls) == 1
+    assert {n["channel"] for n in notices(x).values()} == {"push", "email", "sms"}
+
+
+@pytest.mark.parametrize("variant", ["blank", "absent", "null"])
+async def test_observed_pending_through_worker_checkout_and_payout(observed, variant):
+    import asyncio
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = observed
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    assert DEST not in x.store.rows
+    x.details["status"] = "activated"
+    if variant == "blank":
+        x.details["bank_details_verification_error"] = ""
+    if variant == "absent":
+        x.details.pop("bank_details_verification_error")
+    x.clock[0] += 300000
+    await asyncio.gather(*(refresh_pending(x.service, "broker") for _ in range(2)))
+    assert (await x.service.bank_status(LOGIN, {"preferSaved": True}))["state"] == "verified"
+    assert x.store.rows[DEST]["legacyBankId"] == x.penny_id
+    assert len(x.calls) == 1 and len(x.lookup) == 4
+    assert all(value not in str(x.store.rows["tkLiveOnboarding/broker"]) for value in
+               (FORM["number"], FORM["ifsc"], x.phone))
+    ref = await capture(x)
+    await x.service.complete(LOGIN, {"visitId": ref, "code": "4821"})
+    assert await payout(x.service, ref) == "processed"
+    assert await payout(x.service, ref) == "processed"
+    assert len(x.provider.sent) == 1
+
+
+@pytest.mark.parametrize("variant", ["instant", "phone", "pending", "failed", "bank", "error",
+                                     "requirements", "terms", "future", "ifsc", "unmanaged", "hold",
+                                     "active_bank_changed", "approval", "account", "mixed", "blank_id"])
+async def test_worker_rejects_unsafe_or_incomplete_bank_results(observed, variant):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = observed
+    if variant == "instant":
+        x.details.update(status="activated", activated_at=NOW // 1000)
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    x.clock[0] += 901000
+    x.details["status"] = "activated"
+    if variant == "phone":
+        x.store.rows["users/broker"]["phone"] = "+919000000001"
+    elif variant == "pending":
+        x.details["status"] = "verification_pending"
+    elif variant == "failed":
+        x.details["status"] = "verification_failed"
+    elif variant == "bank":
+        x.penny_id = "ba_Other"
+    elif variant == "error":
+        x.details["bank_details_verification_error"] = "failed"
+    elif variant == "requirements":
+        x.details["fields_pending"] = ["pending"]
+    elif variant == "terms":
+        x.accepted = False
+    elif variant == "future":
+        x.details["activated_at"] += 99999
+    elif variant == "ifsc":
+        x.settlement["ifsc_code"] = "AAAA0000000"
+    elif variant == "unmanaged":
+        x.managed = False
+    elif variant == "hold":
+        x.store.rows["tk2AdminBrokers/broker"] = {"moneyPaused": True}
+    elif variant == "active_bank_changed":
+        x.settlement["account_number"] = "XXXXXXXX23"
+    elif variant == "approval":
+        x.store.rows["users/broker"]["approvalStatus"] = "pending"
+    elif variant == "account":
+        x.phone = "+919000000001"
+    elif variant == "mixed":
+        x.include_modern = True
+    elif variant == "blank_id":
+        x.penny_id = ""
+    await refresh_pending(x.service, "broker")
+    assert DEST not in x.store.rows and len(x.calls) == 1
+
+
+async def test_worker_jitter_does_not_skip_next_tick(applicant):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = applicant
+    x.store.rows["users/broker"]["phone"] = x.phone
+    await x.service.onboard(LOGIN, FORM)
+    x.clock[0] = NOW + 304000
+    await refresh_pending(x.service, "broker")
+    assert x.store.rows["tkLiveOnboarding/broker"]["nextBankCheckMs"] == NOW + 600000
+    x.bank = "verified"
+    x.clock[0] = NOW + 602000
+    await refresh_pending(x.service, "broker")
+    assert x.store.rows[DEST]["ownershipVerified"] and len(notices(x)) == 3
+
+
+async def test_worker_modern_verified_without_manual_refresh(applicant):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = applicant
+    x.store.rows["users/broker"]["phone"] = x.phone
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    x.bank = "verified"
+    x.clock[0] += 300000
+    await refresh_pending(x.service, "broker")
+    assert x.store.rows[DEST]["settlementAccountId"] == "sa_Example"
+    assert x.store.rows["tkLiveOnboarding/broker"]["nextBankCheckMs"] > x.clock[0] + 86400000
+
+
+async def test_changed_observed_destination_prevents_transfer(observed):
+    x = observed
+    await x.service.onboard(LOGIN, FORM)
+    x.details["status"] = "activated"
+    x.clock[0] += 60000
+    assert (await x.service.bank_status(LOGIN, {}))["state"] == "verified"
+    ref = await capture(x)
+    await x.service.complete(LOGIN, {"visitId": ref, "code": "4821"})
+    x.penny_id = "ba_Different"
+    with pytest.raises(FinanceError):
+        await payout(x.service, ref)
+    assert not x.provider.sent
+
+
+def notices(x):
+    return {key.split("/")[-1]: row for key, row in x.store.rows.items()
+            if key.startswith("tkLiveBankNotices/")}
+
+
+@pytest.mark.parametrize("mismatch", ["phone", "ref", "test", "account"])
+async def test_signed_hint_cannot_redirect_a_lost_registration(observed, mismatch, monkeypatch):
+    import asyncio
+    x = observed
+    x.lost = True
+    read = x.provider.account
+
+    async def wrong(candidate):
+        account = await read(candidate)
+        key, value = {"phone": ("phone", "9000000000"), "ref": ("reference_id", "tk" + "d" * 18),
+                      "test": ("mode", "test"), "account": ("id", "acc_Other")}[mismatch]
+        return {**account, key: value}
+
+    async def hints(start, end):
+        return ["acc_Example"]
+
+    async def skip(delay):
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", skip)
+    x.store.recent_route_hints = hints
+    x.provider.account = wrong
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    assert "candidateAccountId" not in x.store.rows["tkLiveOnboarding/broker"]
+    assert not notices(x) and DEST not in x.store.rows and not x.lookup and len(x.calls) == 1
+
+
+@pytest.mark.parametrize("response", ["lost", "partial", "empty_list"])
+async def test_early_discovery_catches_short_verification_window(observed, response):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = observed
+    original = x.provider.create_linked
+    x.details.update(can_submit=False, fields_pending=["verification"])
+    x.store.rows["tkLiveRouteHints/acc_Example"] = {
+        "mode": "live", "productId": "acc_prd_Example", "dueAtMs": NOW}
+
+    async def create(*args):
+        result = await original(*args)
+        if response == "lost":
+            raise VisitPaymentError("unavailable", "unknown")
+        if response == "partial":
+            return {}
+        result["product_config"]["active_configuration"] = {"settlement_accounts": []}
+        return result
+
+    async def hints(start, end):
+        assert start == NOW and end >= start
+        return ["acc_Example"]
+
+    x.store.recent_route_hints = hints
+    x.provider.create_linked = create
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    assert x.store.rows["tkLiveOnboarding/broker"]["pendingBankId"] == x.penny_id
+    assert not notices(x)
+    x.details.update(status="activated", can_submit=True, fields_pending=[])
+    x.clock[0] += 300000
+    await refresh_pending(x.service, "broker")
+    assert x.store.rows[DEST]["ownershipVerified"] and len(x.calls) == 1
+    assert len(notices(x)) == 3
+
+
+@pytest.mark.parametrize("variant", ["reviewed", "mandatory", "no_proof", "other", "old", "late",
+                                     "missing_hint", "wrong_product", "changed", "future", "failed",
+                                     "wrong_phone", "pending_fields", "same_second", "retry"])
+async def test_fast_activation_requires_independent_proof_and_sends_once(observed, variant):
+    import asyncio
+    from backend.domain.notifications.bank_alerts import BankAlerts
+    from backend.domain.payments.finance.live_review import registration_key
+    from backend.domain.payments.live_onboarding import refresh_pending
+    from backend.domain.payments.route_events import request_reference
+    x = observed
+    x.details.update(status="activated", activated_at=NOW // 1000 + 15, bank_details_verification_error="")
+    assert (await x.service.onboard(LOGIN, FORM))["state"] == "pending"
+    row = x.store.rows["tkLiveOnboarding/broker"]
+    assert not row.get("pendingBankId")
+    if variant != "missing_hint":
+        x.store.rows["tkLiveRouteHints/acc_Example"] = {
+            "mode": "live", "productId": "acc_prd_Other" if variant == "wrong_product" else "acc_prd_Example",
+            "state": "matched"}
+    if variant in ("mandatory", "old"):
+        x.provider.mandatory_from = NOW // 1000 + int(variant == "old")
+    elif variant != "no_proof":
+        x.provider.reviewed_credit = registration_key(
+            "other" if variant == "other" else "broker", "acc_Example", "acc_prd_Example",
+            request_reference(row["operation"]), NOW // 1000)
+    if variant == "late":
+        x.details["activated_at"] = NOW // 1000 + 61
+    if variant == "future":
+        x.details["activated_at"] = NOW // 1000 + 3600
+    if variant == "same_second":
+        x.details["activated_at"] = NOW // 1000
+    if variant == "changed":
+        x.settlement["account_number"] = "XXXXXXXX12"
+    if variant == "failed":
+        x.details["status"] = "verification_failed"
+    if variant == "wrong_phone":
+        x.phone = "+919000000002"
+    if variant == "pending_fields":
+        x.details["fields_pending"] = ["identity"]
+    if variant == "retry":
+        row["retry"] = True
+    x.clock[0] += 1000000
+    await asyncio.gather(*(refresh_pending(x.service, "broker") for _ in range(2)))
+    if variant not in ("mandatory", "reviewed"):
+        assert not notices(x) and DEST not in x.store.rows
+        if variant == "no_proof":
+            assert x.store.rows["tkLiveOnboarding/broker"]["nextBankCheckMs"] < 10**15
+        return
+    assert x.store.rows[DEST]["ownershipVerified"] and len(x.calls) == 1
+    assert len(notices(x)) == 3
+    sent = []
+
+    async def devices(uid):
+        return ["device"]
+
+    async def contacts(uid, profile, channel):
+        return "synthetic"
+
+    async def deliver(channel, contact, event):
+        sent.append((channel, event))
+        return "accepted"
+
+    async def push(device, uid, event):
+        assert uid == "broker" and device == "device"
+        return await deliver("push", device, event)
+
+    x.store.devices = devices
+    alerts = BankAlerts(x.store, contacts, deliver, lambda: x.clock[0],
+                        channels={"email", "push"}, push=push)
+    await asyncio.gather(*(alerts.process(k) for k in list(notices(x)) * 2))
+    assert sorted(c for c, _ in sent) == ["email", "push"]
+    assert {event for _, event in sent} == {x.store.rows[DEST]["bankNotice"]}
+    x.provider.reviewed_credit = x.provider.mandatory_from = None
+    ref = await capture(x)
+    await x.service.complete(LOGIN, {"visitId": ref, "code": "4821"})
+    x.penny_id = "ba_Different"
+    with pytest.raises(FinanceError):
+        await payout(x.service, ref)
+    assert not x.provider.sent
+
+
+async def test_verified_notice_only_once_and_replacement_restarts_worker(editable):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = editable
+    x.store.rows["users/broker"]["phone"] = x.phone
+    view = {"preferSaved": True, "includeNotice": True, "savedOnly": True}
+    await x.service.onboard(LOGIN, FORM)
+    first = await x.service.bank_status(LOGIN, view)
+    assert first["bankVerifiedAtMs"] == x.clock[0]
+    assert {row["channel"] for row in notices(x).values()} == {"sms", "email", "push"}
+    assert len(notices(x)) == 3
+    await x.service.bank_status(LOGIN, {})
+    assert len(notices(x)) == 3
+    await x.service.change_bank(LOGIN, CHANGE)
+    x.bank = "verified"
+    assert (await x.service.bank_status(LOGIN, view))["state"] == "pending"
+    assert len(notices(x)) == 3
+    x.clock[0] += 300000
+    await refresh_pending(x.service, "broker")
+    assert x.store.rows[DEST]["approved"] is True
+    assert x.store.rows["tkLiveOnboarding/broker"]["nextBankCheckMs"] == 10**15
+    assert len(notices(x)) == 6
+    assert (await x.service.bank_status(LOGIN, view))["bankVerifiedAtMs"] == x.clock[0]
+    assert all(secret not in str(notices(x)) for secret in (x.phone, FORM["email"], CHANGE["number"]))
+    assert len({row["event"] for row in notices(x).values()}) == 2
+
+
+async def test_parallel_delivery_keeps_one_sms_and_reuses_email_key(editable):
+    import asyncio
+    from backend.domain.notifications.bank_alerts import BankAlerts
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+    sent = []
+
+    async def contacts(uid, profile, channel):
+        return "recipient"
+
+    async def deliver(channel, address, event):
+        sent.append((channel, event))
+        if channel == "sms" or len(sent) <= 2:
+            raise TimeoutError()
+        return "accepted"
+
+    worker = BankAlerts(x.store, contacts, deliver, lambda: x.clock[0])
+    keys = list(notices(x))
+    await asyncio.gather(*(worker.process(key) for key in keys * 2))
+    assert len(sent) == 2
+    assert {row["state"] for row in notices(x).values()} == {"uncertain", "retry", "disabled"}
+    x.clock[0] += 300000
+    for key in keys:
+        await worker.process(key)
+    assert [c for c, _ in sent].count("sms") == 1
+    assert len(sent) == 3 and len({e for _, e in sent}) == 1
+    assert {row["state"] for row in notices(x).values()} == {"uncertain", "accepted", "disabled"}
+
+
+@pytest.mark.parametrize("reason", ["changed", "disabled", "missing", "paused", "expired"])
+async def test_bank_notification_skips_stale_or_unverified_recipient(editable, reason):
+    from backend.domain.notifications.bank_alerts import BankAlerts
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+    if reason == "changed":
+        await x.service.change_bank(LOGIN, CHANGE)
+    if reason == "disabled":
+        x.store.rows[DEST]["verificationSuspended"] = True
+    if reason == "paused":
+        x.store.rows["tk2AdminBrokers/broker"] = {"moneyPaused": True}
+    if reason == "expired":
+        x.clock[0] += 86400000
+
+    async def contacts(*args):
+        assert reason == "missing"
+        return None
+
+    async def forbidden(*args):
+        pytest.fail("No stale bank alert may be sent")
+
+    worker = BankAlerts(x.store, contacts, forbidden, lambda: x.clock[0])
+    for key in notices(x):
+        await worker.process(key)
+    assert all(row["state"] in ("no_verified_contact", "superseded", "expired", "disabled") for row in notices(x).values())
+
+
+async def test_bank_replaced_during_contact_lookup_suppresses_alert(editable):
+    from backend.domain.notifications.bank_alerts import BankAlerts
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+
+    async def contacts(*args):
+        await x.service.change_bank(LOGIN, CHANGE)
+        return "synthetic"
+
+    async def forbidden(*args):
+        pytest.fail("Payout bank was changed before delivery")
+
+    worker = BankAlerts(x.store, contacts, forbidden, lambda: x.clock[0])
+    key = next(iter(notices(x)))
+    await worker.process(key)
+    assert notices(x)[key]["state"] == "superseded"
+
+
+async def test_email_only_does_not_look_up_phone_or_retry_sms(editable):
+    from backend.domain.notifications.bank_alerts import BankAlerts
+    x = editable
+    await x.service.onboard(LOGIN, FORM)
+    looked_up = []
+
+    async def contacts(uid, profile, channel):
+        looked_up.append(channel)
+        return "synthetic"
+
+    async def deliver(channel, contact, event):
+        return "accepted"
+
+    worker = BankAlerts(x.store, contacts, deliver, lambda: x.clock[0], channels={"email"})
+    for key in notices(x):
+        await worker.process(key)
+    assert looked_up == ["email"]
+    assert {row["state"] for row in notices(x).values()} == {"disabled", "accepted"}

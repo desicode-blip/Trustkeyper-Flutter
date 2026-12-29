@@ -11,6 +11,7 @@ import 'tk2_sort.dart';
 import 'tk2_manage_screens.dart';
 import 'tk2_status.dart';
 import 'tk2_store.dart';
+import 'tk2_cloud.dart';
 import 'tk2_widgets.dart';
 
 // Four ways to show a property (card on home + the page it opens), one under
@@ -682,7 +683,7 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
             _heading('Visits${visits.isEmpty ? '' : ' · ${visits.length}'}'),
             if (visits.isEmpty)
               Text(
-                l.sample ? 'Try it: tap Customer view below and book a visit as a customer.' : 'No visits yet. Share this property and customers can book.',
+                l.sample ? Tk2Cloud.live ? 'Preview this example, then add your own property to start sharing.' : 'Try it: tap Customer view below and book a visit as a customer.' : 'No visits yet. Share this property and customers can book.',
                 style: const TextStyle(fontSize: 15, height: 21 / 15, color: AppColors.muted),
               )
             else

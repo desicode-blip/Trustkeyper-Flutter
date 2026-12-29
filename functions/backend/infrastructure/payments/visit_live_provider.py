@@ -33,11 +33,18 @@ async def check_egress(fetcher):
 class LiveVisitProvider(VisitTransport):
     mode = "live"
 
-    def __init__(self, key_id, key_secret, *, fetcher=fetch, penny_from=None, penny_registration=None):
+    def __init__(self, key_id, key_secret, *, fetcher=fetch, penny_from=None, penny_registration=None,
+                 reviewed_credit=None, mandatory_from=None):
         require(isinstance(key_id, str) and re.fullmatch(r"rzp_live_[a-zA-Z0-9]+", key_id)
                 and isinstance(key_secret, str) and len(key_secret) >= 20,
                 "Live visit gateway is unavailable.", "unavailable")
         self.key_id, self.key_secret, self.fetcher = key_id, key_secret, fetcher
+        # These gates apply only at first enrollment. Existing beneficiaries
+        # keep their original provider binding, including the earlier pilot.
+        self.reviewed_credit = (reviewed_credit if isinstance(reviewed_credit, str)
+                                and re.fullmatch(r"[a-f0-9]{64}", reviewed_credit) else None)
+        self.mandatory_from = (int(mandatory_from) if isinstance(mandatory_from, str)
+                               and re.fullmatch(r"[1-9][0-9]{9}", mandatory_from) else None)
         # Set only after merchant-specific confirmation of mandatory penny testing.
         self.penny_from = (int(penny_from) if isinstance(penny_from, str)
                            and re.fullmatch(r"[1-9][0-9]{9}", penny_from) else None)
@@ -69,6 +76,37 @@ class LiveVisitProvider(VisitTransport):
 
     async def account(self, account):
         return await self.request("accounts/" + provider_id(account, "acc"), version="v2")
+
+    async def bank_observation(self, account, submitted):
+        """A pending observation is specific to a managed Live account and bank."""
+        data = await self.request("beta/accounts/" + provider_id(account, "acc"))
+        if (not isinstance(data, dict) or data.get("id") != account
+                or data.get("entity") != "account" or data.get("managed") is not True
+                or data.get("live") is not True):
+            return "unconfirmed"
+        details = data.get("activation_details")
+        if not isinstance(details, dict):
+            return "unconfirmed"
+        state = details.get("status")
+        if state in ("verification_failed", "not_activated"):
+            return state
+        transfer = data.get("fund_transfer")
+        bank = transfer.get("destination") if isinstance(transfer, dict) else None
+        error = details.get("bank_details_verification_error")
+        if (not isinstance(bank, str) or not re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", bank)
+                or data.get("tnc_accepted") is not True or error not in (None, "")):
+            return "unconfirmed"
+        if state == "verification_pending":
+            # A pending observation only pins a bank ID. Completion fields
+            # must be satisfied on the later activation AND payout reads.
+            return {"status": state, "bankId": bank}
+        if details.get("fields_pending") != [] or details.get("can_submit") is not True:
+            return "unconfirmed"
+        activated = details.get("activated_at")
+        if (state == "activated" and type(activated) is int and type(submitted) is int
+                and 0 < submitted <= activated <= int(time.time())):
+            return {"status": state, "bankId": bank, "activatedAt": activated}
+        return "unconfirmed"
 
     async def linked_activation(self, account, *, submitted=None):
         """Return only a status or an internal destination reference and activation time."""

@@ -17,6 +17,22 @@ def sample():
     return info, config, signed, profile
 
 
+def test_production_identity_is_explicit_and_cannot_mix_with_staging():
+    info, config, signed, profile = sample()
+    with pytest.raises(ValueError):
+        validate(info, config, signed, profile, production=True)
+    bundle = "com.trustkeyper.mobile"
+    info["CFBundleIdentifier"] = config["BUNDLE_ID"] = bundle
+    signed["application-identifier"] = "TEAM." + bundle
+    profile["Entitlements"] = dict(signed)
+    with pytest.raises(ValueError):
+        validate(info, config, signed, profile, production=True)
+    config["PROJECT_ID"] = "trustkeyper"
+    assert validate(info, config, signed, profile, production=True) == "development"
+    with pytest.raises(ValueError):
+        validate(info, config, signed, profile)
+
+
 def test_valid_staging_push_profiles():
     for environment in ("development", "production"):
         info, config, signed, profile = sample()

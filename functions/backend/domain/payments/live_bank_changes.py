@@ -6,7 +6,7 @@ import uuid
 
 from backend.domain.payments.finance.live_review import check_destination, provider_id
 from backend.domain.payments.finance.model import require, reference, record
-from backend.domain.payments.live_onboarding import application, eligible, fresh_login, matches_phone, status
+from backend.domain.payments.live_onboarding import application, eligible, fresh_login, matches_phone, routing_digest, status
 from backend.domain.payments.visit_payments import VisitPaymentError
 
 
@@ -137,6 +137,8 @@ async def change_bank(service, auth, data):
                 and new_target["settlementAccountId"] != previous.get("settlementAccountId"), message)
         tx.update(path, {"state": "pending" if first_bank else "bank_pending",
                          "target": new_target, "last2": last,
+                         "phoneBinding": routing_digest(service, row["operation"], "phone:" + phone),
+                         "bankChecks": 0, "nextBankCheckMs": now + 60000,
                          "consentedAtMs": now, "bankChangeDigest": digest})
 
     await service.store.transaction(save)

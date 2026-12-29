@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'property_visit_share.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/session_bound_screen.dart';
@@ -504,6 +505,8 @@ class BrokerPropertyRecordScreen extends StatelessWidget {
             style: const TextStyle(color: AppColors.muted, fontSize: 17),
           ),
         const SizedBox(height: 20),
+        if (record.property != null && record.state == 'No active agreement')
+          PropertyVisitButton.saved(record.property!),
         for (final role in ['owner', 'tenant']) ...[
           Text(
             role == 'owner' ? 'Owners' : 'Tenants',

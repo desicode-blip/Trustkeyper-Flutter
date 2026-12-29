@@ -177,8 +177,10 @@ class _PayoutState extends State<BrokerPayoutCard>
               Semantics(liveRegion: true, child: Text(explanation)),
               if (needsHelp && editing) ...[
                 const SizedBox(height: 10),
-                const Text(
-                  'Before editing, refresh the status. If the account is still locked, ask TrustKeyper to check the original registration. Do not share your bank number or OTP.',
+                Text(
+                  ready
+                      ? 'Your bank is verified. Contact TrustKeyper to change this account. Never share your OTP or bank number with support.'
+                      : 'Before editing, refresh the status. If the account is still locked, ask TrustKeyper to check the original registration. Do not share your bank number or OTP.',
                 ),
                 OutlinedButton.icon(
                   onPressed: widget.busy
@@ -300,7 +302,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                   onPressed: widget.busy ? null : () => toggleEdit(false),
                   child: const Text('Cancel edit'),
                 ),
-              if (!changing)
+              if (!changing && !ready)
                 OutlinedButton(
                   onPressed: widget.busy ? null : widget.refresh,
                   child: const Text('Check payout status'),

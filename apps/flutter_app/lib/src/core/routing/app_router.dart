@@ -41,7 +41,15 @@ import '../../features/account/presentation/account_screens.dart';
 import '../../features/tenancy/move_in_screen.dart';
 import '../../features/tenancy/tenancy_picker_screen.dart';
 
+import '../../tk2/production_broker.dart';
+
 final appRouter = GoRouter(
+  redirect: (_, state) {
+    if (!kIsWeb && liveBrokerAccessRequired && state.uri.path.startsWith('/broker/')) {
+      return '/broker';
+    }
+    return null;
+  },
   initialLocation: '/',
   routes: protectBrokerRoutes([
     GoRoute(
@@ -173,7 +181,7 @@ final appRouter = GoRouter(
         // On the web, brokers work in the Rental Desk, not in this app.
         child: kIsWeb
             ? const BrokerDeskGate()
-            : BrokerShell(
+            : liveBrokerAccessRequired ? const ProductionBroker() : BrokerShell(
                 approvalPending:
                     state.uri.queryParameters['approval'] == 'pending',
               ),
@@ -185,7 +193,7 @@ final appRouter = GoRouter(
         final user = FirebaseAuthService.instance.currentUser;
         if (kIsWeb) return const BrokerDeskGate();
         if (liveBrokerAccessRequired) {
-          return const BrokerShell(approvalPending: false);
+          return const ProductionBroker();
         }
         return BrokerApprovalScreen(
           phoneVerified: user?.phoneNumber?.isNotEmpty == true,

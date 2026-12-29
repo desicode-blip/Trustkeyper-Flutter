@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 const projectId = 'demo-trustkeyper-rules';
 let env;
@@ -57,4 +57,44 @@ test('broker tools need both approvals and cannot use a forged or replaced bank'
   await seed('tk2AdminBrokers/' + uid, { moneyPaused: true });
   await assertFails(updateDoc(property, { address: 'Blocked' }));
   await assertFails(updateDoc(link, { fee: 200 }));
+});
+
+test('approved broker can onboard a tenant and share an owner property without exposing submitted data', async () => {
+  const broker = env.authenticatedContext(uid).firestore();
+  const guest = env.unauthenticatedContext().firestore();
+  const phone = '+919000000123';
+  const owner = env.authenticatedContext('house-owner', {phone_number: phone, firebase: {sign_in_provider: 'phone'}}).firestore();
+  await seed('users/' + uid, {roles: ['broker'], approvalStatus: 'approved'});
+  await seed('tkLiveBeneficiaries/' + uid, bank);
+  await seed('tk2AdminBrokers/' + uid, {moneyPaused: false});
+  const link = 'tk2TenantLinks/Form0000000000000001';
+  await assertSucceeds(setDoc(doc(broker, link), {brokerUid: uid, name: 'Tenant', phone, status: 'waiting'}));
+  await assertSucceeds(getDoc(doc(guest, link)));
+  const answers = {answers: {name: 'Tenant', budget: 20000}, status: 'filled', filledAt: serverTimestamp()};
+  await assertSucceeds(updateDoc(doc(guest, link), answers));
+  await assertFails(updateDoc(doc(guest, link), answers));
+  await assertFails(getDoc(doc(guest, link)));
+  await assertSucceeds(getDoc(doc(broker, link)));
+  const inviteId = 'Owner000000000000001';
+  const invite = 'tk2Invites/' + inviteId;
+  await assertSucceeds(setDoc(doc(broker, invite), {brokerUid: uid, recipient: phone, brokerName: 'Broker', houseName: 'Flat', createdAt: serverTimestamp()}));
+  await assertFails(getDoc(doc(guest, invite)));
+  await assertSucceeds(updateDoc(doc(owner, invite), {ownerUid: 'house-owner', ownerName: 'Owner', updatedAt: serverTimestamp()}));
+  const id = 'OwnerHome';
+  const shared = {brokerUid: uid, ownerUid: 'house-owner', inviteId};
+  const batch = writeBatch(owner);
+  batch.set(doc(owner, 'tk2Listings/' + id), {...shared, id, t: 'Flat', active: true, fee: 150});
+  batch.set(doc(owner, 'tk2Private/' + id), {...shared, listing: {id}, ownerAnswers: {ownerName: 'Owner'}});
+  batch.update(doc(owner, invite), {listingId: id, updatedAt: serverTimestamp()});
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(guest, 'tk2Listings/' + id)));
+  await assertFails(getDoc(doc(guest, 'tk2Private/' + id)));
+  await assertSucceeds(getDoc(doc(broker, 'tk2Private/' + id)));
+  const home = doc(broker, 'tk2Listings/' + id);
+  await assertFails(updateDoc(home, {fee: 1}));
+  await assertSucceeds(updateDoc(home, {fee: 10}));
+  await assertSucceeds(updateDoc(home, {fee: 0}));
+  await assertFails(setDoc(doc(owner, 'tk2Visits/forged'), {listingId: id, status: 'done'}));
+  await seed('tk2Listings/legacy', {brokerUid: uid, title: 'Earlier listing', fee: 10, active: true});
+  await assertFails(setDoc(doc(broker, 'tk2Listings/legacy'), {brokerUid: uid, id: 'legacy', fee: 10, active: true}));
 });

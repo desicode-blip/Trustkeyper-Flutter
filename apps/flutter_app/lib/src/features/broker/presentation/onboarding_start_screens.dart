@@ -27,7 +27,7 @@ class OnboardChooseScreen extends StatelessWidget {
       _BigTile(
         icon: Icons.send_outlined,
         title: 'Send link to owner',
-        message: 'Owner sends the documents. We read them.',
+        message: onLink == null ? 'Owner sends the documents. We read them.' : 'The owner adds the house, rent, photos and key details.',
         badge: 'Easiest · email or WhatsApp',
         onTap: onLink ?? () => context.push('/broker/property/new'),
       ),
@@ -52,14 +52,14 @@ class _CallRow extends StatelessWidget {
     child: InkWell(
       borderRadius: BorderRadius.circular(26),
       onTap: () => launchUrl(Uri.parse(kHelpPhone)),
-      child: const SizedBox(
-        height: 52,
-        child: Row(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: const Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.call_outlined, size: 20, color: AppColors.body),
             SizedBox(width: 8),
-            Text.rich(
+            Flexible(child: Text.rich(
               TextSpan(
                 children: [
                   TextSpan(text: 'Not sure? '),
@@ -67,8 +67,9 @@ class _CallRow extends StatelessWidget {
                   TextSpan(text: ' – we will help'),
                 ],
               ),
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, color: AppColors.body),
-            ),
+            )),
           ],
         ),
       ),

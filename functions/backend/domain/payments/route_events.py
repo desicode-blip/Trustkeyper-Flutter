@@ -92,8 +92,13 @@ async def recover(service, account):
                     # Status must still match phone, request, bank and fresh
                     # authenticated provider reads before it can activate.
                     if not row.get("candidateAccountId") or not row.get("candidateProductId"):
-                        tx.update(onboarding, {"candidateAccountId": account,
-                                               "candidateProductId": product, "state": "matching"})
+                        fields = {"candidateAccountId": account,
+                                  "candidateProductId": product, "state": "matching"}
+                        if row.get("phoneBinding") and row.get("nextBankCheckMs", 10**15) >= 10**15:
+                            # A late reference must wake a parked check without
+                            # waiting for the client to reopen the bank form.
+                            fields["nextBankCheckMs"] = service.now()
+                        tx.update(onboarding, fields)
                     state = "matched"
                 elif record(row.get("target")).get("accountId") == account:
                     state = "already_bound"

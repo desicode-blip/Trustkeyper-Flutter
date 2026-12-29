@@ -5,9 +5,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trustkeyper/src/core/routing/app_router.dart';
 import 'package:trustkeyper/src/features/broker/data/broker_repository.dart';
+import 'package:trustkeyper/src/features/broker/data/bank_push.dart';
 import 'package:trustkeyper/src/features/broker/presentation/broker_access_gate.dart';
 
 void main() {
+  test(
+    'only a bank verification notification requests a saved status read',
+    () {
+      expect(
+        isBankAlert({'kind': 'tk2_reminder', 'category': 'bank_verified'}),
+        isTrue,
+      );
+      expect(
+        isBankAlert({'kind': 'tk2_reminder', 'category': 'booking'}),
+        isFalse,
+      );
+      expect(isBankAlert({'category': 'bank_verified'}), isFalse);
+    },
+  );
   late StreamController<BrokerProfile> profiles;
   late Future<Map<String, dynamic>> Function() status;
   late int checks, opened, mounted, signedOut;
@@ -58,6 +73,41 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('pending desk stops observing after verification and on resume', (
+    tester,
+  ) async {
+    var reads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BrokerAccessGate(
+          profiles: () => profiles.stream,
+          checkBank: () async {
+            checks++;
+            return {'state': 'pending'};
+          },
+          pendingSnapshot: () async {
+            reads++;
+            return {'state': 'verified', 'bankVerifiedAtMs': 123};
+          },
+          signOut: () async {},
+          openBank: (_, _) async {},
+          child: const Text('Broker desk'),
+        ),
+      ),
+    );
+    profile('approved');
+    await tester.pumpAndSettle();
+    expect(find.text('Verification pending'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Broker desk'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(minutes: 5));
+    expect(reads, 1);
+    expect(checks, 1);
+  });
 
   testWidgets('sign out remains available while approval is pending', (
     tester,
@@ -204,7 +254,7 @@ void main() {
     },
   );
 
-  testWidgets('resume rechecks bank and fails closed on lost connectivity', (
+  testWidgets('verified bank survives resume without a provider check', (
     tester,
   ) async {
     status = () async => {'state': 'verified'};
@@ -216,6 +266,12 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
+    expect(checks, 1);
+    expect(find.text('Broker desk'), findsOneWidget);
+    final context = tester.element(find.text('Broker desk'));
+    BrokerAccess.of(context)!.refresh();
+    await tester.pumpAndSettle();
+    expect(checks, 2);
     expect(find.text('Status unavailable'), findsOneWidget);
     expect(find.text('Broker desk'), findsNothing);
   });

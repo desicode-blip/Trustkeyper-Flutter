@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'property_visit_share.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -1161,6 +1162,8 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (justSaved && widget.initialProperty == null && widget.onSelected == null)
+          PropertyVisitButton.saved(property),
         if (justSaved) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

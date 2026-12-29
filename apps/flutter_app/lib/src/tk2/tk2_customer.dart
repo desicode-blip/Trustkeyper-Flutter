@@ -9,6 +9,7 @@ import '../core/widgets/primary_button.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
 import '../features/broker/data/private_documents.dart';
 import 'tk2_cloud.dart';
+import 'tk2_send.dart';
 import 'tk2_designs.dart';
 import 'tk2_store.dart';
 import 'tk2_widgets.dart';
@@ -64,7 +65,7 @@ class Tk2NextSteps extends StatelessWidget {
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading),
         ),
         const SizedBox(height: 12),
-        for (var i = 0; i < steps.length; i++)
+        for (var i = 0; i < (Tk2Cloud.live ? 2 : steps.length); i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(
@@ -102,7 +103,7 @@ class Tk2NextSteps extends StatelessWidget {
 }
 
 class Tk2CustomerPage extends StatelessWidget {
-  const Tk2CustomerPage({required this.store, required this.id, this.preview = true, this.onBook, this.bookLabel, super.key});
+  const Tk2CustomerPage({required this.store, required this.id, this.preview = true, this.onBook, this.bookLabel, this.visitsAction, super.key});
   final Tk2Store store;
   final String id;
 
@@ -114,6 +115,7 @@ class Tk2CustomerPage extends StatelessWidget {
 
   /// Web: "See your visit" once a visit is booked.
   final String? bookLabel;
+  final Widget? visitsAction;
 
   @override
   Widget build(BuildContext context) {
@@ -130,6 +132,7 @@ class Tk2CustomerPage extends StatelessWidget {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         automaticallyImplyLeading: preview,
+        actions: [?visitsAction],
         title: const AppBrand(height: 30),
         centerTitle: true,
         bottom: preview ? const PreferredSize(preferredSize: Size.fromHeight(34), child: _PreviewBanner()) : null,
@@ -180,7 +183,10 @@ class Tk2CustomerPage extends StatelessWidget {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: PrimaryButton(label: bookLabel ?? 'Book a visit · ${l.feeText}', onPressed: onBook ?? () => context.push('/customer/${l.id}/book')),
+          child: Tk2Cloud.live && preview && onBook == null
+              ? PrimaryButton(label: l.sample ? 'Add a property' : 'Share with tenant',
+                  onPressed: () => l.sample ? context.push('/add') : showTk2Share(context, store, l))
+              : PrimaryButton(label: bookLabel ?? 'Book a visit · ${l.feeText}', onPressed: onBook ?? () => context.push('/customer/${l.id}/book')),
         ),
       ),
     );

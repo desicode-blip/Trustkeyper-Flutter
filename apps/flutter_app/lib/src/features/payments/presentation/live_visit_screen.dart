@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../tk2/tk2_cloud.dart';
 import '../../../tk2/tk2_store.dart';
+import '../../broker/data/bank_push.dart';
 import '../../broker/data/private_documents.dart';
 import '../data/live_visit_gateway.dart';
 import '../data/visit_site.dart';
@@ -17,17 +20,82 @@ class LiveVisitScreen extends StatefulWidget {
     required this.listingId,
     this.embedded = false,
     this.bankOnly = false,
+    this.historyOnly = false,
     this.editBank = false,
+    this.session,
   });
+  final LiveVisitGateway? session;
   final bool embedded;
   final bool bankOnly;
+  final bool historyOnly;
   final bool editBank;
   final String listingId;
   @override
   State<LiveVisitScreen> createState() => _LiveVisitState();
 }
 
-class _LiveVisitState extends State<LiveVisitScreen> {
+class _LiveVisitState extends State<LiveVisitScreen>
+    with WidgetsBindingObserver {
+  BankPush? bankPush;
+  BankPushStatus? pushStatus;
+
+  Future<void> preparePush() async {
+    if (!widget.bankOnly || gateway == null || !BankPush.supported) return;
+    final push = bankPush ??= BankPush(gateway!.uid)
+      ..onAlert = showBankAlert
+      ..onStatus = updatePush;
+    final status = await push.prepare().timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => BankPushStatus.unavailable,
+    );
+    updatePush(status);
+  }
+
+  void updatePush(BankPushStatus value) {
+    if (mounted) setState(() => pushStatus = value);
+  }
+
+  void showBankAlert() {
+    if (!mounted || busy || bank?['state'] == 'verified') return;
+    unawaited(
+      run(() async {
+        final saved = await gateway!.payoutStatus(savedOnly: true);
+        if (saved['state'] == 'verified') {
+          bank = saved;
+          bankRevision++;
+          showTop();
+        }
+      }),
+    );
+  }
+
+  bool anotherBooking = false;
+  final scroll = ScrollController();
+
+  void showTop() {
+    if (mounted && scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.bankOnly &&
+        !busy &&
+        bankPush != null &&
+        bank?['state'] != 'verified') {
+      unawaited(preparePush());
+    }
+    if (state == AppLifecycleState.resumed &&
+        !busy &&
+        !widget.bankOnly &&
+        gateway != null &&
+        receipt == null &&
+        broker &&
+        bank?['state'] == 'verified') {
+      run(history);
+    }
+  }
+
   final phone = TextEditingController(text: '+91'),
       pin = TextEditingController(),
       title = TextEditingController(),
@@ -45,16 +113,24 @@ class _LiveVisitState extends State<LiveVisitScreen> {
   @override
   void initState() {
     super.initState();
-    if (previousSite || LiveVisitGateway.auth.currentUser != null) {
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.session != null ||
+        previousSite ||
+        LiveVisitGateway.auth.currentUser != null) {
       run(startVisit);
     }
   }
 
-  bool get previousSite => kIsWeb && Uri.base.host == previousVisitHost &&
+  bool get previousSite =>
+      kIsWeb &&
+      Uri.base.host == previousVisitHost &&
       widget.listingId.isNotEmpty;
 
   Future<void> openCurrentSite() async {
-    if (!await launchUrl(visitLink(widget.listingId), webOnlyWindowName: '_self')) {
+    if (!await launchUrl(
+      visitLink(widget.listingId),
+      webOnlyWindowName: '_self',
+    )) {
       throw const DocumentFailure('Reopen your visit link to continue.');
     }
   }
@@ -64,15 +140,22 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       // A pending checkout belongs to this origin and this user. Keep its
       // recovery controls available before starting any new checkout.
       final prefs = await SharedPreferences.getInstance();
-      if (!prefs.getKeys().any((key) => key.startsWith('tk_live_visit_pending_'))) {
+      if (!prefs.getKeys().any(
+        (key) => key.startsWith('tk_live_visit_pending_'),
+      )) {
         return openCurrentSite();
       }
     }
-    if (LiveVisitGateway.auth.currentUser != null) await load();
+    if (widget.session != null || LiveVisitGateway.auth.currentUser != null) {
+      await load();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    bankPush?.dispose();
+    scroll.dispose();
     for (final c in [phone, pin, title, fee, name, code]) {
       c.dispose();
     }
@@ -104,10 +187,29 @@ class _LiveVisitState extends State<LiveVisitScreen> {
   }
 
   Future<void> load() async {
-    final uid = LiveVisitGateway.auth.currentUser!.uid;
-    gateway = LiveVisitGateway(uid);
-    if (widget.bankOnly) return checkBank();
-    pending = await gateway!.pending() != null;
+    gateway =
+        widget.session ??
+        LiveVisitGateway(LiveVisitGateway.auth.currentUser!.uid);
+    if (widget.bankOnly) {
+      await checkBank();
+      if (mounted && (bank?['state'] != 'verified' || widget.editBank)) {
+        unawaited(preparePush());
+      }
+      return;
+    }
+    final outstanding = await gateway!.pending();
+    pending = outstanding != null;
+    if (pending &&
+        widget.listingId.isNotEmpty &&
+        outstanding?['listingId'] == id) {
+      try {
+        await recoverPayment();
+        if (receipt != null) return;
+      } on DocumentFailure {
+        // Keep recovery actions available even when the link has since closed.
+        notice = 'Checking the earlier payment. Do not pay again if debited.';
+      }
+    }
     if (previousSite && !pending) return openCurrentSite();
     if (widget.listingId.isNotEmpty) {
       try {
@@ -140,6 +242,10 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     startEditing: widget.editBank && bankRevision == 0,
     changeBank: (data) => run(() async {
       try {
+        if (pushStatus == null || pushStatus == BankPushStatus.unavailable) {
+          await preparePush();
+        }
+        if (!mounted) return;
         bank = await gateway!.call('change_bank', data);
         bankRevision++;
       } on DocumentFailure {
@@ -158,6 +264,10 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     }),
     submit: (data) => run(() async {
       try {
+        if (pushStatus == null || pushStatus == BankPushStatus.unavailable) {
+          await preparePush();
+        }
+        if (!mounted) return;
         bank = await gateway!.call('onboard', data);
         bankRevision++;
       } on DocumentFailure {
@@ -190,8 +300,8 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       rethrow;
     }
     if (!widget.bankOnly && bank?['state'] == 'verified') {
-      await loadListings();
       await history();
+      if (!widget.historyOnly) await loadListings();
     } else {
       saved = [];
       visits = [];
@@ -216,6 +326,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     setState(() {
       broker = showBroker;
       visits = [];
+      anotherBooking = false;
       bank = null;
       selectListing(null);
     });
@@ -241,7 +352,10 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     }
     final error = sent
         ? await Tk2Cloud.verifyCode(pin.text.trim())
-        : await Tk2Cloud.sendCode(phone.text.trim(), webAuth: LiveVisitGateway.auth);
+        : await Tk2Cloud.sendCode(
+            phone.text.trim(),
+            webAuth: LiveVisitGateway.auth,
+          );
     if (error != null) throw DocumentFailure(error);
     if (LiveVisitGateway.auth.currentUser != null) {
       await load();
@@ -250,29 +364,26 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     }
   }
 
-  Future<void> publish(bool active) async {
-    final amount = int.tryParse(fee.text);
-    if (amount == null ||
-        (active && amount > 0 && amount < 10) ||
-        amount < 0 ||
-        amount > 500 ||
-        title.text.trim().length < 2) {
-      throw const DocumentFailure(
-        'Enter a property name. Choose ₹0 or ₹10–₹500 so the 10% refund can be paid.',
-      );
+  Future<void> closeListing() async {
+    if (listing == null || widget.historyOnly) return;
+    if (!await confirmClose(
+      'Close this listing?',
+      'This stops new bookings. Confirmed visits stay available.',
+      'Close listing',
+    )) {
+      return;
     }
-    final row = await gateway!.call('publish', {
+    await gateway!.call('publish', {
       'listingId': id,
-      'title': title.text.trim(),
-      'fee': amount,
-      'active': active,
+      'title': title.text,
+      'fee': int.parse(fee.text),
+      'active': false,
     });
-    listing = active ? row : null;
-    notice = active
-        ? 'Link ready. Share it with your tenant.'
-        : 'Listing closed. Existing visit receipts are still available.';
-    if (!active) selectListing(null);
+    notice = 'Listing closed. Existing visit receipts are still available.';
+    selectListing(null);
+    showTop();
     await loadListings();
+    await history();
   }
 
   String date(int value) => DateFormat(
@@ -307,6 +418,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       );
     }
     pending = true;
+    anotherBooking = false;
     try {
       receipt = await gateway!.book(
         id,
@@ -316,15 +428,53 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       );
     } finally {
       pending = await gateway!.pending() != null;
+      showTop();
     }
   }
+
+  Future<void> recoverPayment() async {
+    receipt = await gateway!.recover();
+    pending = false;
+    showTop();
+  }
+
+  Future<bool> confirmClose(
+    String title,
+    String message,
+    String action,
+  ) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Go back'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   Future<void> open(String ref) async {
     receipt = await gateway!.call('receipt', {'visitId': ref});
     code.clear();
+    showTop();
   }
 
   Future<void> change(String action, String warning) async {
+    if (action == 'complete' &&
+        !RegExp(r'^[0-9]{4}$').hasMatch(code.text.trim())) {
+      throw const DocumentFailure(
+        'Enter the four-digit visit code from the tenant’s receipt.',
+      );
+    }
     final ref = receipt!['id'] as String;
     final yes = await showDialog<bool>(
       context: context,
@@ -380,7 +530,12 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     enabled: !busy,
     controller: controller,
     keyboardType: digits ? TextInputType.number : TextInputType.text,
-    inputFormatters: digits ? [FilteringTextInputFormatter.digitsOnly] : null,
+    inputFormatters: digits
+        ? [
+            FilteringTextInputFormatter.digitsOnly,
+            if (controller == code) LengthLimitingTextInputFormatter(4),
+          ]
+        : null,
     decoration: InputDecoration(
       labelText: label,
       border: const OutlineInputBorder(),
@@ -393,11 +548,20 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     );
     final refund = Tk2Store.moneyPaise(row['refundAmountPaise'] as int? ?? 0);
     return [
+      if ((row['listingTitle'] as String? ?? '').isNotEmpty)
+        Text(
+          row['listingTitle'] as String,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
       Text(
         '${date(row['at'] as int)} · ${Tk2Store.moneyPaise(amount)}',
         style: Theme.of(context).textTheme.titleLarge,
       ),
       Text('Visit · ${row['status']}   Payment · ${row['paymentStatus']}'),
+      if (row['status'] == 'cancelled')
+        const Text(
+          'This visit is cancelled. There is no visit code or broker payout.',
+        ),
       if (row['refundStatus'] != 'not_required')
         Text('Refund · $refund · ${row['refundStatus']}'),
       if (owner && row['status'] != 'booked')
@@ -408,6 +572,9 @@ class _LiveVisitState extends State<LiveVisitScreen> {
         const Text('Broker absence is under review.'),
       if (row['status'] == 'booked' && row['brokerAbsence'] != 'reported') ...[
         if (owner) ...[
+          const Text(
+            'After the visit, ask the tenant for the four-digit code on their booking receipt. Never use a login OTP.',
+          ),
           input('Tenant’s visit code', code, digits: true),
           button(
             'Confirm visit',
@@ -434,11 +601,18 @@ class _LiveVisitState extends State<LiveVisitScreen> {
             ),
           ),
         ] else ...[
-          Text(
-            'Visit code   ${row['code']}',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const Text('Share this code with your broker only after the visit.'),
+          if (RegExp(r'^\d{4}$').hasMatch(row['code']?.toString() ?? '')) ...[
+            SelectableText(
+              'Visit code   ${row['code']}',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const Text(
+              'Share this code with your broker only after the visit.',
+            ),
+          ] else
+            const Text(
+              'Visit code unavailable. Tap Check status. Do not pay again.',
+            ),
           button(
             'Cancel visit',
             () => change(
@@ -461,9 +635,44 @@ class _LiveVisitState extends State<LiveVisitScreen> {
       button('Check status', () => open(row['id'] as String)),
       button('Back to visits', () async {
         receipt = null;
-        await history();
+        code.clear();
+        if (listing == null && widget.listingId.isNotEmpty) {
+          await load();
+        } else {
+          await history();
+        }
+        showTop();
       }),
     ];
+  }
+
+  Widget booking(LiveRow visit) {
+    final ref = visit['visitId'] as String;
+    final title = visit['title'] as String?;
+    final review = visit['underReview'] == true;
+    final label = review
+        ? 'Under review'
+        : broker
+        ? 'Enter visit code'
+        : 'View visit code';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title == null || title.isEmpty ? 'Booked visit' : title,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text('${date(visit['at'] as int)} · ₹${visit['fee']} · Booked'),
+            const SizedBox(height: 10),
+            button(label, () => open(ref), primary: !review),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -471,6 +680,9 @@ class _LiveVisitState extends State<LiveVisitScreen> {
     final linked = listing != null;
     final price = listing?['fee'] as int? ?? 0;
     final url = linked ? visitLink(id).toString() : '';
+    final booked = visits.where((v) => v['status'] == 'booked').toList();
+    final existing = booked.any((v) => v['listingId'] == id);
+    final past = visits.where((v) => v['status'] != 'booked');
     final items = <Widget>[
       Column(
         children: [
@@ -497,6 +709,18 @@ class _LiveVisitState extends State<LiveVisitScreen> {
           }),
       ] else if (widget.bankOnly ||
           (broker && bank?['state'] != 'verified')) ...[
+        if (widget.bankOnly && bank?['state'] != 'verified' && bankPush != null)
+          Text(switch (pushStatus) {
+            BankPushStatus.enabled =>
+              'We’ll notify this phone when your payout bank is verified. You can close the app after submitting.',
+            BankPushStatus.denied =>
+              'To receive bank verification alerts, allow TrustKeyper notifications in your phone settings.',
+            BankPushStatus.muted =>
+              'Payment notifications are muted on this phone.',
+            BankPushStatus.unavailable =>
+              'Phone alerts are unavailable. You can still submit and check verification in Payments.',
+            null => 'Setting up bank verification alerts…',
+          }),
         bankCard(),
         if (!widget.embedded && widget.listingId.isEmpty)
           button('My bookings', () => switchRole(false)),
@@ -518,18 +742,37 @@ class _LiveVisitState extends State<LiveVisitScreen> {
           const Text(
             'An earlier checkout is still open. Check it before paying again.',
           ),
-          button('Check earlier payment', () async {
-            receipt = await gateway!.recover();
-            pending = false;
-          }),
+          button('Check earlier payment', recoverPayment, primary: true),
           button('Close unfinished checkout', () async {
-            await gateway!.recover(abandon: true);
+            if (!await confirmClose(
+              'Close unfinished checkout?',
+              'Only close if no money was debited or is pending. A late payment will be refunded and will not generate a visit code.',
+              'Close unpaid checkout',
+            )) {
+              return;
+            }
+            receipt = await gateway!.recover(abandon: true);
             pending = false;
-            notice = 'Checkout closed. Late captures are refunded in full.';
+            if (receipt == null) {
+              notice = 'Checkout closed. Late captures are refunded in full.';
+            }
           }),
         ],
+        if (broker || booked.isNotEmpty) ...[
+          Text('Booked visits', style: Theme.of(context).textTheme.titleLarge),
+          if (broker && booked.isEmpty)
+            const Text(
+              'No upcoming visits. Open Properties to share an available home with a tenant. Once they book, refresh here to enter their visit code.',
+            ),
+          if (broker && linked && !existing && booked.isNotEmpty)
+            const Text(
+              'Waiting for a booking on this link. Refresh after the tenant books.',
+            ),
+          button('Refresh my visits', history),
+          for (final v in booked) booking(v),
+        ],
         if (broker) ...[
-          bankCard(),
+          if (!widget.embedded) bankCard(),
           if (saved.isNotEmpty)
             ExpansionTile(
               title: const Text('My active visit links'),
@@ -543,47 +786,26 @@ class _LiveVisitState extends State<LiveVisitScreen> {
                         ? null
                         : () => setState(() => selectListing(row)),
                   ),
-                ListTile(
-                  title: const Text('New property'),
-                  leading: const Icon(Icons.add),
-                  onTap: busy
-                      ? null
-                      : () => setState(() => selectListing(null)),
-                ),
               ],
             ),
-          if (bank?['state'] == 'verified') ...[
-            Text(
-              'Share a visit',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            input('Property name', title),
-            input('Visit fee in ₹', fee, digits: true),
-            const Text(
-              'Choose ₹0 for a free visit or ₹10–₹500 for a paid visit. Share the link with your tenant.',
-            ),
-            const Text(
-              'After the visit, enter the tenant’s code to earn 95%. TrustKeyper covers gateway fees. If the tenant cancels or misses the visit, you earn 50% and they receive 10% back. If you cancel, they receive a full refund and your next completed paid visit earns ₹0.',
-            ),
-            const Text(
-              'Open your visit below to check transfer progress. A processed transfer can still be waiting for bank settlement.',
-            ),
-            button(
-              linked ? 'Update listing' : 'Create visit link',
-              () => publish(true),
-              primary: true,
-            ),
-            if (linked) ...[
-              SelectableText(url),
-              button('Copy tenant link', () async {
-                await Clipboard.setData(ClipboardData(text: url));
-                notice = 'Link copied.';
-              }),
-            ],
+          if (linked && !widget.historyOnly) ...[
+            Text(title.text, style: Theme.of(context).textTheme.titleLarge),
+            Text('Visit fee · ₹${fee.text}'),
+            SelectableText(url),
+            button('Copy tenant link', () async {
+              await Clipboard.setData(ClipboardData(text: url));
+              notice = 'Link copied.';
+            }),
+            button('Close this listing', closeListing),
           ],
-          if (linked) button('Close this listing', () => publish(false)),
         ] else if (previousSite && !pending) ...[
           button('Continue on trustkeyper.com', openCurrentSite, primary: true),
+        ] else if (linked && existing && !anotherBooking) ...[
+          if (!pending)
+            button('Book another visit', () async {
+              anotherBooking = true;
+              time = null;
+            }),
         ] else if (linked) ...[
           Text(title.text, style: Theme.of(context).textTheme.headlineSmall),
           input('Your name', name),
@@ -607,12 +829,21 @@ class _LiveVisitState extends State<LiveVisitScreen> {
               primary: true,
             ),
         ],
-        const Divider(),
-        button('Refresh my visits', history),
-        for (final v in visits)
+        if (!broker && booked.isEmpty) button('Refresh my visits', history),
+        if (past.isNotEmpty) ...[
+          const Divider(),
+          Text('Other visits', style: Theme.of(context).textTheme.titleMedium),
+        ],
+        for (final v in past)
           ListTile(
             title: Text(date(v['at'] as int)),
-            subtitle: Text('${v['status']} · ₹${v['fee']}'),
+            subtitle: Text(
+              [
+                if ((v['title'] ?? '') != '') v['title'],
+                v['status'],
+                '₹${v['fee']}',
+              ].join(' · '),
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: busy ? null : () => run(() => open(v['visitId'] as String)),
           ),
@@ -638,7 +869,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
                       receipt = null;
                       visits = [];
                       saved = [];
-                      sent = false;
+                      sent = pending = anotherBooking = false;
                       pin.clear();
                       phone.text = '+91';
                       title.clear();
@@ -657,6 +888,7 @@ class _LiveVisitState extends State<LiveVisitScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: ListView.separated(
+              controller: scroll,
               padding: const EdgeInsets.all(22),
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(height: 14),

@@ -34,6 +34,7 @@ sealed class TkwStart {
   /// Reads the link once at start. The page never writes the address bar.
   static Future<TkwStart> fromFragment(String fragment) async {
     try {
+      if (fragment == 'my-visits' && Tk2Cloud.on) return const TkwOpenVisits();
       if (fragment == 'payments' && Tk2Cloud.on) return const TkwOpenFinance();
       // Backend links: #l-<listing id> (tenant), #i-<invite id> (owner).
       final sync = Tk2Store.instance.sync;
@@ -147,6 +148,10 @@ sealed class TkwStart {
   }
 }
 
+class TkwOpenVisits extends TkwStart {
+  const TkwOpenVisits();
+}
+
 class TkwOpenProperty extends TkwStart {
   const TkwOpenProperty(this.listingId);
   final String listingId;
@@ -217,6 +222,7 @@ class _TkWebAppState extends State<TkWebApp> {
   );
 
   static Widget _first(TkwStart start) => switch (start) {
+    TkwOpenVisits() => const MyVisitsPage(),
     TkwOpenProperty(:final listingId) => TkwProperty(listingId: listingId),
     TkwOpenOwner(:final brokerName, :final houseName, :final inviteId) => TkwOwnerInvite(brokerName: brokerName, houseName: houseName, inviteId: inviteId),
     TkwOpenDeal(:final dealId, :final role, :final signedIn) =>
@@ -307,6 +313,7 @@ class TkwHome extends StatelessWidget {
           gone ? 'This link is no longer active. Ask your broker for a new one.' : 'Tenants and house owners open these pages from a WhatsApp link.',
           style: const TextStyle(fontSize: 16, height: 23 / 16, color: AppColors.muted),
         ),
+        if (Tk2Cloud.on) const MyVisitsAction(),
         // Back on the plain address: this person's houses in progress.
         ListenableBuilder(
           listenable: Tk2Store.instance,
@@ -335,7 +342,7 @@ class TkwHome extends StatelessWidget {
           },
         ),
         // Live site: no demo journeys, just the note above.
-        if (Tk2Cloud.on) OnbRow(icon: Icons.payments_outlined, title: 'Test payments & payouts',
+        if (Tk2Cloud.on && !Tk2Cloud.live) OnbRow(icon: Icons.payments_outlined, title: 'Test payments & payouts',
           subtitle: 'Your assigned Test invoices and payout records',
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TkwFinanceEntry()))),
         if (!Tk2Cloud.on) ..._demo(context),

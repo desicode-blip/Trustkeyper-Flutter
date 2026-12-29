@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import 'tk2_cloud.dart';
 import 'tk2_invite.dart';
 import 'tk2_link.dart';
 import 'tk2_send.dart';
@@ -57,7 +58,11 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
   late final ownerPhone = TextEditingController(text: start?.ownerPhone ?? '');
   late final note = TextEditingController(text: start?.note ?? '');
   late String keys = start?.keys ?? '';
-  String? feeError;
+  String? get feeError {
+    final amount = _num(fee);
+    if (Tk2Cloud.live && amount > 0 && amount < 10) return 'Choose ₹0 or ₹10–₹500';
+    return amount > Tk2Listing.maxVisitFee ? 'Visit fee can be up to ₹${Tk2Listing.maxVisitFee}' : null;
+  }
   late final maintenance = TextEditingController(text: (start?.maintenance ?? 0) > 0 ? '${start!.maintenance}' : '');
   late bool included = start?.maintenanceIncluded ?? true;
   late bool negotiable = start?.rentNegotiable ?? false;
@@ -203,7 +208,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
       if (k == 'rent' && !included && _num(maintenance) <= 0) 'maintenance',
       if (k == 'rent' && who.isEmpty) 'who',
       if (k == 'times' && visitDays.isEmpty) 'days',
-      if (k == 'fee' && _num(fee) > Tk2Listing.maxVisitFee) 'fee',
+      if (k == 'fee' && feeError != null) 'fee',
       if (k == 'fee' && tk2TokenError(token.text).$2 != null) 'token',
       if (k == 'private' && (payer == 'Owner' || payer == 'Both') && _num(ownerFee) <= 0) 'ownerFee',
       if (k == 'private' && (payer == 'Tenant' || payer == 'Both') && _num(brokerage) <= 0) 'tenantFee',
@@ -487,15 +492,15 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
       controller: fee,
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-      onChanged: (_) => setState(() => feeError = _num(fee) > Tk2Listing.maxVisitFee ? 'Visit fee can be up to ₹${Tk2Listing.maxVisitFee}' : null),
+      onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         labelText: 'Visit fee',
         prefixText: '₹ ',
-        helperText: _num(fee) == 0 ? 'Free visit – customers book without paying' : 'Up to ₹${Tk2Listing.maxVisitFee}. Type 0 for a free visit.',
+        helperText: Tk2Cloud.live ? '₹0 for free or ₹10–₹500 for a paid visit' : _num(fee) == 0 ? 'Free visit – customers book without paying' : 'Up to ₹${Tk2Listing.maxVisitFee}. Type 0 for a free visit.',
         errorText: feeError,
       ),
     ),
-    if (_num(fee) == 1)
+    if (!Tk2Cloud.live && _num(fee) == 1)
       const Padding(
         padding: EdgeInsets.only(top: 8),
         child: Text('₹1 tests checkout only. Both broker shares (95p and 50p) are below the ₹1 Route minimum. Use ₹10 in Test mode to check refunds and transfers without spending money.'),
@@ -866,11 +871,12 @@ class Tk2VisitRow extends StatelessWidget {
       _ when v.paymentMode == 'pilot' => ('Pilot · unverified', 'mute'),
       _ when v.fee == 0 => (v.upcoming ? 'Free visit' : 'Free visit · closed', 'mute'),
       _ when v.underReview => ('Absence under review', 'wait'),
-      _ when v.refundStatus == 'pending' => ('Test refund pending', 'wait'),
-      _ when v.refundStatus == 'failed' => ('Test refund needs review', 'wait'),
+      _ when v.refundStatus == 'pending' => (v.paymentMode == 'live' ? 'Refund pending' : 'Test refund pending', 'wait'),
+      _ when v.refundStatus == 'failed' => (v.paymentMode == 'live' ? 'Refund needs review' : 'Test refund needs review', 'wait'),
       _ when v.penaltyVisit => ('Free visit · ₹0 earnings', 'mute'),
       VisitStatus.done || VisitStatus.noShow || VisitStatus.customerCancelledLate when v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
       VisitStatus.customerCancelled when v.grossPolicy && v.paymentMode == 'test' => (v.testAllocationLabel, 'ok'),
+      _ when v.paymentMode == 'live' && !v.upcoming => (v.liveShareLabel, 'mute'),
       VisitStatus.done => ('${Tk2Store.moneyPaise(v.brokerSharePaise)} yours', 'ok'),
       VisitStatus.cancelled => ('Cancelled · refunded', 'mute'),
       VisitStatus.customerCancelled => ('Customer cancelled', 'mute'),

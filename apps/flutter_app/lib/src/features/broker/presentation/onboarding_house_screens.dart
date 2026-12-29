@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'property_visit_share.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -770,6 +771,7 @@ class _OnboardingBody extends StatelessWidget {
         return const [];
       case OnboardingPhase.ready:
         return [
+          PropertyVisitButton(source: 'onboarding/${item.id}', suggestion: ''),
           if (item.agreementSkipped) ...[
             PrimaryButton(
               label: 'Make the agreement now',

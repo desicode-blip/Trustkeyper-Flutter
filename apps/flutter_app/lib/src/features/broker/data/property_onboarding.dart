@@ -897,10 +897,20 @@ class PropertyOnboarding {
 /// WhatsApp message, reading the papers and e-signing need the backend; the
 /// "test" helpers below let the broker walk through every step meanwhile.
 class PropertyOnboardingStore extends ChangeNotifier {
-  PropertyOnboardingStore({SharedPreferences? preferences}) : _preferences = preferences;
+  PropertyOnboardingStore({SharedPreferences? preferences, String? brokerUid})
+      : _preferences = preferences,
+        _storageKey = brokerUid == null ? 'property_onboardings_v1' : 'firebase.trustkeyper.$brokerUid.property_onboardings_v1';
 
-  static final PropertyOnboardingStore instance = PropertyOnboardingStore();
-  static const _storageKey = 'property_onboardings_v1';
+  static PropertyOnboardingStore _instance = PropertyOnboardingStore();
+  static PropertyOnboardingStore get instance => _instance;
+  final String _storageKey;
+
+  // Keep the earlier agreement drafts intact and isolate each broker's invites.
+  // An in-flight save retains the key of the instance that started it.
+  static void useProductionBroker(String uid) {
+    if (uid.isEmpty) throw StateError('Sign in before opening onboarding.');
+    _instance = PropertyOnboardingStore(brokerUid: uid);
+  }
 
   SharedPreferences? _preferences;
   List<PropertyOnboarding> _items = const [];

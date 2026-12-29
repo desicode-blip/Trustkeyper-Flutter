@@ -1,6 +1,7 @@
 """infrastructure / firebase / messaging: one infrastructure responsibility."""
 
 import asyncio
+import time
 from firebase_admin import messaging
 from backend.shared.compat import async_function
 
@@ -9,13 +10,21 @@ from backend.shared.compat import async_function
 async def _send_multicast(payload, *_):
     notification = payload.get("notification", {})
     android = payload.get("android", {})
+    bank = payload.get("data", {}).get("category") == "bank_verified"
+    # Use an OS-displayed notification with a short lifetime on both platforms.
     message = messaging.MulticastMessage(
         tokens=payload["tokens"],
         data=payload.get("data"),
         notification=messaging.Notification(
             title=notification.get("title"), body=notification.get("body")
         ),
+        apns=messaging.APNSConfig(headers={
+            "apns-push-type": "alert", "apns-priority": "10",
+            "apns-expiration": str(int(time.time()) + 3600),
+            "apns-collapse-id": android["notification"]["tag"],
+        }) if bank else None,
         android=messaging.AndroidConfig(
+            ttl=3600 if bank else None,
             priority=android.get("priority"),
             notification=messaging.AndroidNotification(
                 tag=android.get("notification", {}).get("tag")

@@ -5,7 +5,8 @@ import json
 import logging
 from urllib.parse import urlencode
 
-from backend.domain.payments.visit_payments import RefundAccessDenied, VisitPaymentError
+from backend.domain.payments.visit_payments import RefundAccessDenied, RefundBalanceLow, VisitPaymentError
+from backend.shared.diagnostics import provider_event
 
 
 def registration_error(response):
@@ -76,6 +77,22 @@ class VisitTransport:
                 f"https://api.razorpay.com/{version}/" + path, options
             )
             if not response["ok"]:
+                if path.endswith("/refund"):
+                    try:
+                        error = response["json"]()["error"]
+                        description = str(error.get("description", "")).lower()
+                    except (LookupError, TypeError, AttributeError, ValueError):
+                        description = ""
+                    insufficient = response.get("status") == 400 and any(
+                        hint in description for hint in (
+                            "insufficient balance", "not enough balance", "low balance",
+                            "does not have enough balance", "does not have sufficient balance",
+                            "balance is insufficient", "balance is low",
+                        ))
+                    provider_event("razorpay.visit.refund", status=response.get("status"),
+                                   error_type="insufficient_balance" if insufficient else "declined")
+                    if insufficient:
+                        raise RefundBalanceLow()
                 if patch and response.get("status") in (400, 422):
                     raise VisitPaymentError("invalid-argument",
                         "Razorpay declined the change. Check payout status and your bank details.")

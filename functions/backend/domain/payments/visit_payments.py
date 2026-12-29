@@ -31,6 +31,11 @@ class RefundAccessDenied(VisitPaymentError):
         super().__init__("failed-precondition", "Razorpay denied refund access.")
 
 
+class RefundBalanceLow(VisitPaymentError):
+    def __init__(self):
+        super().__init__("unavailable", "Refund awaiting merchant funds.")
+
+
 def fail(code, message):
     raise VisitPaymentError(code, message)
 
@@ -358,6 +363,7 @@ class VisitPaymentService:
         }
         visit.update(
             {
+                **({"listingTitle": payment["listingTitle"]} if "listingTitle" in payment else {}),
                 "status": "booked",
                 "createdAt": self.store.timestamp(),
                 "createdAtMs": now,
@@ -387,7 +393,8 @@ class VisitPaymentService:
             tx.set("tkLiveVisitQueue/" + payment["id"], {"kind": "refund", "dueAtMs": now + 300000})
         queue_visit(tx, payment["id"], visit, now)
         tx.set(f"tk2Visits/{payment['id']}", visit)
-        tx.set(f"tk2Visits/{payment['id']}/secret/code", {"code": code})
+        if visit["status"] == "booked":
+            tx.set(f"tk2Visits/{payment['id']}/secret/code", {"code": code})
 
     async def _capture(self, payment_id, gateway):
         gateway_id = identifier(gateway.get("id"), "gateway payment")
@@ -465,7 +472,7 @@ class VisitPaymentService:
                 "id": payment_id,
                 "createdAt": visit.get("createdAtMs", 0),
             }
-            if include_code:
+            if include_code and visit.get("status") == "booked" and visit.get("brokerAbsence") != "reported":
                 result["visit"]["code"] = record(
                     await self.store.read(f"tk2Visits/{payment_id}/secret/code")
                 ).get("code", "")
@@ -661,6 +668,9 @@ class VisitPaymentService:
             return
         try:
             await self._confirm_refund(visit_id, visit, recovery=recovery)
+        except RefundBalanceLow:
+            # No refund was accepted. Keep the original amount and receipt for recovery.
+            await self._defer_refund(visit_id, "insufficient_balance")
         except RefundAccessDenied:
             # Cancellation is already committed. Report the refund separately.
             await self._defer_refund(visit_id, "provider_access_denied")
@@ -673,7 +683,7 @@ class VisitPaymentService:
         async def update(tx):
             path = "tk2Visits/" + visit_id
             latest = record(await tx.get(path))
-            if latest.get("refundStatus") != "pending":
+            if latest.get("refundStatus") != "pending" or latest.get("refundId"):
                 return
             attempts = min(5, latest.get("refundChecks", 0) + 1)
             delay = min(3600_000, 300_000 * 2 ** (attempts - 1))
@@ -684,7 +694,7 @@ class VisitPaymentService:
         await self.store.transaction(update)
 
     async def recover_refund(self, visit_id):
-        """Claim one due Test refund without relying on a customer reopening the app."""
+        """Claim a due refund without relying on a customer reopening the app."""
         identifier(visit_id)
         async def claim(tx):
             path = "tk2Visits/" + visit_id

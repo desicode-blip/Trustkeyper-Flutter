@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import '../../broker/data/bank_push.dart';
 import 'auth_capabilities.dart';
 import 'firebase_session_preferences.dart';
 
@@ -731,6 +732,7 @@ class FirebaseAuthService {
           const Duration(seconds: 5),
         );
         if (uid != null && token != null && _auth.currentUser?.uid == uid) {
+          await BankPush.remove(uid, token);
           final id = sha256.convert(utf8.encode(token)).toString();
           await _firestore
               .doc('users/$uid/pushDevices/$id')

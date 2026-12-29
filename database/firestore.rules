@@ -518,7 +518,9 @@ service cloud.firestore {
           && a.get('email', '') is string && a.get('email', '').size() <= 120
           && a.get('linkedin', '') is string && a.get('linkedin', '').size() <= 200;
       }
-      allow get: if true;
+      // A shared link may display the blank form once. Only the broker can
+      // retrieve submitted answers, even if a recipient forwards the URL.
+      allow get: if resource.data.status == 'waiting' || signedIn() && brokerOwns(resource.data.brokerUid);
       allow list: if signedIn() && brokerOwns(resource.data.brokerUid);
       allow create: if signedIn() && brokerOwns(request.resource.data.brokerUid)
         && request.resource.data.keys().hasOnly(['brokerUid', 'brokerName', 'brokerPhone', 'name', 'phone', 'status', 'createdAt'])
@@ -541,7 +543,8 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly(['id', 't', 'a', 'r', 'rent', 'mi', 'rn', 'm', 'd', 'b', 'bd', 'f', 's', 'fl', 'tf',
           'fc', 'w', 'pt', 'av', 'vd', 'vf', 'vt', 'fee', 'tk', 'bn', 'bp', 'ph', 'brokerUid', 'ownerUid', 'inviteId', 'active', 'updatedAt'])
           && request.resource.data.id == id
-          && request.resource.data.fee is int && request.resource.data.fee >= 0 && request.resource.data.fee <= 500;
+          && request.resource.data.fee is int && request.resource.data.fee >= 0 && request.resource.data.fee <= 500
+          && (!usesLiveBank() || request.resource.data.fee == 0 || request.resource.data.fee >= 10);
       }
       function ownerOfInvite() {
         let invite = tk2Invite(request.resource.data.inviteId);
@@ -554,9 +557,9 @@ service cloud.firestore {
         brokerOwns(request.resource.data.brokerUid)
           && request.resource.data.get('ownerUid', null) == null && request.resource.data.get('inviteId', null) == null
         || request.resource.data.get('inviteId', null) is string && ownerOfInvite());
-      allow update: if signedIn() && publicOnly() && tk2Unchanged(['brokerUid', 'ownerUid', 'inviteId'])
+      allow update: if signedIn() && resource.data.get('id', null) == id && publicOnly() && tk2Unchanged(['brokerUid', 'ownerUid', 'inviteId'])
         && (brokerOwns(resource.data.brokerUid) || request.resource.data.get('inviteId', null) is string && ownerOfInvite());
-      allow delete: if signedIn() && brokerOwns(resource.data.brokerUid);
+      allow delete: if signedIn() && resource.data.get('id', null) == id && brokerOwns(resource.data.brokerUid);
     }
 
     // The full listing for the broker (and the owner who added it): door no.,

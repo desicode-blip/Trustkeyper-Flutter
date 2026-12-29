@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AsyncSnapshot, ConnectionState;
 
 import 'tk2_cloud.dart';
 import 'tk2_reminders.dart';
@@ -22,7 +23,8 @@ import 'data/visit_payment_repository.dart';
 /// - tenant web: listing opened from a link (public doc), own visits, live
 /// - owner web: the invite, and the house the owner adds for that broker
 class Tk2Sync {
-  Tk2Sync(this.store);
+  Tk2Sync(this.store, {this.brokerUid});
+  final String? brokerUid;
   final Tk2Store store;
   BrokerRecords? records;
   Tk2RemindersClient? reminders;
@@ -35,7 +37,10 @@ class Tk2Sync {
   late final VisitPaymentRepository visitPayments = firebaseVisitPayments();
 
   FirebaseFirestore get _db => Tk2Cloud.db;
-  String get _uid => Tk2Cloud.uid ?? '';
+  String get _uid {
+    final uid = Tk2Cloud.uid ?? '';
+    return brokerUid == null || uid == brokerUid ? uid : '';
+  }
   final _subs = <StreamSubscription<Object?>>[];
 
   /// Listings being uploaded: a live update must not undo them on screen.
@@ -63,7 +68,15 @@ class Tk2Sync {
     );
   }
 
+  // A cached empty result must never send a returning tenant to payment.
+  final tenantVisits = ValueNotifier<AsyncSnapshot<List<Tk2Visit>>>(const AsyncSnapshot.nothing());
+  int _generation = 0;
+  Timer? _firstVisits;
+
   void stop() {
+    _generation++;
+    _firstVisits?.cancel();
+    tenantVisits.value = const AsyncSnapshot.nothing();
     records?.stop();
     records = null;
     for (final s in _subs) {
@@ -100,7 +113,7 @@ class Tk2Sync {
     final saved = doc.data();
     if (saved != null && (saved['name'] as String? ?? '').isNotEmpty) {
       store.applyProfile(saved);
-    } else {
+    } else if (!Tk2Cloud.live) {
       profile();
     }
     var listening = false;
@@ -141,30 +154,51 @@ class Tk2Sync {
     return saved != null && (saved['name'] as String? ?? '').isNotEmpty;
   }
 
-  StreamSubscription<Object?> _visits(Query<Map<String, dynamic>> q, {bool withCodes = false}) => q.snapshots().asyncMap((s) async {
-    // Process snapshots in order so a delayed code read cannot reopen a closed visit.
-    final visits = <Tk2Visit>[];
-    for (final d in s.docs) {
-      final j = d.data();
-      var code = '';
-      // The code doc can lag the visit by a moment; the code we made is kept then.
-      if (withCodes && j['status'] == VisitStatus.booked && !d.metadata.hasPendingWrites) {
-        try {
-          code = (await d.reference.collection('secret').doc('code').get()).data()?['code'] as String? ?? '';
-        } catch (_) {}
+  StreamSubscription<Object?> _visits(Query<Map<String, dynamic>> q, {bool withCodes = false}) {
+    final uid = _uid;
+    final generation = _generation;
+    bool current() => generation == _generation && uid.isNotEmpty && _uid == uid;
+    return q.snapshots(includeMetadataChanges: withCodes).where((s) =>
+        !withCodes || (!s.metadata.isFromCache && !s.metadata.hasPendingWrites)).asyncMap((s) async {
+      // Process snapshots in order so a delayed code read cannot reopen a closed visit.
+      final visits = <Tk2Visit>[];
+      for (final d in s.docs) {
+        final j = d.data();
+        if (withCodes && (!current() || j['customerUid'] != uid)) continue;
+        var code = '';
+        // The code doc can lag the visit by a moment; the code we made is kept then.
+        if (withCodes && j['status'] == VisitStatus.booked && !d.metadata.hasPendingWrites) {
+          try {
+            code = (await d.reference.collection('secret').doc('code').get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 8))).data()?['code'] as String? ?? '';
+          } catch (_) {}
+        }
+        visits.add(Tk2Visit.fromJson({
+          ...j,
+          'id': d.id,
+          'paymentMode': j['paymentMode'] ?? 'pilot',
+          'code': code,
+          'createdAt': Tk2Cloud.millis(j['createdAt']),
+          'at': Tk2Cloud.millis(j['at']),
+          'changedAt': j['status'] == VisitStatus.done ? Tk2Cloud.millis(j['doneAt']) : Tk2Cloud.millis(j['updatedAt']),
+        }));
       }
-      visits.add(Tk2Visit.fromJson({
-        ...j,
-        'id': d.id,
-        'paymentMode': j['paymentMode'] ?? 'pilot',
-        'code': code,
-        'createdAt': Tk2Cloud.millis(j['createdAt']),
-        'at': Tk2Cloud.millis(j['at']),
-        'changedAt': j['status'] == VisitStatus.done ? Tk2Cloud.millis(j['doneAt']) : Tk2Cloud.millis(j['updatedAt']),
-      }));
-    }
-    return visits;
-  }).listen((visits) => store.applyVisits(visits), onError: (Object e) => error.value = 'visits: $e');
+      return visits;
+    }).listen((visits) {
+      if (!current()) return;
+      store.applyVisits(visits);
+      if (withCodes) {
+        _firstVisits?.cancel();
+        tenantVisits.value = AsyncSnapshot.withData(ConnectionState.active, List.unmodifiable(visits));
+      }
+    }, onError: (Object e) {
+      if (!current()) return;
+      error.value = 'visits: $e';
+      if (withCodes) {
+        _firstVisits?.cancel();
+        tenantVisits.value = AsyncSnapshot.withError(ConnectionState.done, e);
+      }
+    });
+  }
 
   /// Name, phone, default token, contacts and account details.
   void profile() {
@@ -203,11 +237,16 @@ class Tk2Sync {
   /// phone. False when it could not be saved (no internet, sign-in expired).
   Future<bool> ensureOnline(String id) async {
     final l = store.listing(id);
-    if (l == null || l.sample || _uid.isEmpty) return false;
+    if (l == null || l.sample || _uid.isEmpty || !store.isActive(id)) return false;
     try {
       final saved = (await _db.doc('tk2Listings/$id').get(const GetOptions(source: Source.server))).data();
       final local = l.photos.any((p) => !p.startsWith('http'));
-      if (saved != null && saved['active'] != false && !local) return true;
+      if (saved != null && (saved['brokerUid'] != _uid || saved['id'] != id)) return false;
+      if (saved != null && saved['active'] == true && !local &&
+          saved['fee'] == l.visitFee && saved['vd'] == l.visitDays &&
+          saved['vf'] == l.visitFrom && saved['vt'] == l.visitTo) {
+        return true;
+      }
       await _writeListing(l, added: _addedBy[id]);
       return true;
     } catch (e) {
@@ -432,7 +471,7 @@ class Tk2Sync {
 
   Future<void> visitStatus(String id, String status) async {
     final visit = (await _db.doc('tk2Visits/$id').get()).data();
-    if (visit?['paymentVersion'] == 1) {
+    if (Tk2Cloud.live || visit?['paymentVersion'] == 1) {
       await visitPayments.cancel(id, status);
     } else {
       await _db.doc('tk2Visits/$id').update({'status': status, 'updatedAt': FieldValue.serverTimestamp()});
@@ -510,10 +549,17 @@ class Tk2Sync {
 
   // ---------------------------------------------------------------- web app
 
+  // Reading a past booking must not replace the current link's broker.
+  Future<({Tk2Listing listing, String name, String phone})?> visitProperty(String id) async {
+    final j = (await _db.doc('tk2Listings/$id').get(const GetOptions(source: Source.server))).data();
+    if (j == null || j['id'] != id || j['t'] is! String || j['active'] == false) return null;
+    return (listing: tk2ListingFromPublic(j), name: j['bn'] as String? ?? '', phone: j['bp'] as String? ?? '');
+  }
+
   /// Tenant link #l-ID: the public listing (null when removed or turned off).
   Future<Tk2Listing?> openListing(String id) async {
     final j = (await _db.doc('tk2Listings/$id').get()).data();
-    if (j == null) return null;
+    if (j == null || (Tk2Cloud.live && (j['id'] != id || j['t'] is! String))) return null;
     // Off the market: only the tenant who blocked it can still open it.
     if (j['active'] == false) {
       final mine = _uid.isNotEmpty && await _db.doc('tk2Deals/${_uid}_$id').get().then((d) => d.exists).catchError((Object _) => false);
@@ -551,6 +597,10 @@ class Tk2Sync {
   void startTenant() {
     if (_uid.isEmpty) return;
     stop();
+    tenantVisits.value = const AsyncSnapshot.waiting();
+    _firstVisits = Timer(const Duration(seconds: 15), () {
+      tenantVisits.value = AsyncSnapshot.withError(ConnectionState.done, TimeoutException('Visits unavailable'));
+    });
     _subs.add(_visits(_db.collection('tk2Visits').where('customerUid', isEqualTo: _uid), withCodes: true));
     _subs.add(_deals('tenantUid'));
     _subs.add(_deals('verifiedOwnerUid'));
@@ -683,7 +733,8 @@ class Tk2Sync {
   }, 'playbook $society');
 
   Future<Tk2Visit> bookVisit({required String listingId, required String name, required DateTime at}) =>
-      visitPayments.pay(listingId: listingId, name: name, at: at);
+      visitPayments.pay(listingId: listingId, name: name, at: at,
+          expectedAmountPaise: Tk2Cloud.live ? (store.listing(listingId)?.visitFee ?? -1) * 100 : null);
 
   Future<Tk2Visit> recoverVisitPayment(String listingId) => visitPayments.recover(listingId);
 

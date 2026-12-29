@@ -47,6 +47,11 @@ Future<void> main() async {
     if (host == visitHost) {
       await configureRecipientWebPersistence(FirebaseAuth.instanceFor(app: app));
     }
+    if (host == visitHost && !Uri.base.queryParameters.containsKey('listing') &&
+        (fragment == 'my-visits' || RegExp(r'^(l|i|t|u|d)-[a-zA-Z0-9]+(?:-|$)').hasMatch(fragment))) {
+      Tk2Cloud.useProduction(app);
+      return _openPropertyApp(fragment);
+    }
     runApp(MaterialApp(
       title: 'TrustKeyper',
       debugShowCheckedModeBanner: false,
@@ -64,6 +69,10 @@ Future<void> main() async {
     await admin.loadLibrary();
     return runApp(admin.TkwAdminApp());
   }
+  await _openPropertyApp(fragment);
+}
+
+Future<void> _openPropertyApp(String fragment) async {
   if (Tk2Cloud.on) Tk2Store.instance.sync = Tk2Sync(Tk2Store.instance);
   await Tk2Store.instance.load();
   await TkwSession.instance.load();

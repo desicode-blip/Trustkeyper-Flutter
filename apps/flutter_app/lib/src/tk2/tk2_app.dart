@@ -19,6 +19,9 @@ import '../features/broker/presentation/onboarding_widgets.dart' show OnbOwnerMe
 import '../tkweb/tkweb_auth.dart';
 import 'data/broker_records.dart';
 import 'tk2_cloud.dart';
+import 'production_broker.dart';
+import '../features/broker/presentation/broker_access_gate.dart';
+import '../features/account/data/account_gateway.dart';
 import 'tk2_reminders.dart';
 import 'tk2_customer.dart';
 import 'tk2_deal.dart';
@@ -48,7 +51,8 @@ import '../core/widgets/tap_away_keyboard.dart';
 /// TrustKeeper 2: the main app's splash, welcome carousel, login look and
 /// broker home, with a property list, one-tap share and paid visits.
 class TrustKeeper2App extends StatefulWidget {
-  const TrustKeeper2App({this.store, super.key});
+  const TrustKeeper2App({this.store, this.authenticatedWorkspace = false, super.key});
+  final bool authenticatedWorkspace;
   final Tk2Store? store;
 
   @override
@@ -57,7 +61,7 @@ class TrustKeeper2App extends StatefulWidget {
 
 class _TrustKeeper2AppState extends State<TrustKeeper2App> {
   late final Tk2Store store = widget.store ?? Tk2Store.instance;
-  late final GoRouter router = buildTk2Router(store);
+  late final GoRouter router = buildTk2Router(store, authenticatedWorkspace: widget.authenticatedWorkspace);
 
   @override
   void dispose() {
@@ -96,12 +100,15 @@ void tk2WireOwnerMessages(Tk2Store store) {
   };
 }
 
-GoRouter buildTk2Router(Tk2Store store) {
+GoRouter buildTk2Router(Tk2Store store, {bool authenticatedWorkspace = false}) {
   tk2WireOwnerMessages(store);
-  return _tk2Router(store);
+  return _tk2Router(store, authenticatedWorkspace);
 }
 
-GoRouter _tk2Router(Tk2Store store) => GoRouter(
+GoRouter _tk2Router(Tk2Store store, bool authenticated) => GoRouter(
+  initialLocation: authenticated ? '/home' : null,
+  overridePlatformDefaultLocation: authenticated,
+  redirect: (_, state) => authenticated && const ['/', '/onboarding', '/login', '/language'].contains(state.uri.path) ? '/home' : null,
   routes: [
     GoRoute(
       path: '/',
@@ -367,7 +374,7 @@ class Tk2Shell extends StatefulWidget {
 
 class _Tk2ShellState extends State<Tk2Shell> {
   int tab = 0;
-  late final account = Tk2AccountGateway(widget.store);
+  late final AccountGateway account = Tk2Cloud.live ? FirebaseAccountGateway() : Tk2AccountGateway(widget.store);
 
   @override
   void initState() {
@@ -387,7 +394,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
       };
       void openUpdates() {
         if (!mounted) return;
-        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Tk2Notifications(store: widget.store)));
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Tk2Notifications(store: widget.store, openPayments: _openPayments)));
       }
       client.openNotifications = openUpdates;
       client.onVisitUpdate = (message) {
@@ -460,13 +467,17 @@ class _Tk2ShellState extends State<Tk2Shell> {
               bankLast4: store.account['bankAccountLast4'] as String? ?? '',
               role: 'broker',
               gateway: account,
+              onLogout: !Tk2Cloud.live ? null : () async {
+                await store.sync?.unregisterReminders();
+                await account.logout();
+              },
               logoutWarning: () {
                 final backup = store.sync?.records;
                 if (backup == null || backup.status.value == BrokerBackup.current) return null;
                 return 'Backup is incomplete. Logging out now may erase unsynced tenants, properties or tasks. Stay signed in until backup finishes.';
               },
               header: Column(mainAxisSize: MainAxisSize.min, children: [
-                Tk2MoneyCards(store: store),
+                if (!Tk2Cloud.live) Tk2MoneyCards(store: store),
                 if (store.sync?.records case final records?)
                   ValueListenableBuilder<BrokerBackup>(
                     valueListenable: records.status,
@@ -487,10 +498,10 @@ class _Tk2ShellState extends State<Tk2Shell> {
                     ),
                   ),
               ]),
-              bankSubtitle: Tk2Payout.of(store.account).summary,
-              onBank: () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2PayoutScreen(store: store))),
+              bankSubtitle: Tk2Cloud.live ? 'Manage your verified payout account' : Tk2Payout.of(store.account).summary,
+              onBank: Tk2Cloud.live ? () => openLiveBank(page) : () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2PayoutScreen(store: store))),
               extraRows: [
-                if (Tk2Cloud.on) (
+                if (Tk2Cloud.on && !Tk2Cloud.live) (
                   icon: 'money',
                   title: 'Test payments & payouts',
                   subtitle: 'Invoices, held transfers and refunds · no real money',
@@ -520,7 +531,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
                 ),
               ],
               onSignedOut: () {
-                if (context.mounted) context.go('/onboarding');
+                if (!Tk2Cloud.live && context.mounted) context.go('/onboarding');
               },
             ),
           );
@@ -528,6 +539,10 @@ class _Tk2ShellState extends State<Tk2Shell> {
       ),
     ),
   );
+
+  void _openPayments() {
+    if (mounted) setState(() => tab = 4);
+  }
 
   /// Share a property: the Properties tab, or Add property when there is none.
   void _share() {
@@ -546,11 +561,11 @@ class _Tk2ShellState extends State<Tk2Shell> {
       builder: (context, _) {
         final profile = BrokerProfile(displayName: store.brokerName, email: '', phone: store.brokerPhone, approvalStatus: 'approved');
         final pages = [
-          Tk2Home(store: store, profile: profile, onOpenProfile: _openProfile, onShare: _share),
+          Tk2Home(store: store, profile: profile, onOpenProfile: _openProfile, onShare: _share, openPayments: _openPayments),
           Tk2PropertiesTab(store: store),
           Tk2TenantsTab(store: store),
           Tk2PlanTab(store: store),
-          Tk2Payments(store: store),
+          if (BrokerAccess.of(context) != null) const ProductionPayments() else Tk2Payments(store: store),
         ];
         return Scaffold(
           body: SafeArea(
@@ -571,7 +586,8 @@ class _Tk2ShellState extends State<Tk2Shell> {
 /// Home: Today's work is the one main block; the agent's properties come
 /// second, with a small "+ Add".
 class Tk2Home extends StatefulWidget {
-  const Tk2Home({required this.store, required this.profile, required this.onOpenProfile, required this.onShare, super.key});
+  const Tk2Home({required this.store, required this.profile, required this.onOpenProfile, required this.onShare, this.openPayments, super.key});
+  final VoidCallback? openPayments;
   final Tk2Store store;
   final BrokerProfile profile;
   final VoidCallback onOpenProfile;
@@ -615,7 +631,7 @@ class _Tk2HomeState extends State<Tk2Home> {
         label: Text(unread > 99 ? '99+' : '$unread'),
         child: IconButton(
           tooltip: 'Notifications',
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Tk2Notifications(store: store))),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Tk2Notifications(store: store, openPayments: widget.openPayments))),
           icon: const Icon(Icons.notifications_none, color: AppColors.heading),
         ),
       ),

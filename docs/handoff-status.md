@@ -1,5 +1,32 @@
 # Handoff Reconciliation
 
+## TrustKeyper 2.0.0 (72) for Aman
+
+Pull `staging` with `git pull --ff-only origin staging` on a clean staging checkout.
+Branch from there for new changes. See [iOS setup](ios-macos-setup.md) for
+the Mac prerequisites, production build command and signed-device checks.
+
+- Work on the shared broker screens in `apps/flutter_app/lib/src/tk2` and
+  customer pages in `apps/flutter_app/lib/src/tkweb`. Staging development
+  uses `bash scripts/build-ios-staging.sh` and the **tk2** scheme.
+- For Android and iOS production use `lib/main.dart`. The broker access gate
+  checks the signed-in account, admin approval and verified payout bank before
+  `tk2/production_broker.dart` opens the shared workspace. The **Runner**
+  scheme and `bash scripts/build-ios-production.sh device` use this path.
+- Preserve `features/payments`, `tk2/data/visit_payment_repository.dart`,
+  `tk2/data/firebase_visit_payments.dart`, bank registration and the server
+  checks. Route property shares through the existing tenant listing and
+  **My visits**. Confirm a returning tenant can see their earlier booking.
+- Keep the Live visit services on the existing production network. The
+  Python provider integration, refunds, transfers and signed webhook
+  processing stay server-side. No provider credentials belong in a client.
+  Preserve the hosted `/visits/` files when updating the main website.
+  See [release boundaries](live-visit-release.md),
+  [bank recovery](route-bank-recovery.md) and [alerts](broker-bank-alerts.md).
+- Verify owner and tenant invitations, property editing, bank access, free
+  visits, paid visits, cancellation and notification handling on staging.
+  Use Test payments only. Keep rent and consultancy collection out of this release.
+
 ## iOS staging configuration fix — 22 December 2026
 
 Staging bootstrap, Firebase app/bundle/callback, all three native build modes

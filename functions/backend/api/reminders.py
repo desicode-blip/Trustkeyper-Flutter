@@ -35,10 +35,28 @@ def _registration_data(request):
     return data
 
 
+def bank_channels():
+    if target(os.environ) != PRODUCTION or not reminders_enabled(os.environ):
+        return set()
+    return {"email", "sms", "push"}.intersection(os.getenv("TK_BANK_ALERTS", "").split(","))
+
+
 def worker_settings():
     project = target(os.environ)
     if project in (STAGING, PRODUCTION) and reminders_enabled(os.environ):
-        return {"serviceAccount": f"tk2-reminder-worker@{project}.iam.gserviceaccount.com"}
+        settings = {"serviceAccount": f"tk2-reminder-worker@{project}.iam.gserviceaccount.com"}
+        channels = bank_channels()
+        names = []
+        if "email" in channels:
+            names.append("RESEND_API_KEY")
+        if "sms" in channels:
+            names.extend(["MSG91_AUTH_KEY", "MSG91_BANK_VERIFIED_TEMPLATE_ID"])
+        if channels:
+            # Public device registration must never inherit mail or contact access.
+            settings["serviceAccount"] = f"tk2-private-alerts@{project}.iam.gserviceaccount.com"
+            if names:
+                settings["secrets"] = names
+        return settings
     return {}
 
 
@@ -56,7 +74,15 @@ async def register(request):
 
 
 async def dispatch(_):
-    await service().run()
+    reminders = service()
+    await reminders.run()
+    channels = bank_channels()
+    if channels:
+        from backend.domain.notifications.bank_alerts import BankAlerts
+        from backend.infrastructure.bank_messages import deliver, verified_contact
+
+        await BankAlerts(reminders.store, verified_contact, deliver, channels=channels,
+                         push=reminders.send_bank_alert).run()
 
 
 ENDPOINTS = {

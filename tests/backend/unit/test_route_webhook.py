@@ -223,3 +223,20 @@ async def test_worker_and_status_racing_for_same_reference(applicant):
     x.provider.product = interleave
     assert (await x.service.bank_status(LOGIN, {}))["state"] == "pending"
     assert len(x.calls) == 1 and DEST not in x.store.rows
+
+
+async def test_late_webhook_wakes_parked_check_without_client(applicant):
+    from backend.domain.payments.live_onboarding import refresh_pending
+    x = applicant
+    x.lost = True
+    with pytest.raises(VisitPaymentError):
+        await x.service.onboard(LOGIN, FORM)
+    x.store.rows[PATH]["nextBankCheckMs"] = 10**15
+    x.store.rows["users/broker"]["phone"] = x.phone
+    await receive(Inbox(x.store), **event())
+    await recover(x.service, "acc_Example")
+    assert x.store.rows[PATH]["nextBankCheckMs"] == x.clock[0]
+    x.bank = "verified"
+    await refresh_pending(x.service, "broker")
+    assert len(x.calls) == 1 and x.store.rows[DEST]["ownershipVerified"]
+    assert x.store.rows[PATH]["nextBankCheckMs"] == 10**15

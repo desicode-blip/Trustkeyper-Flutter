@@ -216,13 +216,14 @@ class Tk2RemindersClient with WidgetsBindingObserver {
       final visits =
           store.notify.isOn(Tk2Notify.visits) &&
           !store.notesMuted.contains('visits');
-      final stamp = '${now.day}-$visits-$slots';
+      final bankAlerts = !store.notesMuted.contains('money');
+      final stamp = '$bankAlerts-${now.day}-$visits-$slots';
       if (_last == stamp) {
         registration.value = 'This phone is registered for reminders.';
         return;
       }
       registration.value = 'Saving your reminder schedule…';
-      await _call({'token': token, 'visits': visits, 'slots': slots});
+      await _call({'token': token, 'visits': visits, 'slots': slots, 'bankAlerts': bankAlerts, 'expectedUid': uid!});
       if (active && token == _token) {
         _last = stamp;
         registration.value = 'This phone is registered for reminders.';

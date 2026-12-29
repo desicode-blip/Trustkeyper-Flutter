@@ -48,10 +48,11 @@ class BankStatus {
       return reason;
     }
     return switch (state) {
-      'verified' => 'Ready to receive visit payouts.',
+      'verified' =>
+        'Your payout bank is verified. You only need to verify again if you change it.',
       'profile' => 'You can add a bank account after broker approval.',
       'pending' =>
-        'Razorpay is verifying your bank. Refresh here to check when your broker tools unlock.',
+        'Razorpay is verifying your bank. Your broker tools unlock after verification. You can leave this screen.',
       'changing' =>
         'We are waiting for confirmation of the change. Payouts are paused.',
       'review' =>
@@ -162,11 +163,12 @@ class BrokerBankSummary extends StatelessWidget {
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: const Text('Edit bank account'),
               ),
-              TextButton.icon(
-                onPressed: refreshing ? null : refresh ?? open,
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Refresh status'),
-              ),
+              if (!status.verified)
+                TextButton.icon(
+                  onPressed: refreshing ? null : refresh ?? open,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Refresh status'),
+                ),
             ] else if (status.state == 'new') ...[
               const SizedBox(height: 12),
               FilledButton(

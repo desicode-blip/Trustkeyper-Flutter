@@ -319,12 +319,13 @@ class _VisitSheetState extends State<_VisitSheet> {
               alignment: Alignment.centerLeft,
               child: switch (v.feeStatus) {
                 _ when v.fee == 0 => const Tk2Pill('Free visit'),
+                'released' || 'half' when v.paymentMode == 'live' => Tk2Pill(v.liveShareLabel),
                 'released' || 'half' when v.paymentMode == 'test' => Tk2Pill(v.testAllocationLabel),
                 'held' when v.paymentMode == 'test' => const Tk2Pill('Test capture · held', kind: 'wait'),
                 'pilot' => const Tk2Pill('Pilot booking · no payment verified'),
                 'released' => Tk2Pill('${Tk2Store.moneyPaise(v.brokerSharePaise)} is yours', kind: 'ok', icon: Icons.check),
                 'refunded' => Tk2Pill('${v.paymentMode == 'test' ? Tk2Store.moneyPaise(v.refundAmountPaise) : Tk2Store.moneyPaise(v.customerRefundPaise)} refunded${v.paymentMode == 'test' ? ' · test' : ' to customer'}'),
-                'refundPending' => const Tk2Pill('Refund pending · test', kind: 'wait'),
+                'refundPending' => Tk2Pill(v.paymentMode == 'test' ? 'Refund pending · test' : 'Refund pending', kind: 'wait'),
                 'refundReview' => const Tk2Pill('Refund needs support review', kind: 'need'),
                 'half' => Tk2Pill('${Tk2Store.moneyPaise(v.brokerSharePaise)} is yours · half fee', kind: 'ok', icon: Icons.check),
                 'kept' => const Tk2Pill('Customer cancelled'),
@@ -342,7 +343,7 @@ class _VisitSheetState extends State<_VisitSheet> {
                   : 'After code confirmation, your share is ${Tk2Store.moneyPaise(v.regularSharePaise)} (95%). TrustKeyper pays Razorpay charges and GST.',
                   kind: waived ? 'wait' : 'ok', icon: Icons.info_outline),
             if (v.grossPolicy && !v.upcoming && v.customerRefundPaise > 0)
-              Text('Tenant refund · ${Tk2Store.moneyPaise(v.customerRefundPaise)}${v.paymentMode == 'test' ? ' · ${v.refundStatus}' : ''}'),
+              Text('Tenant refund · ${Tk2Store.moneyPaise(v.customerRefundPaise)}${v.paymentMode != 'demo' ? ' · ${v.refundStatus}' : ''}'),
             if (v.refundStatus == 'pending') TextButton.icon(
               icon: const Icon(Icons.refresh),
               label: const Text('Check refund status'),

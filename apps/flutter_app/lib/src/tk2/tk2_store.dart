@@ -515,6 +515,7 @@ class Tk2Visit {
     this.createdAt = 0,
     this.gatePass = '',
     this.customerUid = '',
+    this.listingTitle = '',
     this.changedAt = 0,
     this.paymentMode = 'demo',
     this.paymentStatus = 'simulated',
@@ -552,6 +553,7 @@ class Tk2Visit {
 
   /// Backend: the customer's login, so a deal can be started for them.
   final String customerUid;
+  final String listingTitle;
 
   /// When the status last changed (ms); 0 = never (still booked, or older data).
   final int changedAt;
@@ -562,6 +564,10 @@ class Tk2Visit {
 
   String get pendingRefundMessage {
     final amount = Tk2Store.moneyPaise(refundAmountPaise);
+    if (paymentMode == 'live') {
+      return refundIssue.isEmpty ? 'Your $amount refund is pending. Check status before retrying.'
+          : 'Your $amount refund needs support review. Do not pay again.';
+    }
     return switch (refundIssue) {
       'provider_access_denied' => 'Razorpay blocked the $amount Test refund. We will check again automatically. Do not pay again.',
       'review' => 'Support needs to check the $amount Test refund. Do not pay again.',
@@ -580,7 +586,7 @@ class Tk2Visit {
   bool get underReview => brokerAbsence == 'reported';
   // A late capture after an abandoned checkout also gets a full refund.
   // It never creates a broker penalty.
-  bool get automaticRefund => paymentMode == 'test' && grossPolicy &&
+  bool get automaticRefund => (paymentMode == 'test' || paymentMode == 'live') && grossPolicy &&
       status == VisitStatus.cancelled && !penaltyVisitOwed;
   int get regularSharePaise => fee * 95;
   String get adjustmentLabel {
@@ -589,6 +595,15 @@ class Tk2Visit {
     if (penaltyVisitOwed) return 'This cancellation added one free visit. Check Plan for your current balance.';
     if (automaticRefund) return 'Checkout did not complete in time. No free visit was charged.';
     return '';
+  }
+
+  String get liveShareLabel {
+    if (status == VisitStatus.cancelled) return refundStatus == 'processed' ? 'Refund processed' : 'Cancelled';
+    if (brokerEntitlementPaise == null) return 'Share pending';
+    final share = Tk2Store.moneyPaise(brokerEntitlementPaise!);
+    if (brokerEntitlementPaise == 0) return 'Your share · ₹0';
+    final state = settlementStatus.isEmpty ? 'pending' : settlementStatus.replaceAll('_', ' ');
+    return 'Your share · $share · $state';
   }
 
   String get testAllocationLabel => penaltyVisit ? 'Free visit · ₹0 earnings' : settlementStatus == 'fee_pending' || brokerEntitlementPaise == null
@@ -649,6 +664,7 @@ class Tk2Visit {
     createdAt: createdAt,
     gatePass: gatePass ?? this.gatePass,
     customerUid: customerUid,
+    listingTitle: listingTitle,
     changedAt: changedAt ?? this.changedAt,
     paymentMode: paymentMode,
     paymentStatus: paymentStatus,
@@ -676,6 +692,7 @@ class Tk2Visit {
     'createdAt': createdAt,
     'gatePass': gatePass,
     'customerUid': customerUid,
+    if (listingTitle.isNotEmpty) 'listingTitle': listingTitle,
     'changedAt': changedAt,
     'paymentMode': paymentMode,
     'paymentStatus': paymentStatus,
@@ -703,6 +720,7 @@ class Tk2Visit {
     createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
     gatePass: json['gatePass'] as String? ?? '',
     customerUid: json['customerUid'] as String? ?? '',
+    listingTitle: json['listingTitle'] as String? ?? '',
     changedAt: (json['changedAt'] as num?)?.toInt() ?? 0,
     paymentMode: json['paymentMode'] as String? ?? 'demo',
     paymentStatus: json['paymentStatus'] as String? ?? 'simulated',
@@ -774,14 +792,19 @@ class Tk2Inactive {
 }
 
 class Tk2Store extends ChangeNotifier {
-  Tk2Store._();
+  Tk2Store._([this._brokerUid]);
+  final String? _brokerUid;
+  factory Tk2Store.brokerSession(String uid) {
+    if (uid.isEmpty) throw StateError('Broker session required.');
+    return Tk2Store._(uid);
+  }
   static final instance = Tk2Store._();
 
   /// For tests: a fresh store.
   @visibleForTesting
   factory Tk2Store.forTest() => Tk2Store._();
 
-  static String get _key => Tk2Cloud.localKey('tk2_store_v1');
+  String get _key => Tk2Cloud.localKey(_brokerUid == null ? 'tk2_store_v1' : 'tk2_store_v1.$_brokerUid');
 
   /// Backend sync (null in the demo build and in tests). Set by the app at start.
   Tk2Sync? sync;
@@ -811,7 +834,7 @@ class Tk2Store extends ChangeNotifier {
   int? recordRevision(String key) => _pendingRecords[key];
 
   Future<void> bindRecords(String uid, String phone) async {
-    if (uid.isEmpty || phone.isEmpty) throw StateError('Phone login required');
+    if (uid.isEmpty || phone.isEmpty || (_brokerUid != null && uid != _brokerUid)) throw StateError('Phone login required');
     final digits = RegExp(r'[^0-9]');
     final matchingPhone = brokerPhone.replaceAll(digits, '') == phone.replaceAll(digits, '');
     if (recordOwner.isNotEmpty ? recordOwner != uid : !matchingPhone) {
@@ -1293,6 +1316,9 @@ class Tk2Store extends ChangeNotifier {
 
   // ------------------------------------------------------- notifications
 
+  // Session-only. Supplied by the authenticated bank gate, never by sync.
+  int? bankVerifiedAtMs;
+
   /// Everything up to this time (ms) is read ("Mark all as read").
   int notesReadBefore = 0;
 
@@ -1466,6 +1492,7 @@ class Tk2Store extends ChangeNotifier {
     _pendingRecords.clear();
     // Houses being set up in the main app's "Onboard property" flow too.
     await PropertyOnboardingStore.instance.clear();
+    bankVerifiedAtMs = null;
     notesReadBefore = 0;
     notesRead.clear();
     notesMuted.clear();

@@ -14,6 +14,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'gate_pass_read_stub.dart' if (dart.library.js_interop) 'gate_pass_read_web.dart';
 import 'tk2_auth_error.dart';
+import '../features/payments/data/live_visit_gateway.dart';
 import 'tk2_link.dart';
 import '../core/startup/tk2_local_scope.dart';
 import 'tk2_store.dart';
@@ -54,7 +55,22 @@ class Tk2Cloud {
   static const _stagingBucket = 'trustkeyper-app-staging.firebasestorage.app';
   static const _stagingWeb = 'https://trustkeyper-tk2-staging.web.app/';
   static const _webUrl = String.fromEnvironment('TK2_WEB_URL');
-  static String get webUrl => _webUrl.isNotEmpty ? _webUrl : on ? _stagingWeb : tk2WebApp;
+  static FirebaseApp? _production;
+  static bool get live => _production != null;
+
+  // Only the approved mobile session or the isolated tenant checkout may bind.
+  static void useProduction(FirebaseApp app) {
+    if (app.options.projectId != 'trustkeyper' ||
+        app.name != LiveVisitGateway.app.name ||
+        _projectId.isNotEmpty || _emulator.isNotEmpty || _webUrl.isNotEmpty ||
+        (on && !live)) {
+      throw StateError('Unexpected property environment.');
+    }
+    _production = app;
+    on = true;
+  }
+
+  static String get webUrl => live ? 'https://trustkeyper.com/visits' : _webUrl.isNotEmpty ? _webUrl : on ? _stagingWeb : tk2WebApp;
 
   static const _region = 'asia-south1';
 
@@ -66,7 +82,7 @@ class Tk2Cloud {
   static bool on = false;
 
   static String localKey(String key) =>
-      tk2LocalKey(key, project: on ? Firebase.app().options.projectId : null);
+      tk2LocalKey(key, project: on ? auth.app.options.projectId : null);
 
   static String get _appId => kIsWeb
       ? _appIdWeb
@@ -113,13 +129,13 @@ class Tk2Cloud {
       await auth.useAuthEmulator(_emulator, 9099);
       db.useFirestoreEmulator(_emulator, 8080);
       FirebaseStorage.instance.useStorageEmulator(_emulator, 9199);
-      FirebaseFunctions.instanceFor(region: _region).useFunctionsEmulator(_emulator, 5001);
+      FirebaseFunctions.instanceFor(app: _production, region: _region).useFunctionsEmulator(_emulator, 5001);
     }
     on = true;
   }
 
-  static FirebaseAuth get auth => FirebaseAuth.instance;
-  static FirebaseFirestore get db => FirebaseFirestore.instance;
+  static FirebaseAuth get auth => FirebaseAuth.instanceFor(app: _production ?? Firebase.app());
+  static FirebaseFirestore get db => FirebaseFirestore.instanceFor(app: _production ?? Firebase.app());
   static String? get uid => on ? auth.currentUser?.uid : null;
 
   // ---------------------------------------------------------------- sign in
@@ -138,7 +154,7 @@ class Tk2Cloud {
     _emailChallenge = null;
     try {
       if (destination.contains('@')) {
-        final r = await FirebaseFunctions.instanceFor(region: _region).httpsCallable('requestEmailOtp').call<Map<String, dynamic>>({'email': destination});
+        final r = await FirebaseFunctions.instanceFor(app: _production, region: _region).httpsCallable('requestEmailOtp').call<Map<String, dynamic>>({'email': destination});
         _email = destination;
         _emailChallenge = r.data['challengeId'] as String?;
         return _emailChallenge == null ? 'The code could not be sent. Try again.' : null;
@@ -179,7 +195,7 @@ class Tk2Cloud {
     try {
       if (_webCode == null && _verificationId == null && _emailChallenge == null && auth.currentUser != null) return null;
       if (_emailChallenge != null) {
-        final r = await FirebaseFunctions.instanceFor(
+        final r = await FirebaseFunctions.instanceFor(app: _production,
           region: _region,
         ).httpsCallable('verifyEmailOtp').call<Map<String, dynamic>>({'email': _email, 'code': code, 'challengeId': _emailChallenge});
         await auth.signInWithCustomToken(r.data['customToken'] as String);
@@ -248,7 +264,7 @@ class Tk2Cloud {
 
   /// Broker: web addresses of every photo in a drop, oldest first.
   static Future<List<String>> dropPhotos(String dropId) async {
-    final all = await FirebaseStorage.instance.ref('tk2/drops/$dropId').listAll();
+    final all = await FirebaseStorage.instanceFor(app: _production).ref('tk2/drops/$dropId').listAll();
     final items = [...all.items]..sort((a, b) => a.name.compareTo(b.name));
     return [for (final i in items) await i.getDownloadURL()];
   }
@@ -269,7 +285,7 @@ class Tk2Cloud {
     if (!isPrivateFile(path)) throw ArgumentError('Invalid TK2 file path');
     final token = await auth.currentUser?.getIdToken();
     if (token == null) throw const PrivateFileError(401);
-    final endpoint = '/v0/b/$_bucket/o/${Uri.encodeComponent(path)}?alt=media';
+    final endpoint = '/v0/b/${_production?.options.storageBucket ?? _bucket}/o/${Uri.encodeComponent(path)}?alt=media';
     final uri = Uri.parse('${_emulator.isEmpty ? 'https://firebasestorage.googleapis.com' : 'http://$_emulator:9199'}$endpoint');
     if (kIsWeb && path.startsWith('tk2/visits/')) {
       final (status, data) = await readGatePassBytes(uri, token, maxBytes);
@@ -303,10 +319,10 @@ class Tk2Cloud {
     final path = '$where.${type.split('/').last}';
     final uid = Tk2Cloud.uid;
     if (private && uid == null) throw StateError('Sign in to add this file');
-    final ref = FirebaseStorage.instance.ref(private ? 'tk2Uploads/$uid/$path' : path);
+    final ref = FirebaseStorage.instanceFor(app: _production).ref(private ? 'tk2Uploads/$uid/$path' : path);
     await ref.putData(bytes, SettableMetadata(contentType: type, cacheControl: private ? 'private, no-store' : null));
     if (!private) return ref.getDownloadURL();
-    await FirebaseFunctions.instanceFor(region: _region).httpsCallable('tk2FinalizeFile').call<Map<String, dynamic>>({'path': path});
+    await FirebaseFunctions.instanceFor(app: _production, region: _region).httpsCallable('tk2FinalizeFile').call<Map<String, dynamic>>({'path': path});
     return path;
   }
 
@@ -328,7 +344,12 @@ class Tk2Cloud {
   /// The confirm-visit check runs on the server (only the tenant can read the
   /// code). Returns null when done, else 'wrong' or 'window'.
   static Future<String?> confirmVisit(String visitId, String code) async {
-    final r = await FirebaseFunctions.instanceFor(
+    if (live) {
+      final reply = await LiveVisitGateway(uid ?? '').call('complete', {'visitId': visitId, 'code': code});
+      final status = reply['result'] as String?;
+      return status == 'done' ? null : status ?? 'wrong';
+    }
+    final r = await FirebaseFunctions.instanceFor(app: _production,
       region: _region,
     ).httpsCallable('tk2ConfirmVisit').call<Map<String, dynamic>>({'visitId': visitId, 'code': code});
     final result = r.data['result'] as String?;

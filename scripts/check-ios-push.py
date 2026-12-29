@@ -1,4 +1,4 @@
-"""Check a signed staging Runner.app on macOS. Never print plist contents."""
+"""Check a signed Runner.app on macOS. Never print plist contents."""
 import argparse
 import datetime as dt
 from pathlib import Path
@@ -7,11 +7,12 @@ import subprocess
 import sys
 
 
-def validate(info, config, signed, profile):
-    bundle = "com.trustkeyper.tk2"
+def validate(info, config, signed, profile, *, production=False):
+    bundle = "com.trustkeyper.mobile" if production else "com.trustkeyper.tk2"
+    project = "trustkeyper" if production else "trustkeyper-app-staging"
     if (info.get("CFBundleIdentifier") != bundle or config.get("BUNDLE_ID") != bundle
-            or config.get("PROJECT_ID") != "trustkeyper-app-staging"):
-        raise ValueError("Wrong staging bundle or Firebase project")
+            or config.get("PROJECT_ID") != project):
+        raise ValueError("Wrong bundle or Firebase project for the selected environment")
     if (info.get("FirebaseAppDelegateProxyEnabled", True) is not True
             or "remote-notification" not in info.get("UIBackgroundModes", [])):
         raise ValueError("Enable Firebase callbacks and remote background notifications")
@@ -36,9 +37,11 @@ def validate(info, config, signed, profile):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
-    app = parser.parse_args().app.resolve()
+    parser.add_argument("--production", action="store_true", help="Expect the live Runner identity")
+    args = parser.parse_args()
+    app = args.app.resolve()
     if sys.platform != "darwin" or not app.is_dir() or app.suffix != ".app":
-        raise SystemExit("Pass the signed staging .app from Xcode on macOS")
+        raise SystemExit("Pass the signed .app from Xcode on macOS")
 
     def run(*args):
         return subprocess.run(args, capture_output=True, check=True).stdout
@@ -52,10 +55,11 @@ def main():
     except (OSError, subprocess.CalledProcessError, ValueError, plistlib.InvalidFileException):
         raise SystemExit("Check the signature, embedded profile and staging Firebase plist") from None
     try:
-        environment = validate(info, config, signed, profile)
+        environment = validate(info, config, signed, profile, production=args.production)
     except ValueError as failure:
         raise SystemExit(str(failure)) from None
-    print(f"Signed staging app and {environment} push entitlement match.")
+    target = "production" if args.production else "staging"
+    print(f"Signed {target} app and {environment} push entitlement match.")
     print("On iPhone check Profile → Notifications and receive a background Plan reminder.")
 
 

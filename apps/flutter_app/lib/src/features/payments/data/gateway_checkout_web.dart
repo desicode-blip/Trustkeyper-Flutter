@@ -8,7 +8,6 @@ import '../../broker/data/private_documents.dart';
 extension type _Razorpay._(JSObject _) implements JSObject {
   external factory _Razorpay(JSObject options);
   external void open();
-  external void on(JSString event, JSFunction callback);
 }
 @JS('document')
 external JSObject get _document;
@@ -98,18 +97,8 @@ Future<Map<String, String>> openGatewayCheckout(
   );
   input.setProperty('modal'.toJS, modal);
   final checkout = _Razorpay(input);
-  checkout.on(
-    'payment.failed'.toJS,
-    ((JSObject response) {
-      if (!result.isCompleted) {
-        result.completeError(
-          const DocumentFailure(
-            'Payment was not confirmed. Check status before trying again.',
-          ),
-        );
-      }
-    }).toJS,
-  );
+  // Razorpay may offer another method inside the same modal after an
+  // attempt fails. Only success, dismissal or timeout ends this checkout.
   checkout.open();
   return result.future.timeout(
     const Duration(minutes: 7),

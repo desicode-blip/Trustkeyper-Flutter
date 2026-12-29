@@ -18,6 +18,7 @@ void main() {
     'state': 'captured',
     'mode': 'test',
     'amountPaise': 13700,
+    'currency': 'INR',
     'visit': {
       'id': 'booking01',
       'customerUid': 'tenant',
@@ -33,9 +34,11 @@ void main() {
     },
   };
   VisitPaymentRepository repository({
+    bool live = false,
     VisitPaymentCall? call,
     Future<Map<String, String>> Function(Map<String, dynamic>)? checkout,
   }) => VisitPaymentRepository(
+    live: live,
     currentUid: () => uid,
     newRequestId: () => 'request_${++generated}',
     load: (key) async => saved[key],
@@ -81,6 +84,104 @@ void main() {
       },
     };
   });
+
+  test(
+    'live property checkout pins the quote and recovers a lost callback',
+    () async {
+      var checks = 0;
+      final receipt = booking()..['mode'] = 'live';
+      (receipt['visit'] as Map)['paymentMode'] = 'live';
+      result.addAll({'mode': 'live', 'currency': 'INR'});
+      (result['checkout'] as Map)['key'] = 'rzp_live_Synthetic';
+      final repo = repository(
+        live: true,
+        call: (action, data) async {
+          calls.add((action, Map.from(data)));
+          if (action == 'tk2BeginVisitPayment') return result;
+          if (action == 'tk2VisitPaymentStatus') {
+            return ++checks == 1 ? result : receipt;
+          }
+          throw const DocumentFailure('lost reply');
+        },
+      );
+      await expectLater(
+        repo.pay(
+          listingId: 'home',
+          name: 'Tenant',
+          at: time,
+          expectedAmountPaise: 13700,
+        ),
+        throwsA(isA<DocumentFailure>()),
+      );
+      expect(opened, 1);
+      expect(calls.first.$2['expectedAmountPaise'], 13700);
+      await expectLater(
+        repo.pay(
+          listingId: 'home',
+          name: 'Tenant',
+          at: time,
+          expectedAmountPaise: 15000,
+        ),
+        throwsA(isA<DocumentFailure>()),
+      );
+      final visit = await repo.recover('home');
+      expect(visit.code, isNotEmpty);
+      expect(visit.listingId, 'home');
+      expect(opened, 1);
+      await repo.acknowledge('home', visit.id);
+      expect(saved, isEmpty);
+    },
+  );
+
+  test(
+    'live flow rejects staging keys, missing quotes and another property receipt',
+    () async {
+      final repo = repository(live: true);
+      await expectLater(
+        repo.pay(listingId: 'home', name: 'Tenant', at: time),
+        throwsA(isA<DocumentFailure>()),
+      );
+      expect(calls, isEmpty);
+      await expectLater(
+        repo.pay(
+          listingId: 'home',
+          name: 'Tenant',
+          at: time,
+          expectedAmountPaise: 13700,
+        ),
+        throwsA(isA<DocumentFailure>()),
+      );
+      expect(opened, 0);
+      result = booking()..['mode'] = 'live';
+      (result['visit'] as Map).addAll(<String, Object>{
+        'paymentMode': 'live',
+        'listingId': 'other',
+      });
+      await expectLater(repo.recover('home'), throwsA(isA<DocumentFailure>()));
+      expect(saved, isNotEmpty);
+    },
+  );
+
+  test(
+    'free live visit issues a booking code without opening checkout',
+    () async {
+      result = booking()
+        ..addAll({'mode': 'live', 'amountPaise': 0, 'state': 'free'});
+      (result['visit'] as Map).addAll(<String, Object>{
+        'paymentMode': 'free',
+        'paymentStatus': 'free',
+        'fee': 0,
+      });
+      final visit = await repository(live: true).pay(
+        listingId: 'home',
+        name: 'Tenant',
+        at: time,
+        expectedAmountPaise: 0,
+      );
+      expect(visit.code, isNotEmpty);
+      expect(opened, 0);
+    },
+  );
 
   test(
     'checkout uses the server order and confirms before accepting a visit',

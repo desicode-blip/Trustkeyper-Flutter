@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
+import 'tk2_cloud.dart';
 import 'tk2_invite.dart';
 import 'tk2_store.dart';
 import 'tk2_tenant.dart';
@@ -182,6 +183,10 @@ Future<bool> tk2SureToSendAgain(BuildContext context, Tk2Store store, List<Tk2Li
 Future<bool> tk2ReadyToShare(BuildContext context, Tk2Store store, List<Tk2Listing> homes) async {
   final messenger = ScaffoldMessenger.of(context);
   void say(String text) => messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(text)));
+  if (Tk2Cloud.live && homes.any((l) => l.sample || l.rent <= 0)) {
+    say('Finish adding your own property and rent before sharing.');
+    return false;
+  }
   final off = homes.where((l) => !l.sample && !store.isActive(l.id)).toList();
   if (off.isNotEmpty) {
     say(off.length == 1 ? 'This property is not active. Turn on Active at the top of its page to share it.' : 'Some of these properties are not active. Turn them on to share.');

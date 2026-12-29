@@ -1,6 +1,6 @@
 # Run the same TrustKeyper app on your Mac and iPhone
 
-For the current version 49 staging release, use the shared `tk2` scheme and
+For staging development, use the shared `tk2` scheme and
 `trustkeyper-app-staging` configuration in [Aman's staging setup](staging-access.md).
 The [configuration mismatch is fixed](ios-staging-configuration-fix.md).
 `bash scripts/build-ios-staging.sh` prepares and compiles the simulator app
@@ -17,12 +17,39 @@ production configuration. Use the staging scheme for this handoff; no new
 Firebase/Apple app registration is required.
 Native permission prompts, camera/file pickers and keyboards follow their OS.
 
-This repository prepares version **2.0.0+49**. The signed Android build
+This repository prepares version **2.0.0+72**. The signed Android build
 does not establish acceptance for native iOS changes. Actual iOS compilation,
 signing and physical-device acceptance require a Mac/iPhone; Windows cannot
 certify them. Current product limitations remain in
 `product-requirements-coverage.md`. Staging payment/Route Test proof is recorded
-in [the finance release](test-finance-release.md); Live remains disabled.
+in [the finance release](test-finance-release.md). Live visits run only in
+the production configuration. See [production visits](live-visit-release.md).
+
+## Production build for Aman
+
+After the Mac prerequisites below, run these from a clean checkout.
+
+```bash
+git switch staging
+git pull --ff-only origin staging
+bash scripts/build-ios-production.sh device
+open apps/flutter_app/ios/Runner.xcworkspace
+```
+
+The device command compiles an unsigned release and checks the embedded
+Firebase identity. Select **Runner** and the existing Apple team to sign
+for an iPhone. Enable Push Notifications, Background Modes for remote
+notifications and App Attest for the production identifier. Confirm the
+production APNs key is configured in Firebase. With signing ready, run
+`bash scripts/build-ios-production.sh ipa` to archive, export and check
+the signed app. No script uploads to Apple. Verify OTP, bank status,
+notification delivery on a locked device and visit history before release.
+
+Runner uses `com.trustkeyper.mobile`, `trustkeyper` and `lib/main.dart`.
+Use `bash scripts/build-ios-staging.sh` for feature development. Production
+reaches real accounts and payments. Keep provider calls, webhook checks,
+refunds and transfers in the existing Python services. See the
+[shared workspace and payment boundaries](handoff-status.md).
 
 ## 1. Install the Mac tools once
 

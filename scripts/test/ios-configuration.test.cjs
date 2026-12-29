@@ -18,6 +18,14 @@ test('original and staging iOS configurations use their verified identities and 
   });
 });
 
+test('Runner cannot inherit the staging entry point or flavor', () => {
+  const settings = 'apps/flutter_app/ios/Flutter/TrustKeyper.xcconfig';
+  assert.throws(() => checkIosConfiguration(mutate(settings,
+    content => content.replace('lib/main.dart', 'lib/main_tk2.dart'))), /production entry point/);
+  assert.throws(() => checkIosConfiguration(mutate(settings,
+    content => content.replace('FLAVOR =', 'FLAVOR = tk2'))), /staging flavor/);
+});
+
 test('a staging callback from the other Firebase iOS app fails preflight', () => {
   assert.throws(() => checkIosConfiguration(mutate('apps/flutter_app/ios/Flutter/TK2.xcconfig',
     content => content.replace('app-1-882743913919-ios-0e6387885a884e92d4c50a', 'app-1-882743913919-ios-a8c6b642121dd325d4c50a'))), /callback must match/);

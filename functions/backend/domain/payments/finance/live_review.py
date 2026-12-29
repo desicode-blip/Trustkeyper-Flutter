@@ -101,14 +101,15 @@ def penny_scope(provider, uid, account, product_id, submitted):
     return type(cutoff) is int and 0 < cutoff <= submitted
 
 
-def penny_destination(provider, activation, settlement, account, product_id, submitted, uid):
+def penny_destination(provider, activation, settlement, account, product_id, submitted, uid, *, observed=False):
     """Bind a bank to this specific linked account, product, activation and registration."""
     number, code = settlement.get("account_number"), settlement.get("ifsc_code")
     bank, activated = activation.get("bankId"), activation.get("activatedAt")
     ref = account.get("reference_id")
-    if not (penny_scope(provider, uid, account, product_id, submitted)
+    if not (type(submitted) is int and submitted > 0 and isinstance(uid, str) and uid
+            and (observed or penny_scope(provider, uid, account, product_id, submitted))
             and type(activated) is int and submitted <= activated
-            and (not getattr(provider, "penny_registration", None) or activated - submitted <= 900)
+            and (observed or not getattr(provider, "penny_registration", None) or activated - submitted <= 900)
             and isinstance(bank, str) and re.fullmatch(r"ba_[A-Za-z0-9]{1,64}", bank)
             and isinstance(ref, str) and re.fullmatch(r"tk[a-f0-9]{18}", ref)
             and isinstance(number, str) and re.fullmatch(r"[0-9Xx*]{3,18}[0-9]{2}", number)
@@ -116,6 +117,10 @@ def penny_destination(provider, activation, settlement, account, product_id, sub
             and settlement.get("currency", "INR") == "INR"):
         return None
     binding = ["route-penny-v1", account["id"], product_id, ref, bank, activated, submitted, number, code]
+    if observed:
+        # A distinct signed binding records a server-observed verification cycle.
+        # It cannot be substituted for a pilot credential or a prior bank.
+        binding = ["route-observed-v1", uid, *binding[1:]]
     digest = hmac.digest(provider.key_secret.encode(), json.dumps(binding).encode(), "sha256").hex()
     return {"legacyBankId": bank, "pennySubmittedAt": submitted, "pennyBinding": digest}
 
@@ -127,9 +132,17 @@ async def check_penny_destination(provider, row, account, product):
     submitted = row.get("pennySubmittedAt")
     if ("settlementAccountId" in row or "settlement_accounts" in config
             or "settlement_accounts" in embedded or row.get("role") != "broker"
-            or not penny_scope(provider, row.get("uid"), account, product["id"], submitted)):
+            or type(submitted) is not int or submitted <= 0):
         return "ambiguous_destination"
-    activation = await provider.linked_activation(account["id"], submitted=submitted)
+    observed = not penny_scope(provider, row.get("uid"), account, product["id"], submitted)
+    if observed:
+        if not hasattr(provider, "bank_observation"):
+            return "ambiguous_destination"
+        activation = await provider.bank_observation(account["id"], submitted)
+        if isinstance(activation, dict) and activation.get("status") != "activated":
+            return "bank_review"
+    else:
+        activation = await provider.linked_activation(account["id"], submitted=submitted)
     if activation == "verification_pending":
         return "bank_review"
     if activation == "verification_failed":
@@ -137,7 +150,7 @@ async def check_penny_destination(provider, row, account, product):
     if not isinstance(activation, dict):
         return "bank_verification_unavailable"
     expected = penny_destination(provider, activation, record(config.get("settlements")),
-                                 account, product["id"], submitted, row["uid"])
+                                 account, product["id"], submitted, row["uid"], observed=observed)
     if not expected or not all(row.get(k) == v for k, v in expected.items()):
         return "bank_changed"
     return "verified_provider_destination"

@@ -14,6 +14,7 @@ NEVER = 10**15
 DEVICES = "tk2ReminderDevices"
 ALERTS = "tk2VisitAlerts"
 MESSAGES = {
+    "bank_verified": "Your payout bank is verified. Open TrustKeyper to view Payments.",
     "booking": "A new visit was booked. Open Plan to review it.",
     "visit": "An upcoming visit starts within an hour. Check Plan.",
     "cancelled": "A visit was cancelled. Check your updated Plan.",
@@ -81,6 +82,9 @@ class ReminderService:
         path = f"{DEVICES}/{device}"
         now = self.now()
         remove = data.get("remove") is True
+        bank_only = data.get("bankOnly") is True
+        if data.get("expectedUid", uid) != uid:
+            raise ReminderError("permission-denied", "The signed-in account changed.")
         slots = data.get("slots", [])
         if (not isinstance(slots, list) or len(slots) > 128 or
                 any(type(t) is not int or t % MINUTE or not now - DAY < t <= now + 32 * DAY for t in slots)):
@@ -98,15 +102,29 @@ class ReminderService:
             if now - old.get("window", 0) < MINUTE and old.get("updates", 0) >= 20:
                 raise ReminderError("resource-exhausted", "Retry reminders in one minute.")
             fresh = now - old.get("window", 0) >= MINUTE
+            # A locked broker has no workspace schedule yet. A replacement
+            # must preserve existing reminders and the device's payment mute.
+            if bank_only:
+                bank_alerts = old.get("bankAlerts", True) is True
+                schedule = old.get("slots", [])
+                visits = old.get("visits") is True
+            else:
+                bank_alerts = data.get("bankAlerts", old.get("bankAlerts")) is True
+                schedule = slots
+                visits = data.get("visits") is True
             tx.set(path, {
                 "uid": uid, "token": token, "expiresMs": now + 32 * DAY,
-                "visits": data.get("visits") is True, "slots": slots,
-                "dueMs": slots[0] if slots else now + 32 * DAY,
+                "visits": visits, "slots": schedule, "bankAlerts": bank_alerts,
+                "dueMs": schedule[0] if schedule else now + 32 * DAY,
                 "window": now if fresh else old["window"],
                 "updates": 1 if fresh else old["updates"] + 1,
             })
 
-        await self.store.transaction(save)
+            return bank_alerts
+
+        enabled = await self.store.transaction(save)
+        if bank_only and not remove:
+            return {"registered": True, "bankAlerts": enabled}
         return {"registered": not remove}
 
     async def _claim(self, path, now):
@@ -140,6 +158,21 @@ class ReminderService:
             # No provider payloads or device identifiers in logs or errors.
             return False
 
+    async def send_bank_alert(self, device, uid, event):
+        """Only the private worker can choose this category and its recipient."""
+        path = f"{DEVICES}/{device}"
+        row = record(await self.store.read(path))
+        if (row.get("uid") != uid or row.get("expiresMs", 0) <= self.now()
+                or not row.get("token") or row.get("bankAlerts") is not True):
+            return "skipped"
+        try:
+            sent = await self._deliver(path, row, uid, "bank_verified", "bank-" + event)
+        except Exception:
+            return "retry"
+        if sent is None:
+            return "skipped"
+        return "accepted" if sent else "retry"
+
     async def _deliver(self, path, row, uid, kind, tag):
         response = await self.send({
             "tokens": [row["token"]],
@@ -154,7 +187,7 @@ class ReminderService:
             "messaging/registration-token-not-registered", "messaging/invalid-registration-token"
         ):
             await self.register_expired(path, uid)
-            return True
+            return None if kind == "bank_verified" else True
         return False
 
     async def register_expired(self, path, uid):

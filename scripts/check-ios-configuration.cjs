@@ -36,6 +36,13 @@ function checkIosConfiguration(read = readSource) {
     assert.match(original[0].body, /CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/, 'Every original configuration needs its entitlements.');
   }
   const legacySettings = read(`${prefix}/ios/Flutter/TrustKeyper.xcconfig`);
+  assert.match(legacySettings, /^FLAVOR =[ \t]*$/m, 'Runner must clear the previous staging flavor.');
+  assert.match(legacySettings, /^FLUTTER_TARGET = lib\/main\.dart$/m, 'Runner must use the production entry point.');
+  for (const mode of ['Debug', 'Profile', 'Release']) {
+    const settings = read(`${prefix}/ios/Flutter/${mode}.xcconfig`);
+    assert.match(settings, /#include "Generated\.xcconfig"[\s\S]*#include "TrustKeyper\.xcconfig"/,
+      'Runner must override the previous Flutter build settings.');
+  }
   assert.ok(info.includes('<string>$(TRUSTKEYPER_FIREBASE_AUTH_SCHEME)</string>'), 'Register the Firebase phone-auth callback scheme.');
   assert.ok(legacySettings.includes(`TRUSTKEYPER_FIREBASE_AUTH_SCHEME = app-${appId.replaceAll(':', '-')}`), 'Use the Firebase phone-auth callback scheme for the original app.');
   assert.ok(info.includes('<string>$(TRUSTKEYPER_APP_SCHEME)</string>'), 'Register the same app-open scheme as Android.');

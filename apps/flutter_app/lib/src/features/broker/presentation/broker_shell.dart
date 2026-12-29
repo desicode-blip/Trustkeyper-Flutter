@@ -65,18 +65,23 @@ class _BrokerShellState extends State<BrokerShell> {
   DocumentRequests? recordDocuments;
   AccountGateway? accountGateway;
 
-  Future<void> openPayouts({bool visits = false, bool edit = false}) async {
+  Future<void> openPayouts({
+    bool visits = false,
+    bool edit = false,
+    bool historyOnly = false,
+  }) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => LiveVisitScreen(
           listingId: '',
           embedded: true,
           bankOnly: !visits,
+          historyOnly: historyOnly,
           editBank: edit,
         ),
       ),
     );
-    if (mounted) BrokerAccess.of(context)?.refresh();
+    if (mounted && !visits) BrokerAccess.of(context)?.readBank();
   }
 
   @override
@@ -179,8 +184,10 @@ class _BrokerShellState extends State<BrokerShell> {
           );
     final visitLink = ListTile(
       leading: const Icon(Icons.event_available_outlined),
-      title: const Text('Visit payments'),
-      subtitle: const Text('Share a visit, verify a code or check a refund'),
+      title: const Text('My visits'),
+      subtitle: const Text(
+        'Manage bookings, enter visit codes and check payouts',
+      ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => openPayouts(visits: true),
     );
@@ -273,7 +280,21 @@ class _BrokerShellState extends State<BrokerShell> {
       _PaymentsTab(
         payments: paymentsStream,
         header: live
-            ? Column(children: [bankCard!, if (!approvalPending) visitLink])
+            ? Column(
+                children: [
+                  bankCard!,
+                  if (!approvalPending)
+                    ListTile(
+                      leading: const Icon(Icons.receipt_long_outlined),
+                      title: const Text('Visit payments'),
+                      subtitle: const Text(
+                        'View bookings, refunds and payouts',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => openPayouts(visits: true, historyOnly: true),
+                    ),
+                ],
+              )
             : null,
       ),
       AccountProfilePanel(
@@ -305,9 +326,6 @@ class _BrokerShellState extends State<BrokerShell> {
       bottomNavigationBar: ApprovedBrokerNavigation(
         selectedIndex: selectedIndex,
         onSelected: (index) => setState(() {
-          if (index == 3 && selectedIndex != 3) {
-            BrokerAccess.of(context)?.refresh();
-          }
           selectedIndex = index;
         }),
       ),

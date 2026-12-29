@@ -21,6 +21,7 @@ async def reconcile(service, ref):
     if not job:
         return
     state = "review"
+    refund_due = None
     try:
         if job["kind"] == "capture":
             await service.recover_capture(ref)
@@ -30,6 +31,13 @@ async def reconcile(service, ref):
             await service.recover_refund(ref)
             visit = record(await service.store.read("tk2Visits/" + ref))
             state = "refunded" if visit.get("refundStatus") == "processed" else "waiting"
+            # A second exponential backoff on the queue could add a day after
+            # the refund itself was ready. Follow its guarded retry schedule.
+            if (visit.get("refundStatus") == "pending" and not visit.get("refundId")
+                    and visit.get("refundIssue") in ("insufficient_balance", "retry")):
+                when = visit.get("refundCheckAtMs")
+                if type(when) is int and service.now() < when < 10**15:
+                    refund_due = when
         elif job["kind"] == "payout":
             state = await payout(service, ref)
     except Exception as exc:
@@ -42,8 +50,9 @@ async def reconcile(service, ref):
         latest = record(await tx.get(path))
         if latest.get("token") != token:
             return  # An intervening refund or OTP transaction replaced this job.
+        due = refund_due if refund_due is not None else service.now() + delay
         changes = {"state": state, "attempts": attempts,
-                   "dueAtMs": 10**15 if finished else service.now() + delay}
+                   "dueAtMs": 10**15 if finished else due}
         tx.update(path, changes)
         if job["kind"] == "payout" and state in ("checking", "review"):
             tx.update("tk2Visits/" + ref, {"settlementStatus": state})

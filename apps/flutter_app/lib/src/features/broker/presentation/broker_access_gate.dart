@@ -16,6 +16,7 @@ import '../../payments/data/live_visit_gateway.dart';
 import '../../payments/presentation/broker_bank_summary.dart';
 import '../../payments/presentation/live_visit_screen.dart';
 import '../data/broker_repository.dart';
+import '../data/bank_push.dart';
 
 bool get liveBrokerAccessRequired =>
     const bool.fromEnvironment('TK2_LIVE_VISITS') ||
@@ -44,8 +45,12 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
               ? const SizedBox.shrink()
               : BrokerAccessGate(
                   key: ValueKey(uid),
+                  pushUid: uid,
                   profiles: FirebaseBrokerRepository().watchProfile,
+                  readBank: LiveVisitGateway(uid).payoutStatus,
                   checkBank: LiveVisitGateway(uid).payoutStatus,
+                  pendingSnapshot: () =>
+                      LiveVisitGateway(uid).payoutStatus(savedOnly: true),
                   signOut: FirebaseAuthService.instance.signOut,
                   openBank: (context, edit) => Navigator.of(context).push<void>(
                     MaterialPageRoute(
@@ -71,16 +76,20 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
 class BrokerAccess extends InheritedWidget {
   const BrokerAccess({
     super.key,
+    this.profile,
     required this.bank,
     required this.refresh,
+    required this.readBank,
     required super.child,
   });
+  final BrokerProfile? profile;
   final LiveRow bank;
-  final VoidCallback refresh;
+  final VoidCallback refresh, readBank;
   static BrokerAccess? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BrokerAccess>();
   @override
-  bool updateShouldNotify(BrokerAccess oldWidget) => bank != oldWidget.bank;
+  bool updateShouldNotify(BrokerAccess oldWidget) =>
+      bank != oldWidget.bank || profile != oldWidget.profile;
 }
 
 class BrokerAccessGate extends StatefulWidget {
@@ -88,12 +97,17 @@ class BrokerAccessGate extends StatefulWidget {
     super.key,
     required this.profiles,
     required this.checkBank,
+    this.readBank,
+    this.pendingSnapshot,
+    this.pushUid,
     required this.openBank,
     required this.signOut,
     required this.child,
   });
   final Stream<BrokerProfile> Function() profiles;
   final Future<LiveRow> Function() checkBank;
+  final Future<LiveRow> Function()? readBank, pendingSnapshot;
+  final String? pushUid;
   final Future<void> Function(BuildContext, bool) openBank;
   final Future<void> Function() signOut;
   final Widget child;
@@ -108,6 +122,47 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
   LiveRow bank = const {'state': 'loading'};
   bool checking = false, opening = false, profileError = false;
   int generation = 0;
+  Timer? pendingTimer;
+  BankPush? pendingPush;
+
+  void syncPendingPush() {
+    final uid = widget.pushUid;
+    if (bank['state'] != 'pending' || uid == null || !BankPush.supported) {
+      pendingPush?.dispose();
+      pendingPush = null;
+      return;
+    }
+    final push = pendingPush ??= BankPush(uid)
+      ..onAlert = () {
+        if (mounted && bank['state'] == 'pending') unawaited(readBank());
+      };
+    unawaited(push.prepare());
+  }
+
+  // Only watch the saved decision while waiting. The server owns provider retries.
+  void observePending([int remaining = 30]) {
+    pendingTimer?.cancel();
+    final snapshot = widget.pendingSnapshot;
+    if (remaining <= 0 || snapshot == null || bank['state'] != 'pending') {
+      return;
+    }
+    final request = generation;
+    pendingTimer = Timer(const Duration(minutes: 1), () async {
+      if (!mounted || request != generation || opening || checking) return;
+      try {
+        final result = await snapshot().timeout(const Duration(seconds: 20));
+        if (!mounted || request != generation || opening || checking) return;
+        if (result['state'] == 'verified') {
+          setState(() => bank = result);
+          syncPendingPush();
+          return;
+        }
+      } catch (_) {
+        // Stay locked during temporary connectivity loss.
+      }
+      if (mounted && request == generation) observePending(remaining - 1);
+    });
+  }
 
   @override
   void initState() {
@@ -131,7 +186,8 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
             bank = const {'state': 'profile'};
           }
         });
-        if (!wasApproved && value.canCreateAgreements) unawaited(refresh());
+        if (!value.canCreateAgreements) syncPendingPush();
+        if (!wasApproved && value.canCreateAgreements) unawaited(readBank());
       },
       onError: (Object _) {
         if (!mounted) return;
@@ -146,7 +202,9 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     );
   }
 
-  Future<void> refresh() async {
+  Future<void> readBank() => refresh(saved: true);
+
+  Future<void> refresh({bool saved = false}) async {
     if (checking || opening || !mounted) return;
     if (profile?.canCreateAgreements != true) {
       watch();
@@ -156,7 +214,10 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     setState(() => checking = true);
     LiveRow next;
     try {
-      next = await widget.checkBank().timeout(const Duration(seconds: 35));
+      final check = saved
+          ? widget.readBank ?? widget.checkBank
+          : widget.checkBank;
+      next = await check().timeout(const Duration(seconds: 35));
       if (next['state'] is! String ||
           ['profile', 'register', 'addRole'].contains(next['state'])) {
         next = const {'state': 'error'};
@@ -169,6 +230,8 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
       bank = next;
       checking = false;
     });
+    syncPendingPush();
+    observePending();
   }
 
   Future<void> openBank() async {
@@ -178,18 +241,23 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
       await widget.openBank(context, BankStatus(bank).submitted);
     } finally {
       opening = false;
-      if (mounted) await refresh();
+      if (mounted) await readBank();
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(refresh());
+    if (state != AppLifecycleState.resumed) pendingTimer?.cancel();
+    if (state == AppLifecycleState.resumed && bank['state'] != 'verified') {
+      unawaited(readBank());
+    }
   }
 
   @override
   void dispose() {
     generation++;
+    pendingTimer?.cancel();
+    pendingPush?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(subscription?.cancel());
     super.dispose();
@@ -215,12 +283,17 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     if (profile?.paused == true) return const AccountPausedScreen();
     final approved = profile?.canCreateAgreements == true;
     if (approved && bank['state'] == 'verified') {
-      // Keep unfinished forms mounted across a resume, but block interaction
-      // until a fresh server response authorizes this session again.
+      // Keep forms mounted while the broker requests a refresh or edits a bank.
       return Stack(
         fit: StackFit.expand,
         children: [
-          BrokerAccess(bank: bank, refresh: refresh, child: widget.child),
+          BrokerAccess(
+            profile: profile,
+            bank: bank,
+            refresh: refresh,
+            readBank: readBank,
+            child: widget.child,
+          ),
           if (checking)
             const ModalBarrier(dismissible: false, color: Colors.white),
           if (checking) const Center(child: CircularProgressIndicator()),

@@ -16,6 +16,7 @@ import '../tk2/tk2_deal.dart';
 import '../tk2/tk2_designs.dart';
 import '../tk2/tk2_store.dart';
 import '../tk2/tk2_widgets.dart';
+import 'tenant_visits.dart';
 import 'tkweb_auth.dart';
 import 'tkweb_deal.dart';
 import 'tkweb_gate_pass.dart';
@@ -34,6 +35,70 @@ Route<void> _route(Widget page, [String? name]) => MaterialPageRoute<void>(
   settings: RouteSettings(name: name),
 );
 
+bool get _tenantSignedIn => TkwSession.instance.signedIn && Tk2Cloud.hasPhoneSession;
+
+class MyVisitsAction extends StatelessWidget {
+  const MyVisitsAction({super.key});
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: const Icon(Icons.event_available_outlined, size: 19),
+    label: const Text('My visits'),
+    onPressed: () => Navigator.of(context).push(_route(const MyVisitsPage(), 'my-visits')),
+  );
+}
+
+class MyVisitsPage extends StatelessWidget {
+  const MyVisitsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: TkwSession.instance,
+    builder: (context, _) {
+      if (!_tenantSignedIn) {
+        return TkwSignUp(
+          allowEmail: false,
+          subtitle: 'Use the same phone number you booked with to see your visits.',
+          onDone: () => Navigator.of(context).popUntil((r) => r.isFirst || r.settings.name == 'my-visits'),
+        );
+      }
+      final sync = Tk2Store.instance.sync!;
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('My visits'),
+          actions: [IconButton(tooltip: 'Refresh visits', onPressed: sync.startTenant, icon: const Icon(Icons.refresh))],
+        ),
+        body: ValueListenableBuilder(
+          valueListenable: sync.tenantVisits,
+          builder: (context, state, _) => !state.hasData
+              ? _visitLoading(state.hasError)
+              : TenantVisitList(
+                  visits: tenantHistory(state.data!, Tk2Cloud.uid),
+                  onOpen: (v) => _openReceipt(context, v),
+                ),
+        ),
+      );
+    },
+  );
+}
+
+Widget _visitLoading(bool failed) => Center(
+  child: Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (!failed) const CircularProgressIndicator(),
+      const SizedBox(height: 12),
+      Text(failed ? 'Could not check your bookings. Try again before paying.' : 'Checking your visits…', textAlign: TextAlign.center),
+      if (failed) TextButton(onPressed: Tk2Store.instance.sync!.startTenant, child: const Text('Try again')),
+    ]),
+  ),
+);
+
+void _openReceipt(BuildContext context, Tk2Visit visit) {
+  if (!_tenantSignedIn || visit.customerUid != Tk2Cloud.uid) return;
+  Navigator.of(context).push(_route(TkwStep(listingId: visit.listingId, index: 0, receipt: visit)));
+}
+
 /// The property link: the same customer page the broker previews in the app.
 class TkwProperty extends StatelessWidget {
   const TkwProperty({required this.listingId, super.key});
@@ -41,19 +106,27 @@ class TkwProperty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: TkwSession.instance,
+    listenable: Listenable.merge([TkwSession.instance, Tk2Store.instance.sync?.tenantVisits, Tk2Store.instance]),
     builder: (context, _) {
       final trip = TkwSession.instance.trips[listingId];
-      // Sent again with a new link: book a new visit, whatever happened before.
-      final step = TkwSession.instance.bookAgain(listingId) ? null : trip?['step'] as int?;
+      final step = Tk2Cloud.on || TkwSession.instance.bookAgain(listingId) ? null : trip?['step'] as int?;
+      final state = Tk2Store.instance.sync?.tenantVisits.value;
+      final mine = tenantHistory(state?.data ?? const [], _tenantSignedIn ? Tk2Cloud.uid : null);
+      final active = activeBooking(mine, listingId);
+      final checking = _tenantSignedIn && state?.hasData != true;
       final current = Tk2Store.instance.dealFor(listingId);
       final deal = !Tk2Cloud.on || current != null && TkwSession.instance.signedIn && TkwSession.instance.roleIn(current) == DealRole.tenant ? current : null;
       return Tk2CustomerPage(
         store: Tk2Store.instance,
         id: listingId,
         preview: false,
-        bookLabel: deal != null ? 'See your move-in' : (step == null ? null : 'See your visit'),
-        onBook: () => deal != null
+        visitsAction: Tk2Cloud.on ? const MyVisitsAction() : null,
+        bookLabel: active != null ? 'View booked visit' : checking ? 'Check my visits' : deal != null ? 'See your move-in' : (step == null ? null : 'See your visit'),
+        onBook: () => active != null
+            ? _openReceipt(context, active)
+            : checking
+            ? Navigator.of(context).push(_route(const MyVisitsPage(), 'my-visits'))
+            : deal != null
             ? Navigator.of(context).push(_route(TkwDeal(dealId: deal.id, role: DealRole.tenant), 'deal'))
             : step == null
             ? tkwStartBooking(context, listingId)
@@ -111,6 +184,19 @@ class _TkwPayState extends State<TkwPay> {
   String? error;
 
   Future<void> _pay({bool recover = false}) async {
+    if (paying) return;
+    if (Tk2Cloud.on && !recover) {
+      final rows = Tk2Store.instance.sync?.tenantVisits.value.data;
+      if (!_tenantSignedIn || rows == null) {
+        setState(() {});
+        return;
+      }
+      final existing = activeBooking(tenantHistory(rows, Tk2Cloud.uid), widget.listingId);
+      if (existing != null) {
+        _openReceipt(context, existing);
+        return;
+      }
+    }
     setState(() {
       paying = true;
       error = null;
@@ -150,6 +236,35 @@ class _TkwPayState extends State<TkwPay> {
 
   @override
   Widget build(BuildContext context) {
+    if (Tk2Cloud.on && !paying) {
+      return ValueListenableBuilder(
+        valueListenable: Tk2Store.instance.sync!.tenantVisits,
+        builder: (context, state, _) {
+          if (!_tenantSignedIn) return const MyVisitsPage();
+          if (!state.hasData) return Scaffold(appBar: AppBar(), body: _visitLoading(state.hasError));
+          final active = activeBooking(tenantHistory(state.data!, Tk2Cloud.uid), widget.listingId);
+          if (active != null) {
+            return OnbPage(
+              title: 'Visit already booked',
+              onBack: () => Navigator.of(context).maybePop(),
+              footer: [
+                PrimaryButton(label: 'View booked visit', onPressed: () => _openReceipt(context, active)),
+              ],
+              children: [
+                const OnbBanner('You already have a visit for this property. No new booking or payment is needed.',
+                    kind: 'info', icon: Icons.event_available_outlined),
+                const MyVisitsAction(),
+              ],
+            );
+          }
+          return _checkout(context);
+        },
+      );
+    }
+    return _checkout(context);
+  }
+
+  Widget _checkout(BuildContext context) {
     final l = Tk2Store.instance.listing(widget.listingId)!;
     return OnbPage(
       title: 'Pay and book',
@@ -157,7 +272,7 @@ class _TkwPayState extends State<TkwPay> {
       onBack: () => Navigator.of(context).maybePop(),
       footer: [
         PrimaryButton(
-          label: l.visitFee == 0 ? 'Book free visit' : 'Pay ${Tk2Store.money(l.visitFee)}${Tk2Cloud.on ? ' · test' : ''}',
+          label: l.visitFee == 0 ? 'Book free visit' : 'Pay ${Tk2Store.money(l.visitFee)}${Tk2Cloud.on && !Tk2Cloud.live ? ' · test' : ''}',
           icon: Icons.lock_outline,
           iconBeforeLabel: true,
           loading: paying,
@@ -184,7 +299,8 @@ class _TkwPayState extends State<TkwPay> {
         ),
       ],
       children: [
-        if (Tk2Cloud.on && l.visitFee == 1)
+        if (Tk2Cloud.on && !paying) const Align(alignment: Alignment.centerRight, child: MyVisitsAction()),
+        if (Tk2Cloud.on && !Tk2Cloud.live && l.visitFee == 1)
           const OnbBanner('₹1 Test booking. No real money moves. The broker share is too small for a Route transfer.', kind: 'wait', icon: Icons.info_outline),
         if (l.visitFee > 0) ...[
           const SizedBox(height: 10),
@@ -220,13 +336,13 @@ class _TkwPayState extends State<TkwPay> {
         const Text('Good to know', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading)),
         const SizedBox(height: 6),
         if (l.visitFee > 0) ...[
-          _rule(Icons.verified_user_outlined, Tk2Cloud.on ? 'Secure Razorpay test checkout. Your visit is booked only after the server confirms capture.' : 'Your payment is safe with us.'),
+          _rule(Icons.verified_user_outlined, Tk2Cloud.live ? 'Pay with Razorpay. Your booking is confirmed after payment is captured.' : Tk2Cloud.on ? 'Secure Razorpay test checkout. Your visit is booked only after the server confirms capture.' : 'Your payment is safe with us.'),
           _rule(Icons.replay, 'If the broker cancels, the full visit fee is requested back. A refund is complete only when the provider confirms it.'),
           _rule(Icons.lock_outline, 'Share your code only after the visit. Once confirmed, the visit cannot be cancelled.'),
         ],
         _rule(Icons.directions_walk, 'Wait 15 minutes before reporting a missing broker. A confirmed broker no-show gives you a full refund.'),
         const SizedBox(height: 12),
-        OnbBanner(Tk2Cloud.on ? 'RAZORPAY TEST MODE · Use test payment details. No real money or broker payout moves.' : 'Demo build: test payment. No money moves.', kind: 'wait', icon: Icons.science_outlined),
+        if (!Tk2Cloud.live) OnbBanner(Tk2Cloud.on ? 'RAZORPAY TEST MODE · Use test payment details. No real money or broker payout moves.' : 'Demo build: test payment. No money moves.', kind: 'wait', icon: Icons.science_outlined),
         if (error != null) OnbBanner(error!, kind: 'need', icon: Icons.error_outline),
       ],
     );
@@ -276,7 +392,8 @@ Widget _rule(IconData icon, String text) => Padding(
 /// One step of the tenant journey after booking. Back goes one step back and
 /// shows that step as done.
 class TkwStep extends StatefulWidget {
-  const TkwStep({required this.listingId, required this.index, super.key});
+  const TkwStep({required this.listingId, required this.index, this.receipt, super.key});
+  final Tk2Visit? receipt;
   final String listingId;
   final int index;
 
@@ -286,7 +403,10 @@ class TkwStep extends StatefulWidget {
 
 class _TkwStepState extends State<TkwStep> {
   final s = TkwSession.instance;
-  late final Map<String, dynamic> trip = s.trip(widget.listingId);
+  late final Map<String, dynamic> trip = widget.receipt == null
+      ? s.trip(widget.listingId)
+      : {'visitId': widget.receipt!.id, 'step': 0};
+  ({Tk2Listing listing, String name, String phone})? _property;
   late final email = TextEditingController(text: trip['email'] as String? ?? '');
   late final address = TextEditingController(text: trip['address'] as String? ?? '');
   late final work = TextEditingController(text: trip['work'] as String? ?? '');
@@ -303,6 +423,16 @@ class _TkwStepState extends State<TkwStep> {
   void initState() {
     super.initState();
     if (key == 'visit') Tk2Store.instance.addListener(_visitUpdated);
+    if (widget.receipt != null) unawaited(_loadProperty());
+  }
+
+  Future<void> _loadProperty() async {
+    try {
+      final result = await Tk2Store.instance.sync?.visitProperty(widget.listingId);
+      if (mounted) setState(() => _property = result);
+    } catch (_) {
+      // A removed listing must not hide the tenant's receipt or refund.
+    }
   }
 
   void _visitUpdated() => setState(() {});
@@ -396,7 +526,7 @@ class _TkwStepState extends State<TkwStep> {
     // a stale booking as a confirmed cancellation while waiting for that snapshot.
     if (!Tk2Cloud.on) trip['cancelled'] = true;
     if (!Tk2Cloud.on) trip['refundPaise'] = inTime ? booking.earlyRefundPaise : 0;
-    await s.save();
+    if (widget.receipt == null) await s.save();
     if (mounted) setState(() {});
   }
 
@@ -427,17 +557,25 @@ class _TkwStepState extends State<TkwStep> {
     String f(DateTime d) => '${d.toUtc().toIso8601String().replaceAll(RegExp(r'[-:]'), '').split('.').first}Z';
     return Uri.https('calendar.google.com', '/calendar/render', {
       'action': 'TEMPLATE',
-      'text': 'House visit · ${l.publicTitle}',
+      'text': 'House visit · $_heading',
       'dates': '${f(at)}/${f(at.add(const Duration(hours: 1)))}',
-      'details': 'Visit code: ${_visit?.code ?? ''}. Booked on TrustKeyper.',
-      'location': l.area,
+      'details': 'Booked on TrustKeyper. Open My visits for your visit code.',
+      'location': _listing?.area ?? '',
     });
   }
 
-  Tk2Visit? get _visit => Tk2Store.instance.visits.where((v) => v.id == trip['visitId']).firstOrNull;
+  Tk2Listing? get _listing => widget.receipt == null ? l : _property?.listing;
+  String get _heading => _listing?.publicTitle ?? visitHeading(widget.receipt!);
+  Tk2Visit? get _visit => Tk2Store.instance.visits.where((v) =>
+      v.id == trip['visitId'] && v.listingId == widget.listingId &&
+      (widget.receipt == null || v.customerUid == Tk2Cloud.uid && _tenantSignedIn)).firstOrNull;
 
   @override
   Widget build(BuildContext context) {
+    if (widget.receipt != null && _visit == null) {
+      return Scaffold(appBar: AppBar(title: const Text('My visits')),
+        body: const Center(child: Text('Reopen My visits to check this booking.')));
+    }
     if (key == 'docs') {
       return TkwTenantDocs(
         listing: l,
@@ -457,12 +595,14 @@ class _TkwStepState extends State<TkwStep> {
     return OnbPage(
       title: title,
       step: key == 'details' ? 'Step 2 of 2' : null,
-      subtitle: l.publicTitle,
+      subtitle: _heading,
       onBack: () => Navigator.of(context).maybePop(),
       footer: [
         if (action.isNotEmpty) PrimaryButton(label: done && key == 'visit' ? 'Continue' : action, icon: Icons.chevron_right, loading: busy, onPressed: busy || (Tk2Cloud.on && key == 'block') ? null : _complete),
       ],
       children: [
+        if (Tk2Cloud.on && key == 'visit' && widget.receipt == null)
+          const Align(alignment: Alignment.centerRight, child: MyVisitsAction()),
         ...children,
       ],
     );
@@ -482,14 +622,14 @@ class _TkwStepState extends State<TkwStep> {
           OnbCentered(
             icon: Icons.event_busy_outlined,
             title: 'Visit cancelled',
-            message: Tk2Cloud.on ? (v?.paymentMode == 'test'
+            message: Tk2Cloud.on ? (v?.paymentMode == 'test' || v?.paymentMode == 'live'
                 ? '${v!.status == VisitStatus.noShow ? 'The broker marked you absent.' : v.automaticRefund ? 'Checkout closed before the booking could be confirmed.' : v.status == VisitStatus.cancelled ? 'The broker cancelled or was confirmed absent.' : 'You cancelled this visit.'} ${switch (v.refundStatus) {
                   'pending' => v.pendingRefundMessage,
                   'failed' => 'The ${Tk2Store.moneyPaise(v.refundAmountPaise)} refund failed. Contact support.',
                   'processed' => 'Refund processed · ${Tk2Store.moneyPaise(v.refundAmountPaise)}.',
                   _ => 'No refund recorded.',
-                }} Test only. No real money moves.'
-                : 'This staging booking has ended.') : refund > 0
+                }}${v.paymentMode == 'test' ? ' Test only. No real money moves.' : ''}'
+                : 'This booking has ended.') : refund > 0
                 ? '${Tk2Store.moneyPaise(refund)} is refunded in this demo.'
                 : 'No refund is due for this visit.',
           ),
@@ -505,7 +645,7 @@ class _TkwStepState extends State<TkwStep> {
               }
             },
           ),
-          OnbSecondaryButton(
+          if (widget.receipt == null) OnbSecondaryButton(
             label: 'Book another time',
             onPressed: () async {
               final nav = Navigator.of(context);
@@ -519,7 +659,10 @@ class _TkwStepState extends State<TkwStep> {
     }
     final at = DateTime.fromMillisecondsSinceEpoch(v.at);
     final store = Tk2Store.instance;
-    final address = tk2PublicAddress(l);
+    final listing = _listing;
+    final address = listing == null ? '' : tk2PublicAddress(listing);
+    final brokerName = widget.receipt == null ? store.brokerName : _property?.name ?? '';
+    final brokerPhone = widget.receipt == null ? store.brokerPhone : _property?.phone ?? '';
     return (
       'Your visit',
       Tk2Cloud.on ? '' : 'I visited the place',
@@ -552,7 +695,7 @@ class _TkwStepState extends State<TkwStep> {
               ),
             ],
           ),
-          action: ('Add to Google Calendar', Icons.calendar_month_outlined, () => launchUrl(_calendar(at), mode: LaunchMode.externalApplication)),
+          action: !v.upcoming ? null : ('Add to Google Calendar', Icons.calendar_month_outlined, () => launchUrl(_calendar(at), mode: LaunchMode.externalApplication)),
         ),
         if (Tk2Cloud.isPrivateFile(v.gatePass) && v.gatePass.startsWith('tk2/visits/${v.id}/'))
           OnbRow(
@@ -562,7 +705,7 @@ class _TkwStepState extends State<TkwStep> {
             onTap: () => Navigator.of(context).push(_route(TkwGatePass(path: v.gatePass))),
           ),
         // 3. Where
-        _block(
+        if (address.isNotEmpty) _block(
           'Where',
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,7 +734,7 @@ class _TkwStepState extends State<TkwStep> {
           ),
         ),
         // 4. Who
-        _block(
+        if (brokerName.isNotEmpty || brokerPhone.isNotEmpty) _block(
           'Your broker',
           Row(
             children: [
@@ -599,7 +742,7 @@ class _TkwStepState extends State<TkwStep> {
                 radius: 22,
                 backgroundColor: AppColors.primarySoft,
                 child: Text(
-                  tk2Initials(store.brokerName.isEmpty ? 'Broker' : store.brokerName),
+                  tk2Initials(brokerName.isEmpty ? 'Broker' : brokerName),
                   style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryDark),
                 ),
               ),
@@ -609,21 +752,21 @@ class _TkwStepState extends State<TkwStep> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      store.brokerName.isEmpty ? 'Your broker' : store.brokerName,
+                      brokerName.isEmpty ? 'Your broker' : brokerName,
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading),
                     ),
-                    Text(store.brokerPhone.isEmpty ? 'Shows you the house' : store.brokerPhone, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+                    Text(brokerPhone.isEmpty ? 'Shows you the house' : brokerPhone, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
                   ],
                 ),
               ),
             ],
           ),
-          action: store.brokerPhone.isEmpty
+          action: brokerPhone.isEmpty
               ? null
               : (
-                  'Call ${store.brokerName.isEmpty ? 'broker' : store.brokerName.split(' ').first}',
+                  'Call ${brokerName.isEmpty ? 'broker' : brokerName.split(' ').first}',
                   Icons.call_outlined,
-                  () => launchUrl(Uri.parse('tel:${store.brokerPhone.replaceAll(RegExp(r'[^0-9+]'), '')}')),
+                  () => launchUrl(Uri.parse('tel:${brokerPhone.replaceAll(RegExp(r'[^0-9+]'), '')}')),
                 ),
         ),
         // Show the code only while confirmation is available.
@@ -635,11 +778,13 @@ class _TkwStepState extends State<TkwStep> {
               const Text('Your visit code', style: TextStyle(fontSize: 15, color: AppColors.primaryDark)),
               const SizedBox(height: 4),
               Text(
-                v.code.split('').join(' '),
-                style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.primaryDark),
+                v.code.isEmpty ? 'Code unavailable' : v.code.split('').join(' '),
+                style: TextStyle(fontSize: v.code.isEmpty ? 16 : 34, fontWeight: FontWeight.w800, letterSpacing: v.code.isEmpty ? 0 : 4, color: AppColors.primaryDark),
               ),
               const SizedBox(height: 4),
-              const Text(
+              if (v.code.isEmpty && Tk2Cloud.on)
+                TextButton(onPressed: Tk2Store.instance.sync?.startTenant, child: const Text('Refresh visit code'))
+              else const Text(
                 'Tell this to the broker after you see the house.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: AppColors.primaryDark),
@@ -650,7 +795,7 @@ class _TkwStepState extends State<TkwStep> {
         const SizedBox(height: 18),
         // Booked from an earlier link to the same home and still to come.
         for (final other in store.visits)
-          if (other.listingId == widget.listingId && other.id != v.id && other.upcoming && other.at > DateTime.now().millisecondsSinceEpoch)
+          if (!Tk2Cloud.on && other.listingId == widget.listingId && other.id != v.id && other.upcoming && other.at > DateTime.now().millisecondsSinceEpoch)
             OnbRow(
               key: ValueKey('other-visit-${other.id}'),
               icon: Icons.event_outlined,
@@ -658,15 +803,19 @@ class _TkwStepState extends State<TkwStep> {
               subtitle: other.code.isEmpty ? null : 'Visit code ${other.code}',
               chevron: false,
             ),
-        // 6. Good to know
-        const Text(
-          'Good to know',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading),
-        ),
-        const SizedBox(height: 4),
-        if (!Tk2Cloud.on) _rule(Icons.phone_in_talk_outlined, 'We call you and the broker 1 hour before the visit.'),
-        _rule(Icons.badge_outlined, Tk2Cloud.on ? 'If the broker adds a gate pass, it appears here.' : 'Gated society? The broker sends your gate pass on WhatsApp before the visit.'),
-        _rule(Icons.directions_walk, 'Please be on time. We wait 15 minutes.'),
+        if (Tk2Cloud.on)
+          OnbBanner(v.fee == 0 ? 'Free visit' : 'Visit fee · ${Tk2Store.money(v.fee)}', kind: 'info', icon: Icons.receipt_long_outlined),
+        if (v.upcoming) ...[
+          // 6. Good to know
+          const Text(
+            'Good to know',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading),
+          ),
+          const SizedBox(height: 4),
+          if (!Tk2Cloud.on) _rule(Icons.phone_in_talk_outlined, 'We call you and the broker 1 hour before the visit.'),
+          _rule(Icons.badge_outlined, Tk2Cloud.on ? 'If the broker adds a gate pass, it appears here.' : 'Gated society? The broker sends your gate pass on WhatsApp before the visit.'),
+          _rule(Icons.directions_walk, 'Please be on time. We wait 15 minutes.'),
+        ],
         if (!done && v.upcoming) ...[
           const SizedBox(height: 8),
           if (v.underReview)

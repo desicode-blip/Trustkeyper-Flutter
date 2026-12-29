@@ -9,7 +9,7 @@ from backend.domain.payments.live_recovery import reconcile
 from backend.domain.payments.live_visits import LiveVisits
 from backend.domain.payments.visit_payments import VisitPaymentError
 from backend.infrastructure.payments.visit_live_provider import LiveVisitProvider
-from test_visit_payments import Store, Provider, NOW, AUTH, BROKER, DATA, signed
+from unit.test_visit_payments import Store, Provider, NOW, AUTH, BROKER, DATA, signed
 from types import SimpleNamespace
 
 
@@ -349,3 +349,156 @@ async def test_broker_lock_applies_to_free_links_and_direct_calls(live, change):
             await operation(auth, payload)
     assert not live.provider.sent
     assert not any(path.startswith("tkLiveVisitSlots/") for path in rows)
+
+
+async def test_declined_callback_open_link_recovers_only_for_payer(live):
+    x = live
+    listing = {"listingId": "home", "title": "Original property", "fee": 10}
+    await x.service.publish(BROKER, listing)
+    order = await x.service.begin(AUTH, request(10))
+    ref = order["id"]
+    x.provider.capture(order, fee=24, tax=4)
+    with pytest.raises(VisitPaymentError, match="signature"):
+        await x.service.confirm(AUTH, {"paymentId": ref, "gatewayPaymentId": "pay_Synthetic01",
+                                       "signature": "invalid"})
+
+    async def open_checkout(tx, key, now):
+        payment = await tx.get("tk2VisitPayments/" + ref)
+        return payment["listingId"] == key and payment["state"] == "ready" and payment["at"] > now
+
+    x.store.open_checkout = open_checkout
+    with pytest.raises(FinanceError, match="checkout"):
+        await x.service.publish(BROKER, dict(listing, active=False))
+    with pytest.raises(VisitPaymentError):
+        await x.service.status(BROKER, {"paymentId": ref})
+    assert "tk2Visits/" + ref not in x.store.rows
+    recovered = await x.service.status(AUTH, {"paymentId": ref})
+    assert recovered["visit"]["status"] == "booked"
+    assert recovered["visit"]["code"] == "4821"
+    await x.service.publish(BROKER, dict(listing, active=False))
+    visit = x.store.rows["tk2Visits/" + ref]
+
+    async def history(uid, broker):
+        return [(ref, visit), ("foreign", {**visit, "brokerUid": "other", "customerUid": "other"})]
+
+    x.store.history = history
+    for auth in (BROKER, AUTH):
+        items = (await x.service.history(auth, {"broker": auth == BROKER}))["visits"]
+        assert len(items) == 1 and items[0]["title"] == listing["title"]
+        assert items[0]["listingId"] == "home" and "code" not in items[0]
+    assert "code" not in await x.service.receipt(BROKER, {"visitId": ref})
+    assert not x.provider.sent
+    x.clock[0] = DATA["at"]
+    await x.service.complete(BROKER, {"visitId": ref, "code": recovered["visit"]["code"]})
+    assert await reconcile(x.service, ref) == "processed"
+    assert [row["amount"] for row in x.provider.sent] == [950]
+    assert "code" not in (await x.service.status(AUTH, {"paymentId": ref}))["visit"]
+
+
+async def test_late_capture_on_closed_link_never_issues_a_visit_code(live):
+    order = await live.service.begin(AUTH, request())
+    live.store.rows["tk2Listings/home"]["active"] = False
+    live.provider.capture(order)
+    visit = (await live.service.status(AUTH, {"paymentId": order["id"]}))["visit"]
+    assert visit["status"] == "cancelled" and "code" not in visit
+    assert "tk2Visits/" + order["id"] + "/secret/code" not in live.store.rows
+    assert not live.provider.sent
+
+
+@pytest.mark.parametrize("description", [
+    "Insufficient balance",
+    "Your account does not have enough balance to carry out the refund operation.",
+    "Your account does not have sufficient balance to instantly refund this payment.",
+])
+async def test_refund_failure_has_safe_diagnostics(caplog, description):
+    from backend.domain.payments.visit_payments import RefundBalanceLow
+    from backend.infrastructure.payments.visit_transport import VisitTransport
+
+    async def failed(url, options):
+        return {"ok": False, "status": 400, "json": lambda: {
+            "error": {"description": description + " private_example"}}}
+
+    provider = VisitTransport()
+    provider.fetcher = failed
+    provider.key_id = provider.key_secret = "private_example"
+    with pytest.raises(RefundBalanceLow):
+        await provider.create_refund("pay_private_example", 1000, "vr_private_example")
+    assert "insufficient_balance" in caplog.text and "private_example" not in caplog.text
+
+
+@pytest.mark.parametrize("scenario,amount,share", [
+    ("late_capture", 1000, 0), ("broker", 1000, 0), ("tenant", 100, 500)])
+async def test_low_balance_then_funded_recovery(live, scenario, amount, share):
+    from backend.domain.payments.visit_payments import RefundBalanceLow
+
+    live.store.rows["tk2Listings/home"]["fee"] = 10
+    order = await live.service.begin(AUTH, request(10))
+    ref = order["id"]
+    if scenario == "late_capture":
+        await live.service.abandon(AUTH, {"requestId": DATA["requestId"]})
+    live.provider.capture(order, fee=24, tax=4)
+    requests = []
+    submit = live.provider.create_refund
+
+    async def low_balance(pid, paise, key):
+        requests.append((pid, paise, key))
+        if len(requests) <= 2:
+            raise RefundBalanceLow()
+        return await submit(pid, paise, key)
+
+    live.provider.create_refund = low_balance
+    await live.service.status(AUTH, {"paymentId": ref})
+    if scenario != "late_capture":
+        actor, action = (AUTH, "customerCancelled") if share else (BROKER, "cancelled")
+        await live.service.cancel(actor, {"visitId": ref, "status": action})
+    queue = "tkLiveVisitQueue/" + ref
+    visit = "tk2Visits/" + ref
+    assert live.store.rows[visit]["refundIssue"] == "insufficient_balance"
+    assert not live.store.rows[visit].get("refundId")
+    live.store.rows[queue]["attempts"] = 6
+    live.clock[0] = live.store.rows[queue]["dueAtMs"]
+    assert await reconcile(live.service, ref) == "waiting"
+    due = live.store.rows[queue]["dueAtMs"]
+    assert due == live.store.rows[visit]["refundCheckAtMs"] == live.clock[0] + 600000
+    assert not live.provider.sent and not live.provider.refunds
+    live.clock[0] = due - 1
+    assert await reconcile(live.service, ref) is None
+    live.clock[0] = due
+    await asyncio.gather(*(reconcile(live.service, ref) for _ in range(3)))
+    await reconcile(live.service, ref)
+    assert requests == [("pay_Synthetic01", amount, "vr_" + ref)] * 3
+    assert live.provider.refund_posts == 1
+    assert live.store.rows[visit]["refundStatus"] == "processed"
+    assert not live.store.rows[visit]["refundIssue"]
+    assert [t["amount"] for t in live.provider.sent] == ([share] if share else [])
+    assert live.store.rows.get("tkLivePenalties/broker", {}).get("waivers", 0) == int(scenario == "broker")
+
+
+@pytest.mark.parametrize("fee", [0, 137])
+async def test_shared_property_uses_real_listing_and_protects_its_fields(live, fee):
+    home = live.store.rows["tk2Listings/home"]
+    home.update(id="home", t="Two bedroom flat", fee=fee, vd="all", ph=[])
+    with pytest.raises(FinanceError, match="Manage this listing"):
+        await live.service.publish(BROKER, {"listingId": "home", "fee": 20, "title": "Old workflow"})
+    assert home["fee"] == fee and "title" not in home
+    if fee:
+        ref = await capture(live)
+    else:
+        booking = await live.service.begin(AUTH, request(0))
+        assert booking["state"] == "free" and booking["visit"]["code"]
+        ref = booking["id"]
+    row = live.store.rows["tk2Visits/" + ref]
+    assert row["listingTitle"] == home["t"] and row["listingId"] == "home"
+    assert row["brokerUid"] == BROKER["uid"] and row["fee"] == fee
+    assert not live.provider.sent
+
+
+async def test_shared_property_off_market_or_closed_slot_never_starts_checkout(live):
+    home = live.store.rows["tk2Listings/home"]
+    home.update(id="home", t="Home", active=False)
+    with pytest.raises(FinanceError, match="no longer available"):
+        await live.service.begin(AUTH, request())
+    home.update(active=True, vf=23, vt=23)
+    with pytest.raises(VisitPaymentError):
+        await live.service.begin(AUTH, request())
+    assert not any(path.startswith("tk2VisitPayments/") for path in live.store.rows)
