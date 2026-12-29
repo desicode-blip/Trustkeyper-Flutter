@@ -2,7 +2,40 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "TrustKeyper Flutter",
+      "name": "TrustKeyper — broker demo (Chrome, local data)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/flutter_app",
+      "deviceId": "chrome",
+      "program": "lib/main_tk2.dart"
+    },
+    {
+      "name": "TrustKeyper — iOS staging (tk2 scheme)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/flutter_app",
+      "program": "lib/main_tk2.dart",
+      "toolArgs": ["--flavor", "tk2"]
+    },
+    {
+      "name": "TrustKeyper — Android staging (select a test device)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/flutter_app",
+      "program": "lib/main_tk2.dart",
+      "toolArgs": ["--dart-define=TK2_NATIVE=true", "--dart-define-from-file=tk2_cloud.json"]
+    },
+    {
+      "name": "TrustKeyper — owner and tenant web (staging)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/flutter_app",
+      "deviceId": "chrome",
+      "program": "lib/main_tk2_web.dart",
+      "toolArgs": ["--dart-define-from-file=tk2_cloud.json"]
+    },
+    {
+      "name": "TrustKeyper — PRODUCTION (live accounts and payments)",
       "type": "dart",
       "request": "launch",
       "cwd": "${workspaceFolder}/apps/flutter_app",

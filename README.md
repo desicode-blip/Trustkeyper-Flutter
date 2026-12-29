@@ -1,6 +1,14 @@
 # TrustKeyper — Flutter + Firebase / Python
 
-## Staging testing
+## Current handoff for Aman
+
+Start with [the build 72 handoff](docs/staging-access.md). Pull `staging` for
+the editable Flutter, Python, website and database sources. The signed
+production bundle is attached to the [repository's draft releases](https://github.com/desicode-blip/Trustkeyper-Flutter/releases)
+for collaborators with write access. Look for **TrustKeyper 2.0.0 (72)**.
+Use staging or the broker demo for development.
+
+## Earlier staging testing
 
 The complete Python backend, Test payments and owner/broker payout integration are on `staging`.
 [Download the signed TrustKeyper Android APK 2.0.0+49](https://github.com/desicode-blip/Trustkeyper-Flutter/releases/download/staging-finance-2.0.0-49-ca90cbe/TrustKeyper-staging-2.0.0%2B49.apk) or open
@@ -28,7 +36,7 @@ open apps/flutter_app/ios/Runner.xcworkspace
 
 The script compiles the simulator app. Select the shared `tk2` scheme and your Apple signing team for a signed device run. Follow
 [the complete Mac/iOS guide](docs/ios-macos-setup.md), including the staging
-Firebase plist and one-time APNs configuration. Version 2.0.0+49 uses the same Dart
+Firebase plist and one-time APNs configuration. Both platforms use the same Dart
 screens, fonts, workflows and Firebase backend as Android. Native build/device
 acceptance is still required; Windows cannot certify an iPhone build.
 
@@ -51,10 +59,10 @@ Firebase CLI to PATH. From the project root:
 ```powershell
 npm run setup:backend
 npm run setup:flutter
-npm run dev:mobile
+npm run dev:ui-test
 ```
 
-`npm run dev:web` opens the normal Firebase-connected web app. Production
+`npm run dev:mobile` and `npm run dev:web` use the production entry point. Production
 configuration targets Firebase project `trustkeyper`; do not experiment on
 customer records. `npm run dev:ui-test` instead launches synthetic offline
 fixtures under the separate Android package `com.trustkeyper.mobile.uitest`.

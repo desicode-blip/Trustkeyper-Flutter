@@ -50,10 +50,19 @@ enter the full phone number including `+` and the country calling code.
 This scheme uses the Firebase reCAPTCHA fallback. Silent verification via APNs
 requires setup in the staging Firebase project for the existing bundle ID.
 
+## Android and web staging setup
+
+With the Firebase CLI signed in to an account with staging access, run
+`python3 scripts/prepare-staging-clients.py` from the repository root. This
+generates the ignored `apps/flutter_app/tk2_cloud.json` with the existing
+Android and web client settings. Rerunning validates the file without
+replacing local changes. For editing and debug builds use the staging
+launch profiles in the root workspace. Release signing is separate.
+
 ## Android App Bundle
 
 Keep the verified upload key in the private signing directory or point
-`TRUSTKEYPER_SIGNING_CREDENTIALS_FILE` to it. Copy
+`TRUSTKEYPER_SIGNING_CREDENTIALS_FILE` to it. For manual setup only, copy
 `apps/flutter_app/tk2_cloud.example.json` to the ignored `tk2_cloud.json` and use
 the staging Firebase app settings. Get the Android client config for
 `com.trustkeyper.mobile` from the staging Firebase project. Set
