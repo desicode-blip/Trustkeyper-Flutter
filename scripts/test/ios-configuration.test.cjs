@@ -26,6 +26,28 @@ test('Runner cannot inherit the staging entry point or flavor', () => {
     content => content.replace('FLAVOR =', 'FLAVOR = tk2'))), /staging flavor/);
 });
 
+test('a Runner launch accidentally set to staging fails even if the plist is correct', () => {
+  const scheme = 'apps/flutter_app/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme';
+  assert.throws(() => checkIosConfiguration(mutate(scheme, content =>
+    content.replace(/(<LaunchAction[^>]*buildConfiguration = ")Debug"/, '$1Debug-tk2"'))),
+  /Runner Launch must use the production Debug/);
+});
+
+test('the primary mobile profile uses the release entry point without test flags', () => {
+  const { configurations } = JSON.parse(fs.readFileSync(path.join(root, '.vscode/launch.json'), 'utf8'));
+  const [live] = configurations;
+  assert.match(live.name, /LIVE mobile/);
+  assert.equal(live.cwd, '${workspaceFolder}/apps/flutter_app');
+  assert.equal(live.program, 'lib/main.dart');
+  assert.equal(live.deviceId, undefined);
+  assert.equal(live.toolArgs, undefined);
+  assert.equal(live.args, undefined);
+  for (const profile of configurations.slice(1)) {
+    assert.notEqual(profile.program, live.program);
+    assert.match(profile.name, /test|demo/i);
+  }
+});
+
 test('a staging callback from the other Firebase iOS app fails preflight', () => {
   assert.throws(() => checkIosConfiguration(mutate('apps/flutter_app/ios/Flutter/TK2.xcconfig',
     content => content.replace('app-1-882743913919-ios-0e6387885a884e92d4c50a', 'app-1-882743913919-ios-a8c6b642121dd325d4c50a'))), /callback must match/);

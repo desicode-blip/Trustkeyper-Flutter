@@ -2,7 +2,14 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "TrustKeyper — broker demo (Chrome, local data)",
+      "name": "TrustKeyper — LIVE mobile (Runner / Android, real accounts and visit payments)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/flutter_app",
+      "program": "lib/main.dart"
+    },
+    {
+      "name": "TrustKeyper — DEMO only (Chrome, local data)",
       "type": "dart",
       "request": "launch",
       "cwd": "${workspaceFolder}/apps/flutter_app",
@@ -10,7 +17,7 @@
       "program": "lib/main_tk2.dart"
     },
     {
-      "name": "TrustKeyper — iOS staging (tk2 scheme)",
+      "name": "TrustKeyper — TEST iOS (tk2 staging, no live payments)",
       "type": "dart",
       "request": "launch",
       "cwd": "${workspaceFolder}/apps/flutter_app",
@@ -18,7 +25,7 @@
       "toolArgs": ["--flavor", "tk2"]
     },
     {
-      "name": "TrustKeyper — Android staging (select a test device)",
+      "name": "TrustKeyper — TEST Android (staging, separate test device)",
       "type": "dart",
       "request": "launch",
       "cwd": "${workspaceFolder}/apps/flutter_app",
@@ -26,20 +33,13 @@
       "toolArgs": ["--dart-define=TK2_NATIVE=true", "--dart-define-from-file=tk2_cloud.json"]
     },
     {
-      "name": "TrustKeyper — owner and tenant web (staging)",
+      "name": "TrustKeyper — TEST owner and tenant web (staging)",
       "type": "dart",
       "request": "launch",
       "cwd": "${workspaceFolder}/apps/flutter_app",
       "deviceId": "chrome",
       "program": "lib/main_tk2_web.dart",
       "toolArgs": ["--dart-define-from-file=tk2_cloud.json"]
-    },
-    {
-      "name": "TrustKeyper — PRODUCTION (live accounts and payments)",
-      "type": "dart",
-      "request": "launch",
-      "cwd": "${workspaceFolder}/apps/flutter_app",
-      "program": "lib/main.dart"
     },
     {
       "name": "TrustKeyper Offline UI Test",

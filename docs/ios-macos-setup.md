@@ -1,6 +1,10 @@
 # Run the same TrustKeyper app on your Mac and iPhone
 
-For staging development, use the shared `tk2` scheme and
+**For Aman's current broker app**, use [the live mobile guide](aman-live-mobile.md).
+Run `bash scripts/run-live-ios.sh` with one simulator open for hot reload.
+Choose **Runner** in Xcode for the production app. It uses real accounts.
+
+For isolated test payments, use the shared `tk2` scheme and
 `trustkeyper-app-staging` configuration in [Aman's staging setup](staging-access.md).
 The [configuration mismatch is fixed](ios-staging-configuration-fix.md).
 `bash scripts/build-ios-staging.sh` prepares and compiles the simulator app
@@ -13,7 +17,7 @@ validation, repositories and workflows. Staging connects both to Firebase
 project `trustkeyper-app-staging`; Android uses `com.trustkeyper.mobile` and
 the existing iOS staging identity is `com.trustkeyper.tk2`. Both reach the same
 staging UID/records. The original Runner target separately retains its existing
-production configuration. Use the staging scheme for this handoff; no new
+production configuration. For test builds, no new
 Firebase/Apple app registration is required.
 Native permission prompts, camera/file pickers and keyboards follow their OS.
 
@@ -30,8 +34,6 @@ the production configuration. See [production visits](live-visit-release.md).
 After the Mac prerequisites below, run these from a clean checkout.
 
 ```bash
-git switch staging
-git pull --ff-only origin staging
 bash scripts/build-ios-production.sh device
 open apps/flutter_app/ios/Runner.xcworkspace
 ```
@@ -70,7 +72,7 @@ The resolved Firebase Apple SDK 12.19.0 uses the current Apple toolchain;
 see the [Firebase release requirements](https://firebase.google.com/support/release-notes/ios)
 and [Flutter iOS setup](https://docs.flutter.dev/platform-integration/ios/setup).
 
-## 2. Clone and prepare
+## 2. Clone and prepare for isolated staging tests
 
 ```bash
 git clone --branch staging https://github.com/desicode-blip/Trustkeyper-Flutter.git
@@ -93,7 +95,7 @@ Swift-package references have been removed. Commit the real `Podfile.lock` and
 `Gemfile.lock` after the first successful Mac dependency install. Do not invent
 native lockfile versions or delete lockfiles routinely to resolve a build.
 
-## 3. Select Apple's signing team
+## 3. Select Apple's signing team for staging
 
 In Xcode Settings → Accounts, sign in to the authorised Apple Developer account.
 Select Runner target → Signing & Capabilities → choose the company's Team and
@@ -107,7 +109,7 @@ allow those capabilities. A paid Apple Developer team is needed for the full
 capability set and distribution. No team ID, certificate or private Apple key
 has been guessed or committed. Simulator builds do not require device signing.
 
-## 4. Finish APNs once for real phone OTP and push
+## 4. Finish staging APNs once for real phone OTP and push
 
 In the Apple Developer account, create/reuse an APNs authentication key for the
 company's team. In Firebase → `trustkeyper-app-staging` → Project settings →

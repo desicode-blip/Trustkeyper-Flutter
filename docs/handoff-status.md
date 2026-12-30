@@ -1,5 +1,11 @@
 # Handoff Reconciliation
 
+## Current broker workspace for Aman
+
+Use [the live mobile launch instructions](aman-live-mobile.md) when editing
+the real broker experience on the Git branch `staging`. The **tk2** scheme
+described in earlier handoffs connects to a separate Test environment.
+
 ## TrustKeyper 2.0.0 (72) for Aman
 
 Pull `staging` with `git pull --ff-only origin staging` on a clean staging checkout.

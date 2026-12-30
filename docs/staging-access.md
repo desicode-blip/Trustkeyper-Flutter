@@ -1,5 +1,9 @@
 # Staging access for Aman
 
+**Editing the app used by real brokers?** Follow [the live mobile guide](aman-live-mobile.md)
+on this same Git branch. Use **Runner** and `lib/main.dart`. The demo and
+Firebase staging instructions below intentionally omit the live broker flow.
+
 The complete project is on the [`staging` branch](https://github.com/desicode-blip/Trustkeyper-Flutter/tree/staging), including Flutter, the Python Firebase backend, the Python website API, database policies/indexes, tests and documentation.
 
 For fee deductions, Test access and how each remaining item is obtained/generated,

@@ -2,11 +2,19 @@
 
 ## Current handoff for Aman
 
-Start with [the build 72 handoff](docs/staging-access.md). Pull `staging` for
-the editable Flutter, Python, website and database sources. The signed
+**For the app used by real brokers, follow [Aman's live mobile guide](docs/aman-live-mobile.md).**
+The Git branch is `staging`. The production mobile app uses `lib/main.dart`,
+the **Runner** scheme and Firebase `trustkeyper`. The **tk2** scheme and
+the Chrome demo intentionally show different workflows.
+
+On a prepared Mac, open one iPhone simulator and run `bash scripts/run-live-ios.sh`
+from the repository root. This uses real accounts and live visit checkout.
+Use **TEST** for simulated payments and avoid real customer records while editing.
+
+[Build 72 and the editable project](docs/staging-access.md) covers the
+Flutter, Python, website and database sources. The signed
 production bundle is attached to the [repository's draft releases](https://github.com/desicode-blip/Trustkeyper-Flutter/releases)
 for collaborators with write access. Look for **TrustKeyper 2.0.0 (72)**.
-Use staging or the broker demo for development.
 
 ## Earlier staging testing
 
@@ -20,7 +28,7 @@ deductions, generated/provider items, Test access, the Live checklist and the
 iOS compile steps. Normal provider fees are deducted through the
 merchant balance; no separate manual fee settlement by Aman is required.
 
-## Start on a Mac / iPhone
+## Separate Mac / iPhone setup for TEST payments only
 
 The [staging plist/bundle mismatch is fixed](docs/ios-staging-configuration-fix.md).
 The setup selects the existing staging iOS app and repairs an old local plist

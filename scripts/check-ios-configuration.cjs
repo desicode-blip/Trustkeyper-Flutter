@@ -36,6 +36,11 @@ function checkIosConfiguration(read = readSource) {
     assert.match(original[0].body, /CODE_SIGN_ENTITLEMENTS = Runner\/Runner\.entitlements;/, 'Every original configuration needs its entitlements.');
   }
   const legacySettings = read(`${prefix}/ios/Flutter/TrustKeyper.xcconfig`);
+  const runner = read(`${prefix}/ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme`);
+  for (const [action, mode] of Object.entries({ Launch: 'Debug', Profile: 'Profile', Archive: 'Release' })) {
+    assert.match(runner, new RegExp(`<${action}Action[^>]*buildConfiguration\\s*=\\s*"${mode}"`),
+      `Runner ${action} must use the production ${mode} configuration.`);
+  }
   assert.match(legacySettings, /^FLAVOR =[ \t]*$/m, 'Runner must clear the previous staging flavor.');
   assert.match(legacySettings, /^FLUTTER_TARGET = lib\/main\.dart$/m, 'Runner must use the production entry point.');
   for (const mode of ['Debug', 'Profile', 'Release']) {

@@ -6,6 +6,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   printf '%s\n' 'Usage: bash scripts/build-ios-staging.sh [simulator|device]' >&2
   exit 1
 }
+echo 'TEST payments only. For the current LIVE mobile app use bash scripts/run-live-ios.sh instead.'
 bash "$root/scripts/bootstrap-macos.sh" tk2
 cd "$root/apps/flutter_app"
 if [[ "${1:-simulator}" == simulator ]]; then

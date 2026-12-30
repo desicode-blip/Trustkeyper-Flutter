@@ -1,6 +1,10 @@
 # TrustKeyper staging mobile builds
 
-The broker app uses `apps/flutter_app/lib/main_tk2.dart` on both platforms.
+For the production broker experience on this branch, use
+[Runner and lib/main.dart](aman-live-mobile.md). The instructions here
+are for TEST payments only.
+
+The staging broker app uses `apps/flutter_app/lib/main_tk2.dart` on both platforms.
 On iOS the `tk2` flavor retains the existing bundle ID `com.trustkeyper.tk2`
 and displays **TrustKeyper**; Android uses `com.trustkeyper.mobile`.
 It uses `trustkeyper-app-staging` and the staging website for owner and tenant
