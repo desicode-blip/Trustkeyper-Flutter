@@ -28,8 +28,9 @@ def test_original_manifest_resource_settings_and_action_routes():
     from backend.api.visit_payments import ENDPOINTS as visit_endpoints
     from backend.api.finance import ENDPOINTS as finance_endpoints
     from backend.api.admin_portal import ENDPOINTS as admin_endpoints
+    from backend.api.direct_rent import ENDPOINTS as rent_endpoints
     assert set(registered) == (set(baseline) | set(visit_endpoints) | set(finance_endpoints) |
-                               set(admin_endpoints) | {"tk2RegisterReminders", "tk2SendReminders"})
+                               set(admin_endpoints) | set(rent_endpoints) | {"tk2RegisterReminders", "tk2SendReminders"})
     assert registered["tk2SendReminders"].settings["schedule"] == "every 1 minutes"
     assert "invoker" not in registered["tk2SendReminders"].settings
     for name, expected in baseline.items():

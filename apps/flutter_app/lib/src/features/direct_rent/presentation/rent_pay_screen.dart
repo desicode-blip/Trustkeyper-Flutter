@@ -1,0 +1,582 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/primary_button.dart';
+import '../../broker/presentation/onboarding_widgets.dart';
+import '../data/direct_rent.dart';
+import '../data/upi_launch.dart';
+
+/// Pays one rent month to one owner. The payment is written down on the server
+/// before any UPI app opens, and the tenant says afterwards what happened.
+class RentPayScreen extends StatefulWidget {
+  const RentPayScreen({
+    required this.gateway,
+    required this.invoice,
+    this.dailyLimitPaise = 0,
+    this.launcher = const UpiLauncher(),
+    super.key,
+  });
+  final RentGateway gateway;
+  final RentData invoice;
+  final int dailyLimitPaise;
+  final UpiLauncher launcher;
+
+  @override
+  State<RentPayScreen> createState() => _RentPayScreenState();
+}
+
+class _RentPayScreenState extends State<RentPayScreen> {
+  final typedAmount = TextEditingController(), reference = TextEditingController();
+  final scroll = ScrollController();
+  String request = rentRequestId();
+  List<UpiApp>? apps;
+  late int amount = _firstAmount;
+
+  /// The payment already started, or null.
+  RentData? attempt;
+  String? error, notice, amountError;
+  bool busy = false, asking = false, qr = false, checkedChange = false;
+  bool changing = false, sent = false;
+
+  RentData get invoice => widget.invoice;
+  bool get bank => invoice.child('payTo').text('type') == 'bank';
+  bool get prefilled => invoice.child('payTo').flag('prefilled');
+  int get left => invoice.amount('leftPaise');
+  bool get changed => invoice.amount('payeeChangedAtMs') > 0;
+  int get _firstAmount {
+    final left = widget.invoice.amount('leftPaise'), limit = widget.dailyLimitPaise;
+    return !bank && limit > 0 && left > limit ? limit : left;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final open = invoice.text('openAttemptId');
+    if (open.isNotEmpty) {
+      attempt = invoice.rows('attempts').where((row) => row.text('id') == open).firstOrNull;
+      if (attempt != null) {
+        amount = attempt!.amount('amountPaise');
+        asking = true;
+      }
+    }
+    widget.launcher.apps().then((found) {
+      if (mounted) setState(() => apps = found);
+    });
+  }
+
+  /// What changed is always at the top, also when the page was scrolled down.
+  void top() {
+    if (scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    typedAmount.dispose();
+    reference.dispose();
+    super.dispose();
+  }
+
+  Future<void> run(Future<void> Function() work) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+      notice = null;
+    });
+    try {
+      await work();
+    } catch (failure) {
+      if (mounted) {
+        setState(
+          () => error = failure is RentFailure
+              ? failure.message
+              : 'No connection. Check the payment status before you pay again.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        top();
+      }
+    }
+  }
+
+  void ask() {
+    setState(() => asking = true);
+    top();
+  }
+
+  /// Same request until it is answered, so a second tap never makes a second payment.
+  Future<RentData> start(String method, [String app = '']) async {
+    final row = await widget.gateway.call('Begin', {
+      'invoiceId': invoice.text('id'),
+      'amountPaise': amount,
+      'payeeMark': invoice.child('payTo').text('mark'),
+      'method': method,
+      'app': app,
+      'requestId': request,
+    });
+    if (row.text('state') != 'initiated') {
+      throw const RentFailure('This payment was already answered. Go back and open the rent again.');
+    }
+    if (mounted) setState(() => attempt = row);
+    return row;
+  }
+
+  Future<void> openApp(UpiApp app) => run(() async {
+    final row = await start('upi_app', app.id);
+    final opened = await widget.launcher.open(app, row.text('link'));
+    if (!mounted) return;
+    setState(() {
+      asking = true;
+      if (!opened) {
+        asking = false;
+        notice =
+            '${app.id == 'any' ? 'No UPI app' : app.name} opened. No money moved. Use the QR code or copy the UPI ID.';
+      }
+    });
+  });
+
+  Future<void> showQr() => run(() async {
+    await start('upi_qr');
+    if (mounted) setState(() => qr = true);
+  });
+
+  Future<void> copy(String text, String said, {String? method}) =>
+      run(() async {
+        if (method != null) await start(method);
+        await Clipboard.setData(ClipboardData(text: text));
+        if (mounted) setState(() => notice = said);
+      });
+
+  Future<void> answer(String outcome) => run(() async {
+    final row = await widget.gateway.call('Report', {
+      'attemptId': attempt!.text('id'),
+      'outcome': outcome,
+      if (outcome == 'paid' && reference.text.trim().isNotEmpty)
+        'bankReference': reference.text.trim(),
+    });
+    if (!mounted) return;
+    setState(() {
+      if (outcome == 'paid') {
+        attempt = row;
+        sent = true;
+      } else {
+        attempt = null;
+        request = rentRequestId();
+        asking = qr = false;
+        notice = outcome == 'failed'
+            ? 'Marked as failed. If money left your bank, do not pay again. Wait for your bank to return it, or tell us it went through.'
+            : 'Payment cancelled. You can try again.';
+      }
+    });
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            _header(context),
+            Expanded(
+              child: ListView(
+                controller: scroll,
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                children: [
+                  if (busy) const LinearProgressIndicator(),
+                  if (error != null) ...[
+                    OnbBanner(error!, kind: 'need', icon: Icons.error_outline),
+                    const SizedBox(height: 14),
+                  ],
+                  if (notice != null) ...[
+                    OnbBanner(notice!, kind: 'info', icon: Icons.info_outline),
+                    const SizedBox(height: 14),
+                  ],
+                  if (sent)
+                    ..._sent(context)
+                  else if (asking)
+                    ..._question()
+                  else
+                    ..._ways(),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+  );
+
+  Widget _header(BuildContext context) => Container(
+    width: double.infinity,
+    color: AppColors.primary,
+    padding: EdgeInsets.fromLTRB(
+      12,
+      MediaQuery.paddingOf(context).top + 8,
+      24,
+      22,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              onPressed: () => Navigator.of(context).maybePop(sent),
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+            ),
+            const Expanded(
+              child: Text(
+                'Pay rent',
+                style: TextStyle(fontSize: 18, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                rentMoney(amount),
+                style: const TextStyle(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              Text(
+                'Rent for ${rentMonth(invoice.text('month'))}\n${invoice.text('title')}',
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 23 / 16,
+                  color: Colors.white,
+                ),
+              ),
+              if (amount != left && attempt == null)
+                Text(
+                  'Part of ${rentMoney(left)} left to pay',
+                  style: const TextStyle(fontSize: 14.5, color: Colors.white),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _recipient() {
+    final to = invoice.child('payTo');
+    return OnbCard(
+      child: Column(
+        children: [
+          OnbKeyValue('Goes to', to.text('name')),
+          if (bank) ...[
+            OnbKeyValue('Account', to.child('bank').text('number')),
+            OnbKeyValue('IFSC', to.child('bank').text('ifsc')),
+          ] else
+            OnbKeyValue('UPI ID', to.text('upiId')),
+          const OnbKeyValue('Checked by', 'TrustKeyper office', last: true),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _ways() {
+    final blocked = busy || changed && !checkedChange;
+    final phone = widget.launcher.isPhone;
+    final list = apps ?? const <UpiApp>[];
+    return [
+      if (changed) ...[
+        OnbBanner(
+          "The owner's payment details changed on ${rentTime(invoice.amount('payeeChangedAtMs'))}. Check the name below. If you are not sure, call the owner first.",
+          kind: 'wait',
+          icon: Icons.swap_horiz,
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: checkedChange,
+          onChanged: (value) => setState(() => checkedChange = value == true),
+          title: const Text('I checked the new name'),
+        ),
+        const SizedBox(height: 8),
+      ],
+      _recipient(),
+      const SizedBox(height: 16),
+      if (qr && attempt != null) ...[
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: QrImageView(
+              data: attempt!.text('link'),
+              size: 220,
+              semanticsLabel: 'UPI QR code',
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Scan this with a UPI app on another phone. The amount and the reference are inside.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 15, height: 21 / 15, color: AppColors.muted),
+        ),
+        const SizedBox(height: 16),
+        PrimaryButton(
+          label: 'I have paid',
+          onPressed: busy ? null : ask,
+        ),
+      ] else if (bank) ...[
+        PrimaryButton(
+          label: 'Copy account number',
+          icon: Icons.copy,
+          iconBeforeLabel: true,
+          onPressed: blocked
+              ? null
+              : () => copy(
+                  invoice.child('payTo').child('bank').text('number'),
+                  'Account number copied. Open your bank app and send ${rentMoney(amount)}.',
+                  method: 'bank',
+                ),
+        ),
+        const SizedBox(height: 8),
+        _small(
+          'Copy IFSC code',
+          Icons.copy,
+          blocked
+              ? null
+              : () => copy(
+                  invoice.child('payTo').child('bank').text('ifsc'),
+                  'IFSC code copied.',
+                ),
+        ),
+      ] else ...[
+        if (prefilled && phone) ...[
+          if (list.length == 1 && widget.launcher.isAndroid)
+            PrimaryButton(
+              label: 'Pay Rent via UPI',
+              icon: Icons.chevron_right,
+              onPressed: blocked ? null : () => openApp(list.single),
+            )
+          else if (list.isNotEmpty) ...[
+            const Text(
+              'Pay Rent via UPI',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: AppColors.heading,
+              ),
+            ),
+            for (final app in list)
+              OnbRow(
+                icon: Icons.account_balance_wallet_outlined,
+                title: app.name,
+                onTap: blocked ? null : () => openApp(app),
+              ),
+          ] else if (apps != null)
+            const OnbBanner(
+              'We did not find a UPI app on this phone. Use the QR code or copy the UPI ID.',
+              kind: 'wait',
+              icon: Icons.info_outline,
+            ),
+          const SizedBox(height: 8),
+          const Text(
+            'Your UPI app opens with everything filled in. Check the name there, then enter your PIN only in that app.',
+            style: TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted),
+          ),
+          const SizedBox(height: 12),
+        ] else if (!prefilled) ...[
+          PrimaryButton(
+            label: 'Copy UPI ID',
+            icon: Icons.copy,
+            iconBeforeLabel: true,
+            onPressed: blocked
+                ? null
+                : () => copy(
+                    invoice.child('payTo').text('upiId'),
+                    'UPI ID copied. Open your UPI app, paste it and send ${rentMoney(amount)}.',
+                    method: 'upi_copy',
+                  ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            "This is a personal UPI ID. UPI apps do not let other apps fill in a payment to it, so paste the UPI ID in your UPI app.",
+            style: TextStyle(fontSize: 14.5, height: 20 / 14.5, color: AppColors.muted),
+          ),
+          const SizedBox(height: 12),
+        ],
+        _small('Show QR code', Icons.qr_code_2, blocked ? null : showQr),
+        if (prefilled)
+          _small(
+            'Copy UPI ID',
+            Icons.copy,
+            blocked
+                ? null
+                : () => copy(
+                    invoice.child('payTo').text('upiId'),
+                    'UPI ID copied. Open your UPI app, paste it and send ${rentMoney(amount)}.',
+                    method: 'upi_copy',
+                  ),
+          ),
+      ],
+      if (!qr) ...[
+        _small(
+          'Copy the amount',
+          Icons.currency_rupee,
+          blocked
+              ? null
+              : () => copy(
+                  (amount / 100).toStringAsFixed(amount % 100 == 0 ? 0 : 2),
+                  'Amount copied.',
+                ),
+        ),
+        if (attempt != null) ...[
+          const SizedBox(height: 8),
+          PrimaryButton(
+            label: 'I have paid',
+            onPressed: busy ? null : ask,
+          ),
+        ] else
+          _part(),
+      ],
+      const SizedBox(height: 10),
+      if (!bank && widget.dailyLimitPaise > 0 && left > widget.dailyLimitPaise)
+        OnbBanner(
+          'Most banks allow about ${rentMoney(widget.dailyLimitPaise)} a day by UPI, across all your UPI apps. Pay ${rentMoney(widget.dailyLimitPaise)} today and the rest tomorrow, or ask the owner for a bank account.',
+          kind: 'info',
+          icon: Icons.info_outline,
+        ),
+      const SizedBox(height: 10),
+      const Text(
+        'The money goes straight to the owner. TrustKeyper does not receive it and never asks for your PIN or a code.',
+        style: TextStyle(fontSize: 14, height: 20 / 14, color: AppColors.muted),
+      ),
+    ];
+  }
+
+  Widget _small(String label, IconData icon, VoidCallback? tap) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: OutlinedButton.icon(
+      onPressed: tap,
+      icon: Icon(icon, size: 20),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(50),
+        shape: const StadiumBorder(),
+      ),
+    ),
+  );
+
+  Widget _part() => changing
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 6),
+            OnbTextField(
+              key: const ValueKey('rent-amount'),
+              label: 'Amount to pay now',
+              controller: typedAmount,
+              error: amountError,
+              prefix: '₹ ',
+              keyboard: const TextInputType.numberWithOptions(decimal: true),
+            ),
+            TextButton(
+              onPressed: () {
+                final value = rentPaise(typedAmount.text);
+                setState(() {
+                  if (value == null || value > left) {
+                    amountError = 'Write an amount up to ${rentMoney(left)}.';
+                  } else {
+                    amount = value;
+                    changing = false;
+                    amountError = null;
+                    top();
+                  }
+                });
+              },
+              child: const Text('Use this amount'),
+            ),
+          ],
+        )
+      : TextButton(
+          onPressed: busy ? null : () => setState(() => changing = true),
+          child: const Text('Pay only a part now'),
+        );
+
+  List<Widget> _question() => [
+    Text(
+      'Did ${rentMoney(attempt!.amount('amountPaise'))} go through?',
+      style: const TextStyle(
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        color: AppColors.heading,
+      ),
+    ),
+    const SizedBox(height: 6),
+    const Text(
+      'Look in your UPI or bank app first. If it says pending, wait and come back. Do not pay again.',
+      style: TextStyle(fontSize: 15.5, height: 22 / 15.5, color: AppColors.muted),
+    ),
+    const SizedBox(height: 16),
+    OnbTextField(
+      key: const ValueKey('rent-reference'),
+      label: bank ? 'Bank reference (UTR)' : 'UPI reference, 12 digits',
+      controller: reference,
+    ),
+    const SizedBox(height: 6),
+    const Text(
+      'You can leave this empty. It helps the owner find your money faster.',
+      style: TextStyle(fontSize: 14, color: AppColors.muted),
+    ),
+    const SizedBox(height: 16),
+    PrimaryButton(
+      label: 'Yes, it went through',
+      loading: busy,
+      onPressed: busy ? null : () => answer('paid'),
+    ),
+    const SizedBox(height: 10),
+    Row(
+      children: [
+        Expanded(child: _small('It failed', Icons.close, busy ? null : () => answer('failed'))),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _small('I did not pay', Icons.undo, busy ? null : () => answer('cancelled')),
+        ),
+      ],
+    ),
+    Center(
+      child: TextButton(
+        onPressed: busy ? null : () => setState(() => asking = false),
+        child: const Text('Show the ways to pay again'),
+      ),
+    ),
+    Center(
+      child: Text(
+        'Our reference: ${attempt!.text('reference')}',
+        style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+      ),
+    ),
+  ];
+
+  List<Widget> _sent(BuildContext context) => [
+    OnbCentered(
+      icon: Icons.hourglass_top,
+      kind: 'wait',
+      title: 'Waiting for the owner',
+      message:
+          '${invoice.text('ownerName')} checks the bank account and confirms ${rentMoney(attempt!.amount('amountPaise'))}. Until then this rent is not marked as paid. Do not pay again.',
+    ),
+    const SizedBox(height: 16),
+    PrimaryButton(label: 'Done', onPressed: () => Navigator.of(context).pop(true)),
+  ];
+}

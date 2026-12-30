@@ -55,11 +55,12 @@ def test_all_original_endpoint_names_and_trigger_kinds_are_preserved():
     from backend.api.finance import ENDPOINTS as finance_endpoints
     from backend.api.admin_portal import ENDPOINTS as admin_endpoints
     from backend.api.reminders import ENDPOINTS as reminders
+    from backend.api.direct_rent import ENDPOINTS as rent_endpoints
     assert set(reminders) == {"tk2RegisterReminders", "tk2SendReminders"}
     assert actual["tk2RegisterReminders"].callableTrigger is not None
     assert actual["tk2SendReminders"].scheduleTrigger is not None
-    assert set(actual) == {item["name"] for item in expected} | set(visit_endpoints) | set(finance_endpoints) | set(admin_endpoints) | set(reminders)
-    assert len(actual) == 89 + len(visit_endpoints) + len(finance_endpoints) + len(admin_endpoints) + len(reminders)
+    assert set(actual) == {item["name"] for item in expected} | set(visit_endpoints) | set(finance_endpoints) | set(admin_endpoints) | set(reminders) | set(rent_endpoints)
+    assert len(actual) == 89 + len(visit_endpoints) + len(finance_endpoints) + len(admin_endpoints) + len(reminders) + len(rent_endpoints)
     for item in expected:
         endpoint = actual[item["name"]]
         assert endpoint.entryPoint == item["name"]

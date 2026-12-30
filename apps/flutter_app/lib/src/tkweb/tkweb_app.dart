@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/presentation/approved_auth_widgets.dart';
+import '../features/direct_rent/data/direct_rent.dart';
+import '../features/direct_rent/presentation/rent_screen.dart';
 import '../features/payments/presentation/finance_screen.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
 import '../tk2/tk2_cloud.dart';
@@ -36,6 +38,7 @@ sealed class TkwStart {
     try {
       if (fragment == 'my-visits' && Tk2Cloud.on) return const TkwOpenVisits();
       if (fragment == 'payments' && Tk2Cloud.on) return const TkwOpenFinance();
+      if (fragment == 'rent' && Tk2Cloud.on && FirebaseRentGateway.available) return const TkwOpenRent();
       // Backend links: #l-<listing id> (tenant), #i-<invite id> (owner).
       final sync = Tk2Store.instance.sync;
       // Either may end with "-<packed name and number>" of the person it was sent to.
@@ -197,6 +200,20 @@ class TkwOpenFinance extends TkwStart {
   const TkwOpenFinance();
 }
 
+class TkwOpenRent extends TkwStart {
+  const TkwOpenRent();
+}
+
+/// Rent paid straight to the owner. Both sides sign in with their phone.
+class TkwRentEntry extends StatelessWidget {
+  const TkwRentEntry({super.key});
+  @override
+  Widget build(BuildContext context) => Tk2Cloud.hasPhoneSession ? const RentScreen() : TkwSignUp(
+    allowEmail: false, subtitle: 'Use the phone number in your rent agreement.',
+    onDone: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const RentScreen())),
+  );
+}
+
 class TkwFinanceEntry extends StatelessWidget {
   const TkwFinanceEntry({super.key});
   @override
@@ -232,6 +249,7 @@ class _TkWebAppState extends State<TkWebApp> {
       TkwTenantForm(brokerName: brokerName, tenantName: tenantName, linkId: linkId, state: state),
     TkwOpenHome(:final gone) => TkwHome(gone: gone),
     TkwOpenFinance() => const TkwFinanceEntry(),
+    TkwOpenRent() => const TkwRentEntry(),
   };
 
   @override
@@ -314,6 +332,7 @@ class TkwHome extends StatelessWidget {
           style: const TextStyle(fontSize: 16, height: 23 / 16, color: AppColors.muted),
         ),
         if (Tk2Cloud.on) const MyVisitsAction(),
+        if (Tk2Cloud.hasPhoneSession) const RentEntry(),
         // Back on the plain address: this person's houses in progress.
         ListenableBuilder(
           listenable: Tk2Store.instance,

@@ -8,6 +8,7 @@ import '../core/routing/app_router.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/approved_navigation.dart';
 import '../core/widgets/primary_button.dart';
+import '../features/direct_rent/presentation/rent_preview.dart';
 import '../features/account/presentation/account_screens.dart';
 import '../features/auth/presentation/approved_auth_widgets.dart';
 import '../features/auth/presentation/auth_screens.dart';
@@ -15,7 +16,7 @@ import '../features/broker/data/broker_repository.dart';
 import '../features/payments/presentation/finance_screen.dart';
 import '../features/broker/presentation/approved_broker_home.dart';
 import '../features/broker/presentation/broker_property_screen.dart';
-import '../features/broker/presentation/onboarding_widgets.dart' show OnbOwnerMessages, onbDefaultVia;
+import '../features/broker/presentation/onboarding_widgets.dart' show OnbCard, OnbOwnerMessages, OnbRow, onbDefaultVia;
 import '../tkweb/tkweb_auth.dart';
 import 'data/broker_records.dart';
 import 'tk2_cloud.dart';
@@ -636,7 +637,22 @@ class _Tk2HomeState extends State<Tk2Home> {
         ),
       ),
       // Unfinished houses and deal steps are rows inside Today's work.
-      actions: Tk2TodayWork(store: store),
+      actions: rentPreviewOn
+          ? Column(
+              children: [
+                OnbCard(
+                  child: OnbRow(
+                    icon: Icons.currency_rupee,
+                    title: 'Try rent payment',
+                    subtitle: 'Practice copy: tenant pays the owner by UPI',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RentPreviewScreen())),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Tk2TodayWork(store: store),
+              ],
+            )
+          : Tk2TodayWork(store: store),
       below: [
         const SizedBox(height: 28),
         Tk2PropertiesHeading(store: store),

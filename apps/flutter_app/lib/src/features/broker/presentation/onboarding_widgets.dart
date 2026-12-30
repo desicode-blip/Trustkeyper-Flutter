@@ -389,7 +389,11 @@ class OnbRow extends StatelessWidget {
       'mute' => (const Color(0xFFEEF1F5), AppColors.muted),
       _ => (AppColors.primarySoft, AppColors.primaryDark),
     };
-    return InkWell(
+    // Its own step for screen readers, so the row can be opened with them too.
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      child: InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -442,6 +446,7 @@ class OnbRow extends StatelessWidget {
               ),
           ],
         ),
+      ),
       ),
     );
   }
