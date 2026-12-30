@@ -2110,3 +2110,17 @@ Behaviour
 Live on staging since 22 Dec (functions and web). No rules or index change.
 
 Files: `lib/src/features/admin/**/broker_portal*.dart`, `lib/src/tkweb/tkweb_admin.dart`, `lib/main_tk2_web.dart`, `functions/backend/{api,domain/admin,infrastructure/repositories}`. Tests: `test/admin/`, `tests/backend/unit/test_admin_portal.py`.
+
+## Change 117 – Rent paid by UPI straight to the owner (switched off)
+Date: 2026-12-30 · Branch: `claude/direct-rent-preview`, not on staging yet · Details: `docs/DIRECT-RENT.md`
+
+Asked by Aman: the tenant pays the owner's own bank account with a UPI app, TrustKeyper only tracks it.
+
+Behaviour
+- Owner or office adds a UPI ID, UPI QR or bank account once; the office checks it; every app shows the same details.
+- Tenant: "Pay Rent via UPI", QR, copy, or bank transfer. Rent is paid only when the owner confirms, and is labelled so.
+- Admin portal has a new page, Rent: status by house, owner and month, problems, owner accounts, houses, history.
+- Rows (`OnbRow`) are now separate buttons for screen readers.
+- Practice copy on the phone with `--dart-define=TK_RENT_PREVIEW=true`.
+
+New: 14 `tkRent…` functions, 7 `tkRent…` collections with deny-all rules. No index, no migration. Razorpay is untouched.

@@ -18,6 +18,8 @@ panel: same login (`AdminLoginScreen`), and the old panel opens from "Old app to
 The browser never reads TK2 records directly, so **no Firestore rules change is needed**. The two new collections,
 `tk2AdminBrokers/{uid}` and `tk2AdminProblems/{id}`, are written by the server only.
 
+The page **Rent** (rent paid straight to owners, `tkRentAdmin…`) is described in `docs/DIRECT-RENT.md`.
+
 ## Who can do what
 
 - Open it: `users/{uid}.roles` contains `admin` and `paused` is not true. If a phone is linked to the login, the phone code is required too.

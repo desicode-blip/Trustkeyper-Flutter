@@ -10,6 +10,13 @@ note disagrees with this one, this one is newer.
 
 ---
 
+## Rent paid by UPI straight to the owner (30 Dec 2026, not on staging yet)
+
+Branch `claude/direct-rent-preview`, built on your `0a6a19f`. Read `docs/DIRECT-RENT.md`. Your Razorpay code is not changed.
+It adds 14 `tkRent…` functions and 7 server-only collections, all switched off. Please don't merge it before Aman says so.
+
+---
+
 ## 0. New since your 18 Dec staging version (21 Dec 2026)
 
 Dart and Swift only. **No change to Firestore rules, Storage rules, functions, indexes or
