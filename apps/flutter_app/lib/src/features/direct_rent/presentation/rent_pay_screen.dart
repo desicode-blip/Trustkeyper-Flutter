@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -380,6 +381,7 @@ class _RentPayScreenState extends State<RentPayScreen> {
             for (final app in list)
               OnbRow(
                 icon: Icons.account_balance_wallet_outlined,
+                picture: UpiLogo(app.id),
                 title: app.name,
                 onTap: blocked ? null : () => openApp(app),
               ),
@@ -579,4 +581,33 @@ class _RentPayScreenState extends State<RentPayScreen> {
     const SizedBox(height: 16),
     PrimaryButton(label: 'Done', onPressed: () => Navigator.of(context).pop(true)),
   ];
+}
+
+/// The app's own logo, only to show which app opens. "any" is the UPI mark.
+class UpiLogo extends StatelessWidget {
+  const UpiLogo(this.app, {super.key});
+  final String app;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 44,
+    height: 44,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: app == 'phonepe' ? const Color(0xFF5F259F) : Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(
+        color: app == 'phonepe' ? const Color(0xFF5F259F) : AppColors.border,
+      ),
+    ),
+    child: SvgPicture.asset(
+      'assets/upi/$app.svg',
+      width: switch (app) {
+        'phonepe' => 42,
+        'gpay' => 28,
+        _ => 36,
+      },
+      excludeFromSemantics: true,
+    ),
+  );
 }

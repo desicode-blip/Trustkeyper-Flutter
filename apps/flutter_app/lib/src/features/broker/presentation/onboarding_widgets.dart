@@ -370,9 +370,13 @@ class OnbRow extends StatelessWidget {
     this.onTap,
     this.tone = 'info',
     this.chevron = true,
+    this.picture,
     super.key,
   });
   final IconData icon;
+
+  /// Shown in place of the round icon, for example an app's own logo.
+  final Widget? picture;
   final String title;
   final String? subtitle;
   final Widget? trailing;
@@ -399,7 +403,7 @@ class OnbRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Container(
+            picture ?? Container(
               width: 44,
               height: 44,
               decoration: BoxDecoration(
