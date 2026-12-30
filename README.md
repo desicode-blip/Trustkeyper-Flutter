@@ -2,6 +2,10 @@
 
 ## Current handoff for Aman
 
+**Install on a connected iPhone** from a current checkout with
+`bash scripts/run-live-ios.sh --iphone`. This builds and launches the live
+mobile app on the phone. See [CLAUDE.md](CLAUDE.md) for the one-prompt workflow.
+
 **Building for TestFlight or the App Store?** Follow the
 [MacBook setup and release checklist](docs/aman-mac-release.md).
 

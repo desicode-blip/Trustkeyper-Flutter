@@ -1,6 +1,7 @@
 # Run the same TrustKeyper app on your Mac and iPhone
 
 **For Aman's current broker app**, use [the live mobile guide](aman-live-mobile.md).
+For installation on one connected iPhone run `bash scripts/run-live-ios.sh --iphone`.
 Run `bash scripts/run-live-ios.sh` with one simulator open for hot reload.
 Choose **Runner** in Xcode for the production app. It uses real accounts.
 

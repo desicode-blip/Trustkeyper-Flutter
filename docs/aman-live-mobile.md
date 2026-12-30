@@ -9,6 +9,12 @@ visit payments. **tk2** uses Firebase staging and Test payments.
 
 ## Start on a Mac
 
+For a physical iPhone, connect it, unlock it and trust the Mac. From the
+current checkout run `bash scripts/run-live-ios.sh --iphone`. This selects
+one physical iPhone and runs a signed release build with the live configuration.
+It does not publish anything. For hot reload after installation, use the
+debug commands below.
+
 Keep unfinished work in the old checkout. From a parent directory, use a new
 folder for a clean copy. Install the [Mac prerequisites](ios-macos-setup.md#1-install-the-mac-tools-once)
 including Flutter 3.38.6. Open one iPhone simulator and wait for it to boot.
