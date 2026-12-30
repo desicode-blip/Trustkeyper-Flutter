@@ -2,6 +2,9 @@
 
 ## Current handoff for Aman
 
+**Building for TestFlight or the App Store?** Follow the
+[MacBook setup and release checklist](docs/aman-mac-release.md).
+
 **For the app used by real brokers, follow [Aman's live mobile guide](docs/aman-live-mobile.md).**
 The Git branch is `staging`. The production mobile app uses `lib/main.dart`,
 the **Runner** scheme and Firebase `trustkeyper`. The **tk2** scheme and

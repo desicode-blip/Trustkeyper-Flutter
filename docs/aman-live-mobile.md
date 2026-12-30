@@ -1,5 +1,8 @@
 # Aman’s guide to the current TrustKeyper mobile app
 
+For signed iPhone builds, TestFlight and App Store review, use the
+[MacBook release checklist](aman-mac-release.md).
+
 The Git branch **staging** contains the production mobile source. The launch
 target determines which app runs. **Runner** uses real accounts and live
 visit payments. **tk2** uses Firebase staging and Test payments.

@@ -31,6 +31,9 @@ the production configuration. See [production visits](live-visit-release.md).
 
 ## Production build for Aman
 
+Follow [the MacBook release checklist](aman-mac-release.md) for signing,
+build numbering, TestFlight and manual App Store release.
+
 After the Mac prerequisites below, run these from a clean checkout.
 
 ```bash
@@ -43,8 +46,8 @@ Firebase identity. Select **Runner** and the existing Apple team to sign
 for an iPhone. Enable Push Notifications, Background Modes for remote
 notifications and App Attest for the production identifier. Confirm the
 production APNs key is configured in Firebase. With signing ready, run
-`bash scripts/build-ios-production.sh ipa` to archive, export and check
-the signed app. No script uploads to Apple. Verify OTP, bank status,
+`bash scripts/build-ios-production.sh ipa BUILD_NUMBER` with a fresh numeric
+iOS build number to check the archive and exported IPA. No script uploads to Apple. Verify OTP, bank status,
 notification delivery on a locked device and visit history before release.
 
 Runner uses `com.trustkeyper.mobile`, `trustkeyper` and `lib/main.dart`.

@@ -3,21 +3,34 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mode="${1:-device}"
-[[ $# -le 1 && ( "$mode" == simulator || "$mode" == device || "$mode" == ipa ) ]] || {
-  echo 'Usage: bash scripts/build-ios-production.sh [device|simulator|ipa]' >&2
+number="${2:-}"
+if [[ $# -gt 2 || ( "$mode" != simulator && "$mode" != device && "$mode" != ipa ) ||
+      ( $# -eq 2 && ( "$mode" != ipa || ! "$number" =~ ^[1-9][0-9]*$ ) ) ]]; then
+  echo 'Usage: bash scripts/build-ios-production.sh [device|simulator|ipa [build-number]]' >&2
   exit 1
-}
+fi
 echo 'Building Runner with the live TrustKeyper Firebase project.'
+if command -v node >/dev/null; then
+  node "$root/scripts/check-ios-configuration.cjs" >/dev/null
+fi
 bash "$root/scripts/bootstrap-macos.sh"
 cd "$root/apps/flutter_app"
+export BUNDLE_GEMFILE="$PWD/ios/Gemfile"
 case "$mode" in
-  simulator) flutter build ios --simulator --debug --target lib/main.dart --no-pub
+  simulator) bundle exec flutter build ios --simulator --debug --target lib/main.dart --no-pub
              app=build/ios/iphonesimulator/Runner.app ;;
-  device)    flutter build ios --release --no-codesign --target lib/main.dart --no-pub
+  device)    bundle exec flutter build ios --release --no-codesign --target lib/main.dart --no-pub
              app=build/ios/iphoneos/Runner.app ;;
-  ipa)       started="$(mktemp)"
+  ipa)       flutter test --no-pub test/mobile_platform_parity_test.dart test/push_token_readiness_test.dart \
+               test/broker_access_gate_test.dart test/tk2/production_workspace_test.dart \
+               test/tk2/tenant_visit_history_test.dart test/live_visit_gateway_test.dart \
+               test/tk2/visit_payment_repository_test.dart
+             number="${number:-$(sed -nE 's/^version: [^+]+\+([0-9]+)[[:space:]]*$/\1/p' pubspec.yaml)}"
+             [[ "$number" =~ ^[1-9][0-9]*$ ]] || { echo 'Pass the App Store build number.' >&2; exit 1; }
+             started="$(mktemp)"
              trap 'rm -f "$started"' EXIT
-             flutter build ipa --release --target lib/main.dart --no-pub
+             bundle exec flutter build ipa --release --target lib/main.dart --no-pub \
+               --build-number="$number" --export-options-plist="$root/scripts/ExportOptions-AppStore.plist"
              app=build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app ;;
 esac
 
@@ -39,9 +52,5 @@ if (info.get("CFBundleIdentifier") != "com.trustkeyper.mobile"
 print("Production identity checked for", app, "build", info["CFBundleVersion"])
 PY
 if [[ "$mode" == ipa ]]; then
-  python3 "$root/scripts/check-ios-push.py" --production "$app"
-  [[ -d build/ios/ipa && -n "$(find build/ios/ipa -name '*.ipa' -type f -newer "$started" -print -quit)" ]] || {
-    echo 'Archive created but IPA export failed. Check signing in Xcode Organizer.' >&2
-    exit 1
-  }
+  python3 "$root/scripts/check-ios-push.py" --production "$app" --export-after "$started" --build-number "$number"
 fi
