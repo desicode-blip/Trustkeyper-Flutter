@@ -5,6 +5,7 @@ import Speech
 import FirebaseAuth
 import FirebaseCore
 import UIKit
+import Vision
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -24,6 +25,9 @@ import UIKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TK2Alert") {
       TK2AlertPlugin.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TK2Cheque") {
+      TK2ChequePlugin.register(with: registrar)
     }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
   }
@@ -133,6 +137,38 @@ final class TK2AlertPlugin: NSObject, FlutterPlugin, AVAudioPlayerDelegate {
     let session = AVAudioSession.sharedInstance()
     if session.category == .playback {
       try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+  }
+}
+
+/// Reads the printed text of a cancelled cheque on the phone, so nothing is
+/// uploaded. Channel "tk2/cheque", method "readText": photo bytes in, the
+/// lines of text out, top to bottom.
+final class TK2ChequePlugin: NSObject, FlutterPlugin {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let calls = FlutterMethodChannel(name: "tk2/cheque", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(TK2ChequePlugin(), channel: calls)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "readText" else { result(FlutterMethodNotImplemented); return }
+    guard let photo = (call.arguments as? FlutterStandardTypedData)?.data else {
+      result(FlutterError(code: "photo", message: nil, details: nil))
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let request = VNRecognizeTextRequest()
+      request.recognitionLevel = .accurate
+      request.usesLanguageCorrection = false
+      var lines: [String]?
+      if (try? VNImageRequestHandler(data: photo, options: [:]).perform([request])) != nil {
+        lines = (request.results ?? [])
+          .sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+          .compactMap { $0.topCandidates(1).first?.string }
+      }
+      DispatchQueue.main.async {
+        result(lines ?? FlutterError(code: "read", message: nil, details: nil))
+      }
     }
   }
 }

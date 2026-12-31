@@ -69,6 +69,13 @@ class Tk2Payout {
   final String primary;
   final List<Tk2PayoutMethod> methods;
 
+  /// The open live workspace. Its bank is registered with Razorpay in the
+  /// "Get paid" page; only a UPI ID is saved here, for when Razorpay turns UPI
+  /// payouts on.
+  static Tk2Store? live;
+
+  Tk2PayoutMethod? get upi => methods.where((m) => !m.isBank).firstOrNull;
+
   factory Tk2Payout.of(Map<String, dynamic> account) {
     final raw = account['payout'];
     final map = raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
@@ -614,8 +621,11 @@ void _showQr(BuildContext context, Tk2PayoutMethod m) => showModalBottomSheet<vo
 
 // ------------------------------------------------------------------ QR upload
 
-/// Photo of a UPI QR → its UPI ID → the UPI form, filled in to check.
-Future<void> tk2AddFromQr(BuildContext context, Tk2Store store) async {
+/// What came out of a QR photo: a UPI ID, or why there is none.
+typedef Tk2QrPick = ({Tk2UpiQr? qr, String? title, String? help});
+
+/// Asks for a photo of a UPI QR and reads it. Null when nothing was picked.
+Future<Tk2QrPick?> tk2PickUpiQr(BuildContext context) async {
   final source = await showModalBottomSheet<ImageSource>(
     context: context,
     backgroundColor: Colors.white,
@@ -643,15 +653,15 @@ Future<void> tk2AddFromQr(BuildContext context, Tk2Store store) async {
       ),
     ),
   );
-  if (source == null || !context.mounted) return;
+  if (source == null || !context.mounted) return null;
   XFile? file;
   try {
     file = await ImagePicker().pickImage(source: source, maxWidth: 2000, imageQuality: 95);
   } catch (_) {
     if (context.mounted) _toast(context, 'Could not open ${source == ImageSource.camera ? 'the camera' : 'your photos'}. Allow it in Settings.');
-    return;
+    return null;
   }
-  if (file == null || !context.mounted) return;
+  if (file == null || !context.mounted) return null;
   final nav = Navigator.of(context);
   showDialog<void>(
     context: context,
@@ -665,23 +675,39 @@ Future<void> tk2AddFromQr(BuildContext context, Tk2Store store) async {
     text = null;
   }
   nav.pop();
-  if (!context.mounted) return;
+  return tk2QrPick(text);
+}
+
+Tk2QrPick tk2QrPick(String? text) {
   final qr = text == null ? null : tk2ParseUpiQr(text);
-  if (qr == null) {
-    final retry = await _confirm(
-      context,
-      text == null ? 'Could not read the QR' : 'This is not a UPI QR',
-      text == null
-          ? 'Make sure the whole QR is in the photo, sharp and not cut. A screenshot from your UPI app works best.'
-          : 'This QR does not have a UPI ID in it. Use the QR from your UPI app ("Receive money" or "My QR").',
-      'Try again',
-    );
+  if (qr != null) return (qr: qr, title: null, help: null);
+  return text == null
+      ? (
+          qr: null,
+          title: 'Could not read the QR',
+          help:
+              'Make sure the whole QR is in the photo, sharp and not cut. A screenshot from your UPI app works best.',
+        )
+      : (
+          qr: null,
+          title: 'This is not a UPI QR',
+          help:
+              'This QR does not have a UPI ID in it. Use the QR from your UPI app ("Receive money" or "My QR").',
+        );
+}
+
+/// Photo of a UPI QR → its UPI ID → the UPI form, filled in to check.
+Future<void> tk2AddFromQr(BuildContext context, Tk2Store store) async {
+  final pick = await tk2PickUpiQr(context);
+  if (pick == null || !context.mounted) return;
+  if (pick.qr == null) {
+    final retry = await _confirm(context, pick.title!, pick.help!, 'Try again');
     if (retry && context.mounted) return tk2AddFromQr(context, store);
     return;
   }
-  await nav.push(
+  await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => Tk2UpiForm(store: store, fromQr: qr),
+      builder: (_) => Tk2UpiForm(store: store, fromQr: pick.qr),
     ),
   );
 }
@@ -1036,10 +1062,17 @@ class _UpperCase extends TextInputFormatter {
 
 /// Add or edit a UPI ID (also the check step after reading a QR).
 class Tk2UpiForm extends StatefulWidget {
-  const Tk2UpiForm({required this.store, this.editing, this.fromQr, super.key});
+  const Tk2UpiForm({
+    required this.store,
+    this.editing,
+    this.fromQr,
+    this.pickQr = tk2PickUpiQr,
+    super.key,
+  });
   final Tk2Store store;
   final Tk2PayoutMethod? editing;
   final Tk2UpiQr? fromQr;
+  final Future<Tk2QrPick?> Function(BuildContext context) pickQr;
 
   @override
   State<Tk2UpiForm> createState() => _Tk2UpiFormState();
@@ -1047,13 +1080,100 @@ class Tk2UpiForm extends StatefulWidget {
 
 class _Tk2UpiFormState extends State<Tk2UpiForm> {
   late final e = widget.editing;
-  late final qr = widget.fromQr;
+  late Tk2UpiQr? qr = widget.fromQr;
   late final upi = TextEditingController(text: qr?.upiId ?? e?.upiId ?? '');
   late final name = TextEditingController(text: qr != null && qr!.name.isNotEmpty ? qr!.name : (e?.upiName ?? widget.store.brokerName));
   late bool makeMain = Tk2Payout.of(widget.store.account).methods.isEmpty;
   late final String _start = qr != null ? '' : '${upi.text}|${name.text}';
-  String? error;
+  String? error, qrTitle, qrHelp;
   bool saving = false;
+
+  /// The name that was confirmed although it is not like the broker's own.
+  String? nameOk;
+  bool get nameDiffers =>
+      name.text.trim().isNotEmpty &&
+      nameOk != name.text.trim() &&
+      !tk2SameName(name.text, widget.store.brokerName);
+
+  Future<void> _addQr() async {
+    final pick = await widget.pickQr(context);
+    if (pick == null || !mounted) return;
+    setState(() {
+      qr = pick.qr;
+      qrTitle = pick.title;
+      qrHelp = pick.help;
+      if (pick.qr == null) return;
+      error = null;
+      upi.text = pick.qr!.upiId;
+      if (pick.qr!.name.isNotEmpty) name.text = pick.qr!.name;
+    });
+  }
+
+  Widget _qrTile() => qrTitle != null
+      ? Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.errorSoft,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                qrTitle!,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.error,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(qrHelp!, style: _muted),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _addQr,
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Take photo again'),
+              ),
+            ],
+          ),
+        )
+      : Material(
+          color: qr != null ? AppColors.successSoft : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: qr != null ? AppColors.success : AppColors.border,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            key: const ValueKey('upi-qr'),
+            onTap: _addQr,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 6,
+            ),
+            leading: CircleAvatar(
+              backgroundColor: qr != null
+                  ? AppColors.success
+                  : AppColors.primary,
+              foregroundColor: Colors.white,
+              child: Icon(qr != null ? Icons.check : Icons.qr_code_scanner),
+            ),
+            title: Text(
+              qr != null ? 'QR code added' : 'UPI QR code',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              qr != null ? 'UPI ID read from QR' : 'Take photo or upload',
+              style: _muted,
+            ),
+            trailing: qr != null
+                ? const Icon(Icons.refresh, color: AppColors.primaryDark)
+                : null,
+          ),
+        );
 
   @override
   void dispose() {
@@ -1078,7 +1198,7 @@ class _Tk2UpiFormState extends State<Tk2UpiForm> {
     final p = Tk2Payout.of(store.account);
     if (err == null && p.duplicate(data, e?.id ?? '') != null) err = 'You have already added this UPI ID';
     setState(() => error = err);
-    if (err != null) return;
+    if (err != null || nameDiffers) return;
     setState(() => saving = true);
     await tk2SavePayout(store, p.put(Tk2PayoutMethod(data), makePrimary: makeMain));
     if (!mounted) return;
@@ -1146,6 +1266,35 @@ class _Tk2UpiFormState extends State<Tk2UpiForm> {
                             fillColor: Colors.white,
                           ),
                         ),
+                        if (nameDiffers) ...[
+                          const SizedBox(height: 14),
+                          Tk2NameWarning(
+                            text:
+                                'Not the same as your name, ${widget.store.brokerName}',
+                            fix: 'Change UPI',
+                            keep: 'Yes, use it',
+                            onFix: () => setState(() {
+                              upi.clear();
+                              name.text = widget.store.brokerName;
+                              qr = null;
+                            }),
+                            onKeep: () =>
+                                setState(() => nameOk = name.text.trim()),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        const Row(
+                          children: [
+                            Expanded(child: Divider()),
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 12),
+                              child: Text('or', style: _muted),
+                            ),
+                            Expanded(child: Divider()),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        _qrTile(),
                       ],
                     ),
                     if (hasOthers && !isMain) ...[
@@ -1162,7 +1311,13 @@ class _Tk2UpiFormState extends State<Tk2UpiForm> {
                     const SizedBox(height: 20),
                     PrimaryButton(label: e == null ? 'Save UPI ID' : 'Save changes', icon: Icons.check, loading: saving, onPressed: saving ? null : _save),
                     const SizedBox(height: 14),
-                    const _Note(Icons.info_outline, 'UPI has a daily limit (usually ₹1 lakh). For bigger brokerage, also add a bank account.'),
+                    if (Tk2Payout.live == widget.store)
+                      const _Note(Icons.info_outline, tk2UpiLater)
+                    else
+                      const _Note(
+                        Icons.info_outline,
+                        'UPI has a daily limit (usually ₹1 lakh). For bigger brokerage, also add a bank account.',
+                      ),
                   ],
                 ),
               ),
@@ -1172,6 +1327,180 @@ class _Tk2UpiFormState extends State<Tk2UpiForm> {
       ),
     );
   }
+}
+
+/// Live: what a saved UPI ID does today. Never says money will arrive on it.
+const tk2UpiLater =
+    'No money comes to UPI yet. We save your UPI ID and will use it after Razorpay turns UPI payouts on for us. To get paid now, add a bank account.';
+
+/// The same, once a bank is already added.
+const tk2UpiSpare =
+    'No money comes to UPI yet. Your money goes to your bank account. We will use this UPI ID after Razorpay turns UPI payouts on for us.';
+
+/// "Name is not the same. Is this right?" with a way to fix or keep it.
+class Tk2NameWarning extends StatelessWidget {
+  const Tk2NameWarning({
+    required this.text,
+    required this.fix,
+    required this.keep,
+    required this.onFix,
+    required this.onKeep,
+    super.key,
+  });
+  final String text, fix, keep;
+  final VoidCallback onFix, onKeep;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: AppColors.warningSoft,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              color: AppColors.warning,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(color: AppColors.warning),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(onPressed: onFix, child: Text(fix)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: onKeep,
+                child: Text(keep, textAlign: TextAlign.center),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// The live "Get paid" page's UPI row: the saved UPI ID, or a tile to add one.
+class Tk2LiveUpiRow extends StatelessWidget {
+  const Tk2LiveUpiRow({required this.store, this.hasBank = false, super.key});
+  final bool hasBank;
+  final Tk2Store store;
+
+  static bool saved(Tk2Store store) => Tk2Payout.of(store.account).upi != null;
+
+  static Future<void> edit(BuildContext context, Tk2Store store) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Tk2UpiForm(
+            store: store,
+            editing: Tk2Payout.of(store.account).upi,
+          ),
+        ),
+      );
+
+  Future<void> _remove(BuildContext context, Tk2PayoutMethod m) async {
+    if (!await _confirm(
+      context,
+      'Remove this UPI ID?',
+      '${m.summary} will be removed. Your bank account does not change.',
+      'Remove',
+      danger: true,
+    )) {
+      return;
+    }
+    await tk2SavePayout(store, Tk2Payout.of(store.account).remove(m.id));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      final m = Tk2Payout.of(store.account).upi;
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  backgroundColor: AppColors.primarySoft,
+                  foregroundColor: AppColors.primaryDark,
+                  child: Icon(Icons.qr_code_2),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'UPI',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.heading,
+                        ),
+                      ),
+                      Text(
+                        m?.upiId ?? 'UPI ID or QR',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _muted,
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => edit(context, store),
+                  child: Text(m == null ? 'Add' : 'Edit'),
+                ),
+                if (m != null)
+                  IconButton(
+                    tooltip: 'Remove UPI',
+                    onPressed: () => _remove(context, m),
+                    icon: const Icon(Icons.close, color: AppColors.muted),
+                  ),
+              ],
+            ),
+            if (m != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 8, 10, 0),
+                child: Text(
+                  hasBank ? tk2UpiSpare : tk2UpiLater,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 20 / 14,
+                    color: AppColors.warning,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _LowerCase extends TextInputFormatter {

@@ -12,6 +12,7 @@ import '../data/visit_site.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../tk2/tk2_payout.dart' show Tk2Payout;
 import 'broker_bank_summary.dart';
 import 'broker_payout_card.dart';
 
@@ -238,7 +239,8 @@ class _LiveVisitState extends State<LiveVisitScreen>
   Widget bankCard() => BrokerPayoutCard(
     key: ValueKey((
       gateway!.uid,
-      bank?['state'],
+      // A refused submission keeps what was typed, to check and correct.
+      bank?['state'] == 'correction' ? 'new' : bank?['state'],
       bank?['canEdit'],
       bankRevision,
     )),
@@ -246,6 +248,9 @@ class _LiveVisitState extends State<LiveVisitScreen>
     startEditing: widget.editBank && bankRevision == 0,
     legalName: widget.legalName,
     email: widget.email,
+    upiStore: Tk2Payout.live?.recordOwner == gateway!.uid
+        ? Tk2Payout.live
+        : null,
     changeBank: (data) => run(() async {
       try {
         if (pushStatus == null || pushStatus == BankPushStatus.unavailable) {

@@ -10,6 +10,7 @@ import '../features/payments/presentation/broker_bank_summary.dart';
 import '../features/payments/presentation/live_visit_screen.dart';
 import 'tk2_app.dart';
 import 'tk2_cloud.dart';
+import 'tk2_payout.dart' show Tk2Payout;
 import 'tk2_store.dart';
 import 'tk2_sync.dart';
 
@@ -58,11 +59,12 @@ class _ProductionBrokerState extends State<ProductionBroker> {
         Tk2Cloud.auth.currentUser!.phoneNumber!,
       );
     }
-    return store;
+    return Tk2Payout.live = store;
   }
 
   @override
   void dispose() {
+    if (sync != null && Tk2Payout.live?.sync == sync) Tk2Payout.live = null;
     sync?.stop();
     super.dispose();
   }

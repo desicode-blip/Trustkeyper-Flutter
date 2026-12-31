@@ -2122,7 +2122,6 @@ Behaviour
 - Banner on Home and Payments until onboarding is complete: Aadhaar front and back, selfie, bank. Each step moves to the next. Unclear photos are caught on the phone.
 - Sending anything to a house owner, or a property link to a tenant (it takes paid bookings), opens the onboarding until Razorpay has verified the bank.
 - The first bank no longer needs a login newer than 15 minutes, so the sign-up OTP is enough. Changing a bank still does.
-- UPI is shown as coming soon. Razorpay must switch on VPA settlements and the server needs a change first.
 
 Release order: deploy functions and Firestore rules to `trustkeyper` BEFORE installing a build with this change. An older server still refuses brokers who are not approved.
 
@@ -2142,4 +2141,30 @@ server: accounts/broker_access.py (active_broker, broker_payable), payments/live
 rules: database/firestore.rules (brokerAccount, brokerVerified)
 gate: brokerReady(context, reason) before owner messages and tenant property links
 not_changed: Razorpay calls, webhooks, refunds, transfers, bank-change checks
+```
+
+## Change 119 – Bank, UPI or both on the live "Get paid" step
+Date: 2026-12-31 · Status: tested in code; the iPhone cheque reader still needs a build on a Mac
+
+What & why: Aman asked for the already designed bank and UPI screens (canvas pages 03 and 04) in the live onboarding, with either UPI or bank or both, and the edge cases covered.
+
+Behaviour
+- First screen: "Upload cancelled cheque", or type "Bank" or "UPI".
+- The iPhone reads the account number and IFSC from the cheque photo on the phone. The photo is not uploaded or stored. The broker types the number once more. Android and unclear cheques fall back to typing.
+- IFSC shows the bank and branch, or "IFSC not found". Different numbers, a different name and a bank refusal each have their own message. Typed text stays after a refusal.
+- UPI by ID or by QR code (photo or upload). Someone else's name asks first; an unreadable QR says so.
+- UPI is saved as a preference only and the screen says no money comes to it yet. Payments and owner links still need a verified bank.
+
+Not built, on purpose: account type and bank pickers (Razorpay takes neither; the bank comes from the IFSC) and a live UPI name check.
+
+Before UPI can pay: Razorpay Support must switch on VPA settlements for Route, then the linked-account server code needs a UPI path.
+
+```
+AGENT RECORD – Change 119
+id: CHG-119
+date: 2026-12-31
+branch: claude/project-thread-v8pvab
+app: broker_payout_card.dart, cheque_reader.dart (new), tk2_payout.dart, live_visit_screen.dart, production_broker.dart, broker_onboarding.dart, ios/Runner/AppDelegate.swift (TK2ChequePlugin, channel tk2/cheque)
+data: tk2Brokers/{uid}.account.payout (UPI preference)
+not_changed: functions, rules, Razorpay calls
 ```

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/media/photo_quality.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../tk2/tk2_payout.dart' show Tk2LiveUpiRow, Tk2Payout;
 import '../../payments/presentation/broker_bank_summary.dart';
 import '../data/broker_papers.dart';
 import '../data/private_documents.dart';
@@ -21,7 +22,6 @@ typedef TakePhoto =
     Future<Uint8List?> Function({required bool camera, bool front});
 
 /// Camera or gallery. Replaced in tests.
-@visibleForTesting
 TakePhoto takeOnboardingPhoto = _takePhoto;
 
 Future<Uint8List?> _takePhoto({
@@ -330,7 +330,10 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
           StepState.waiting => 'Submitted. Razorpay is checking it',
           StepState.problem => 'One thing to fix',
           StepState.done => 'Verified by Razorpay',
-          StepState.todo => 'Where your visit money comes',
+          StepState.todo =>
+            Tk2Payout.live != null && Tk2LiveUpiRow.saved(Tk2Payout.live!)
+                ? 'UPI is saved. Add a bank to get paid now'
+                : 'Where your visit money comes',
         },
       ),
     };
