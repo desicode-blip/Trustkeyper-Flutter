@@ -9,18 +9,20 @@ import '../features/admin/presentation/admin_auth_screen.dart';
 import '../features/admin/presentation/admin_dashboard_screen.dart';
 import '../features/admin/presentation/broker_portal_screen.dart';
 import '../features/broker/presentation/signing_requests_screen.dart';
+import '../features/direct_rent/data/direct_rent.dart';
 import '../features/owner/presentation/owner_property_checks_screen.dart';
 import '../tk2/tk2_cloud.dart';
 
 /// The office side of the web app, opened with #admin. The login and the old
 /// tools are the main app's admin panel; the broker pages open first.
 class TkwAdminApp extends StatefulWidget {
-  const TkwAdminApp({super.key, this.auth, this.gateway, this.oldTools});
+  const TkwAdminApp({super.key, this.auth, this.gateway, this.oldTools, this.rent});
 
   /// Replaced in tests only.
   final AdminAuthGateway? auth;
   final BrokerPortalGateway? gateway;
   final Widget? oldTools;
+  final RentGateway? rent;
 
   @override
   State<TkwAdminApp> createState() => _TkwAdminAppState();
@@ -44,6 +46,7 @@ class _TkwAdminAppState extends State<TkwAdminApp> {
         builder: (context, state) => _gate(
           BrokerPortalScreen(
             gateway: _gateway,
+            rent: widget.rent ?? (FirebaseRentGateway.available ? FirebaseRentGateway() : null),
             adminName: Tk2Cloud.on ? Tk2Cloud.auth.currentUser?.displayName : null,
             onOpenOldTools: () => context.push('/admin/tools'),
             onLogout: () async {

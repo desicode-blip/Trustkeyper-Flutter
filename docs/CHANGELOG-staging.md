@@ -2233,3 +2233,20 @@ server: functions/ is identical to staging again
 data: tk2Brokers/{uid}.account.payout and account.email
 not_changed: Razorpay, visit payments, refunds, transfers
 ```
+
+## Change 122 – Rent paid by UPI straight to the owner (switched off)
+Date: 2026-12-30 · Branch: `claude/direct-rent-preview`, not on staging yet · Details: `docs/DIRECT-RENT.md`
+
+Asked by Aman: the tenant pays the owner's own bank account with a UPI app, TrustKeyper only tracks it.
+
+Behaviour
+- Owner or office adds a UPI ID, UPI QR or bank account once; the office checks it; every app shows the same details.
+- Tenant: "Pay Rent via UPI", QR, copy, or bank transfer. Rent is paid only when the owner confirms, and is labelled so.
+- Admin portal has a new page, Rent: status by house, owner and month, problems, owner accounts, houses, history.
+- Rows (`OnbRow`) are now separate buttons for screen readers.
+- Practice copy on the phone with `--dart-define=TK_RENT_PREVIEW=true`.
+
+New: 14 `tkRent…` functions, 7 `tkRent…` collections with deny-all rules. No index, no migration. Razorpay is untouched.
+
+Update 31 Dec 2026 (same branch, still not on staging): one total can go to several owners and to TrustKeyper's own account, paid one after
+the other with a row of steps. The office confirms only TrustKeyper's own part. Details: "One total, several receivers" in `docs/DIRECT-RENT.md`.

@@ -4,6 +4,7 @@ import '../../account/presentation/account_screens.dart';
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import '../../direct_rent/presentation/rent_screen.dart';
 import '../../payments/data/rent_payments.dart';
 import '../../payments/presentation/rent_payment_screen.dart';
 import 'package:intl/intl.dart';
@@ -713,6 +714,7 @@ class _ParticipantWorkspaceScreenState
     );
     return _list([
       _title(owner ? 'Money' : 'Payments'),
+      const RentEntry(),
       if (!owner)
         for (final agreement in records['agreements'] ?? <ParticipantRecord>[])
           if (agreement.data['agreementCopy'] is Map &&

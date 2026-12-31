@@ -10,6 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_brand.dart';
 import '../../../core/widgets/tap_away_keyboard.dart';
+import '../../direct_rent/data/direct_rent.dart';
+import '../../direct_rent/presentation/rent_office.dart';
 import '../data/broker_portal.dart';
 part 'broker_portal_widgets.dart';
 part 'broker_portal_brokers.dart';
@@ -25,8 +27,12 @@ class BrokerPortalScreen extends StatefulWidget {
     this.onLogout,
     this.adminName,
     this.now,
+    this.rent,
   });
   final BrokerPortalGateway gateway;
+
+  /// Rent paid straight to owners. Without it the Rent page is not shown.
+  final RentGateway? rent;
   final VoidCallback? onOpenOldTools, onLogout;
   final String? adminName;
   final DateTime Function()? now;
@@ -34,13 +40,14 @@ class BrokerPortalScreen extends StatefulWidget {
   State<BrokerPortalScreen> createState() => _Portal();
 }
 
-const _menu = ['Home', 'Brokers', 'Money', 'Problems', 'Commissions'];
+const _menu = ['Home', 'Brokers', 'Money', 'Problems', 'Commissions', 'Rent'];
 const _icons = [
   Icons.home_outlined,
   Icons.people_outline,
   Icons.wallet_outlined,
   Icons.report_problem_outlined,
   Icons.percent_rounded,
+  Icons.currency_rupee,
 ];
 
 class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
@@ -55,6 +62,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
   final search = TextEditingController();
   DateTime get now =>
       _ist((widget.now?.call() ?? DateTime.now()).millisecondsSinceEpoch);
+  int get pages => widget.rent == null ? _menu.length - 1 : _menu.length;
   String get admin => widget.adminName?.trim().isNotEmpty == true
       ? widget.adminName!.trim()
       : 'Admin';
@@ -217,7 +225,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final items = [
-      for (int i = 0; i < _menu.length; i++)
+      for (int i = 0; i < pages; i++)
         ListTile(
           selected: section == i,
           selectedColor: AppColors.primary,
@@ -261,9 +269,12 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
             1 => _brokers(data!),
             2 => _money(data!.money, searchable: true),
             3 => _problems(data!.problems),
-            _ => _commissions(data!),
+            4 => _commissions(data!),
+            _ => <Widget Function()>[],
           },
       ],
+      if (section == 5)
+        () => RentOffice(gateway: widget.rent!, stamp: updated),
     ];
     return Theme(
       data: ThemeData(
@@ -289,7 +300,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                     top: false,
                     child: Row(
                       children: [
-                        for (int i = 0; i < _menu.length; i++)
+                        for (int i = 0; i < pages; i++)
                           Expanded(
                             child: InkWell(
                               onTap: () => go(i),
@@ -399,7 +410,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                           ],
                         ),
                       ),
-                      if (data?.mode == 'test')
+                      if (data?.mode == 'test' && section != 5)
                         Container(
                           width: double.infinity,
                           color: AppColors.warningSoft,

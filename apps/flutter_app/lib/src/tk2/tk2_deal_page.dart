@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import '../features/direct_rent/presentation/rent_screen.dart';
+import 'tk2_cloud.dart';
 import 'tk2_deal.dart';
 import 'tk2_deal_screens.dart';
 import 'tk2_invite.dart';
@@ -59,6 +61,7 @@ class Tk2DealPage extends StatelessWidget {
         ],
         children: [
           if (d.ended != null) _Ended(d, role) else ..._next(context, d, main, others, now),
+          if (role != DealRole.broker && d.stage(now).index >= DealStage.repairs.index && Tk2Cloud.hasPhoneSession) const RentEntry(),
           const SizedBox(height: 22),
           const Text(
             'All steps',

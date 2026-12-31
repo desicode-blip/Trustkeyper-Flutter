@@ -41,6 +41,10 @@
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
+		<string>gpay</string>
+		<string>phonepe</string>
+		<string>paytmmp</string>
+		<string>upi</string>
 		<string>whatsapp</string>
 		<string>whatsapp-consumer</string>
 		<string>whatsapp-smb</string>

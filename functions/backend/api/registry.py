@@ -9,6 +9,7 @@ from backend.api import (
     accounts,
     admin_portal,
     agreements,
+    direct_rent,
     documents,
     email,
     finance,
@@ -31,6 +32,7 @@ MODULES = (
     accounts,
     admin_portal,
     agreements,
+    direct_rent,
     documents,
     email,
     finance,
@@ -55,6 +57,8 @@ def endpoints():
         # Never publish Test checkout, synthetic ledger tools or their timers
         # into production. Existing deployed functions require separate review.
         if module in (finance, visit_payments, payments) and not sandbox(os.environ):
+            continue
+        if module is direct_rent and not direct_rent.enabled(os.environ, sandbox(os.environ)):
             continue
         if module is reminders and not reminders_enabled(os.environ):
             continue

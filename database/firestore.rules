@@ -755,6 +755,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Direct rent (tenant to owner). Bank details and payment records are read and
+    // changed only through the tkRent* functions, which check the verified phone.
+    match /tkRentConfig/{id} { allow read, write: if false; }
+    match /tkRentPayees/{id} { allow read, write: if false; }
+    match /tkRentLeases/{id} { allow read, write: if false; }
+    match /tkRentInvoices/{id} { allow read, write: if false; }
+    match /tkRentAttempts/{id} { allow read, write: if false; }
+    match /tkRentReferences/{id} { allow read, write: if false; }
+    match /tkRentAudit/{id} { allow read, write: if false; }
+
     match /{document=**} {
       allow read, write: if false;
     }
