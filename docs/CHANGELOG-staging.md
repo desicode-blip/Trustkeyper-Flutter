@@ -2207,7 +2207,7 @@ not_changed: functions, rules, Razorpay calls
 - **Tests**: `tests/backend/unit/test_account_deletion.py`, `tests/backend/emulator/test_account_deletion.py` (real Auth, Firestore and Storage emulators), `test/tk2/live_account_test.dart`, `test/broker_access_gate_test.dart`.
 
 ## Change 121 – Log in by phone or email, every detail asked once, Razorpay untouched
-Date: 2026-12-31 · Status: tested in code, not on a phone; live Firestore rules updated 31 Dec (Change 120 is on another branch)
+Date: 2026-12-31 · Status: tested in code, not on a phone; live Firestore rules updated 31 Dec
 
 What & why: Aman wants one code by phone or email to open the app, every detail asked only once, onboarding needed before a home goes to an owner or a tenant, and nothing changed around Razorpay.
 
