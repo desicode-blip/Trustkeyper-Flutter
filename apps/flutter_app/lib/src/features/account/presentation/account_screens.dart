@@ -1356,8 +1356,11 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
 
   /// The last login was a while ago: a code to their own phone comes first.
   Widget _confirmCard() {
-    final phone = (widget.gateway as AccountReloginGateway).reloginPhone;
-    final ending = phone.length > 4 ? phone.substring(phone.length - 4) : phone;
+    final gateway = widget.gateway as AccountReloginGateway;
+    final phone = gateway.reloginPhone;
+    final target = gateway.reloginEmail.isNotEmpty
+        ? gateway.reloginEmail
+        : 'your number ending ${phone.length > 4 ? phone.substring(phone.length - 4) : phone}';
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
       child: Column(
@@ -1365,8 +1368,8 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
         children: [
           Text(
             codeSent
-                ? 'Enter the 6-digit code sent to your number ending $ending.'
-                : 'First, confirm it is you. We will send a code to your number ending $ending.',
+                ? 'Enter the 6-digit code sent to $target.'
+                : 'First, confirm it is you. We will send a code to $target.',
             style: const TextStyle(fontSize: 16, color: AppColors.heading),
           ),
           const SizedBox(height: 10),

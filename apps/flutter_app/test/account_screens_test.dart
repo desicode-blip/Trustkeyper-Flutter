@@ -71,6 +71,8 @@ class ReloginAccountGateway extends TestAccountGateway
   @override
   String get reloginPhone => '+919848011223';
   @override
+  String get reloginEmail => '';
+  @override
   Future<Map<String, dynamic>> closure() async => {
     ...await super.closure(),
     'canClose': !blocked && !staleLogin,

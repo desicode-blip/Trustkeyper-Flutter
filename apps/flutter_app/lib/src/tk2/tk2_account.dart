@@ -1,7 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
 
 import '../features/account/data/account_gateway.dart';
-import '../features/auth/data/firebase_auth_service.dart' show FirebaseAuthFailure;
+import '../features/auth/data/firebase_auth_service.dart' show FirebaseAuthFailure, FirebaseAuthService;
 import 'data/broker_relogin.dart';
 import 'tk2_cloud.dart';
 import 'tk2_store.dart';
@@ -90,6 +90,9 @@ class Tk2AccountGateway implements AccountGateway, AccountReloginGateway {
   String get reloginPhone => store.brokerPhone;
 
   @override
+  String get reloginEmail => '';
+
+  @override
   Future<void> sendReloginCode() async {
     _checkSession();
     final relogin = _relogin = BrokerRelogin(Tk2Cloud.auth, _owner);
@@ -109,13 +112,23 @@ class Tk2AccountGateway implements AccountGateway, AccountReloginGateway {
 }
 
 /// The live app: the server checks and deletes, because only it can see
-/// payments and every record. This adds the code to the broker's own phone and
-/// clears this phone afterwards.
+/// payments and every record. This adds the code to the broker's own phone (or
+/// email, when the account has no number) and clears this phone afterwards.
 class Tk2LiveAccountGateway extends FirebaseAccountGateway implements AccountReloginGateway {
-  Tk2LiveAccountGateway(this.store, {super.functions, super.auth}) : _owner = store.recordOwner;
+  Tk2LiveAccountGateway(this.store, {super.functions, super.auth, FirebaseAuthService? login})
+    : _owner = store.recordOwner, _login = login;
   final Tk2Store store;
   final String _owner;
+  final FirebaseAuthService? _login;
+  FirebaseAuthService get _emailLogin => _login ?? FirebaseAuthService.instance;
   BrokerRelogin? _relogin;
+  String _emailChallenge = '';
+
+  void _checkLogin() {
+    if (_owner.isEmpty || auth.currentUser?.uid != _owner) {
+      throw const FirebaseAuthFailure('Your login changed. Open your profile again.');
+    }
+  }
 
   @override
   Future<Map<String, dynamic>> close({required String reason, required String note}) async {
@@ -150,7 +163,16 @@ class Tk2LiveAccountGateway extends FirebaseAccountGateway implements AccountRel
   String get reloginPhone => auth.currentUser?.phoneNumber ?? '';
 
   @override
+  String get reloginEmail => reloginPhone.isEmpty ? auth.currentUser?.email ?? '' : '';
+
+  @override
   Future<void> sendReloginCode() async {
+    _checkLogin();
+    if (reloginEmail.isNotEmpty) {
+      _emailChallenge = '';
+      _emailChallenge = await _emailLogin.requestEmailOtp(reloginEmail);
+      return;
+    }
     final relogin = _relogin = BrokerRelogin(auth, _owner);
     final message = await relogin.send();
     if (message != null) throw FirebaseAuthFailure(message);
@@ -158,6 +180,14 @@ class Tk2LiveAccountGateway extends FirebaseAccountGateway implements AccountRel
 
   @override
   Future<void> confirmRelogin(String code) async {
+    _checkLogin();
+    if (reloginEmail.isNotEmpty) {
+      if (_emailChallenge.isEmpty) throw const FirebaseAuthFailure('Request a new code.');
+      await _emailLogin.verifyEmailOtp(email: reloginEmail, code: code, challengeId: _emailChallenge);
+      _checkLogin();
+      await auth.currentUser!.getIdToken(true);
+      return;
+    }
     final message = await _relogin?.confirm(code) ?? (_relogin == null ? 'Request a new code.' : null);
     if (message != null) throw FirebaseAuthFailure(message);
   }

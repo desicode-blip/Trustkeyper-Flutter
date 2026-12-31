@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trustkeyper/src/features/account/data/account_gateway.dart';
+import 'package:trustkeyper/src/features/auth/data/firebase_auth_service.dart';
 import 'package:trustkeyper/src/tk2/tk2_account.dart';
 import 'package:trustkeyper/src/tk2/tk2_store.dart';
 
@@ -10,13 +11,33 @@ class _User extends Fake implements User {
   @override
   String get uid => 'broker';
   @override
-  String? get phoneNumber => '+910000000000';
+  String? phoneNumber = '+910000000000';
+  @override
+  String? get email => 'synthetic@example.test';
+  int refreshed = 0;
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token${refreshed++}';
 }
 
 class _Auth extends Fake implements FirebaseAuth {
   User? user = _User();
   @override
   User? get currentUser => user;
+}
+
+class _Login extends Fake implements FirebaseAuthService {
+  final calls = <String>[];
+  @override
+  Future<String> requestEmailOtp(String email) async {
+    calls.add('send $email');
+    return 'challenge';
+  }
+
+  @override
+  Future<AuthResult> verifyEmailOtp({required String email, required String code, required String challengeId}) async {
+    calls.add('verify $email $code $challengeId');
+    return const AuthResult(route: '/broker');
+  }
 }
 
 class _Functions extends Fake implements FirebaseFunctions {
@@ -76,6 +97,23 @@ void main() {
     await expectLater(failed.close(reason: '', note: ''), throwsA(isA<FirebaseFunctionsException>()));
     expect(store.brokerName, 'Synthetic');
     expect(deletingAccountUid, 'broker');
+  });
+
+  test('an account without a phone number gets the code by email', () async {
+    final user = _User()..phoneNumber = null;
+    final auth = _Auth()..user = user;
+    final login = _Login();
+    final live = Tk2LiveAccountGateway(store, functions: _Functions((_, _) async => null), auth: auth, login: login);
+    expect(live.reloginEmail, 'synthetic@example.test');
+    await expectLater(live.confirmRelogin('123456'), throwsA(isA<FirebaseAuthFailure>()));
+    await live.sendReloginCode();
+    await live.confirmRelogin('123456');
+    expect(login.calls, ['send synthetic@example.test', 'verify synthetic@example.test 123456 challenge']);
+    expect(user.refreshed, 1);
+    auth.user = null;
+    await expectLater(live.sendReloginCode(), throwsA(isA<FirebaseAuthFailure>()));
+    // With a number, the code always goes to the phone.
+    expect(gateway((_, _) async => null).reloginEmail, '');
   });
 
   test('another login never deletes this account', () async {

@@ -29,9 +29,12 @@ abstract interface class AccountGateway {
 String deletingAccountUid = '';
 
 /// A gateway that can confirm the signed-in person again, with a code to their
-/// own phone, without leaving the screen. Used before deleting an account.
+/// own phone or email, without leaving the screen. Used before deleting an account.
 abstract interface class AccountReloginGateway {
   String get reloginPhone;
+
+  /// Where the code goes when the account has no phone number. Otherwise empty.
+  String get reloginEmail;
   Future<void> sendReloginCode();
   Future<void> confirmRelogin(String code);
 }
