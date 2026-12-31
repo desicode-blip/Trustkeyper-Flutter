@@ -2174,7 +2174,7 @@ not_changed: functions, rules, Razorpay calls
 ```
 
 ## Change 121 – Log in by phone or email, every detail asked once, Razorpay untouched
-Date: 2026-12-31 · Status: tested in code, not on a phone; live rules not updated yet (Change 120 is on another branch)
+Date: 2026-12-31 · Status: tested in code, not on a phone; live Firestore rules updated 31 Dec (Change 120 is on another branch)
 
 What & why: Aman wants one code by phone or email to open the app, every detail asked only once, onboarding needed before a home goes to an owner or a tenant, and nothing changed around Razorpay.
 
@@ -2187,7 +2187,7 @@ Behaviour
 
 Unchanged server limits: the team must approve a new broker before the bank can go to Razorpay, that step needs a phone login under 15 minutes old, and visits need a Razorpay-checked bank.
 
-Release order: Firestore rules on `trustkeyper`, then the app build. No functions.
+Release order: Firestore rules on `trustkeyper` (done 31 Dec in the console, only these lines; live has no finance section, unlike this file), then the app build. No functions.
 
 ```
 AGENT RECORD – Change 121
