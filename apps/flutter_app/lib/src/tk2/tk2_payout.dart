@@ -13,6 +13,7 @@ import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/account/presentation/account_screens.dart' show AccountHeader;
 import 'tk2_manage_screens.dart' show Tk2ConfidentialPanel;
+import '../features/payments/presentation/broker_payout_card.dart' show BrokerPayoutCard;
 import 'tk2_store.dart';
 import 'tk2_widgets.dart';
 
@@ -69,10 +70,13 @@ class Tk2Payout {
   final String primary;
   final List<Tk2PayoutMethod> methods;
 
-  /// The open live workspace. Its bank is registered with Razorpay in the
-  /// "Get paid" page; only a UPI ID is saved here, for when Razorpay turns UPI
-  /// payouts on.
+  /// The open live workspace. UPI IDs and bank accounts saved here are for
+  /// money paid straight to the broker. Razorpay's own bank check for visit
+  /// fees is separate and never reads them.
   static Tk2Store? live;
+
+  /// The live broker has at least one way to be paid.
+  static bool get saved => live != null && Tk2Payout.of(live!.account).methods.isNotEmpty;
 
   Tk2PayoutMethod? get upi => methods.where((m) => !m.isBank).firstOrNull;
 
@@ -352,7 +356,9 @@ class Tk2PayoutScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
                   children: [
                     Text(
-                      'These are saved preferences. Razorpay requires separate account verification. Test payments never reach your bank.',
+                      Tk2Payout.live == store
+                          ? tk2UpiLater
+                          : 'These are saved preferences. Razorpay requires separate account verification. Test payments never reach your bank.',
                       style: _body,
                     ),
                     const SizedBox(height: 18),
@@ -382,10 +388,11 @@ class Tk2PayoutScreen extends StatelessWidget {
                       _Choices(compact: true, onPick: (how) => _add(context, how)),
                     ],
                     const SizedBox(height: 22),
-                    const _Note(
-                      Icons.verified_user_outlined,
-                      'Not verified yet. Before your first payout, TrustKeyper checks the account is open and in your name.',
-                    ),
+                    if (Tk2Payout.live != store)
+                      const _Note(
+                        Icons.verified_user_outlined,
+                        'Not verified yet. Before your first payout, TrustKeyper checks the account is open and in your name.',
+                      ),
                     const SizedBox(height: 10),
                     const _Note(Icons.badge_outlined, 'Use an account in your own name or your business name, so payouts don\'t fail.'),
                   ],
@@ -394,6 +401,13 @@ class Tk2PayoutScreen extends StatelessWidget {
             ],
           ),
         ),
+        // Below the messages, so "UPI ID added" never covers it.
+        bottomNavigationBar: Tk2Payout.live != store
+            ? null
+            : SafeArea(
+                minimum: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                child: PrimaryButton(label: 'Done', onPressed: () => Navigator.of(context).pop()),
+              ),
       );
     },
   );
@@ -1329,13 +1343,80 @@ class _Tk2UpiFormState extends State<Tk2UpiForm> {
   }
 }
 
-/// Live: what a saved UPI ID does today. Never says money will arrive on it.
+/// Live: what a saved UPI ID or bank does today. Never says money will arrive.
 const tk2UpiLater =
-    'No money comes to UPI yet. We save your UPI ID and will use it after Razorpay turns UPI payouts on for us. To get paid now, add a bank account.';
+    'For money people pay straight to you. Visit fees come through Razorpay and need a bank account it has checked.';
 
-/// The same, once a bank is already added.
-const tk2UpiSpare =
-    'No money comes to UPI yet. Your money goes to your bank account. We will use this UPI ID after Razorpay turns UPI payouts on for us.';
+/// The same, once Razorpay has a bank.
+const tk2UpiSpare = 'For money people pay straight to you. Visit fees go to your bank account.';
+
+/// Live: "Where should we send your money?" with the cheque, bank and UPI
+/// choices, then the saved ways.
+class Tk2DirectPayoutScreen extends StatelessWidget {
+  const Tk2DirectPayoutScreen({required this.store, this.lookup = tk2LookupIfsc, super.key});
+  final Tk2Store store;
+  final Future<({String bank, String branch, String city})?> Function(String ifsc) lookup;
+
+  Future<void> _save(BuildContext context, Map<String, dynamic> d) async {
+    final r = await lookup(d['ifsc'] as String).then<({String bank, String branch, String city})?>((v) => v, onError: (_) => null);
+    if ((d['email'] as String).isNotEmpty) await store.saveAccount({'email': d['email']});
+    await tk2SavePayout(
+      store,
+      Tk2Payout.of(store.account).put(
+        Tk2PayoutMethod({
+          'id': _newId(),
+          'consentAt': DateTime.now().millisecondsSinceEpoch,
+          'type': 'bank',
+          'holder': d['name'],
+          'accountNumber': d['number'],
+          'ifsc': d['ifsc'],
+          'bank': r?.bank ?? '',
+          'branch': r?.branch ?? '',
+          'addedAt': DateTime.now().millisecondsSinceEpoch,
+          'verified': false,
+        }),
+      ),
+    );
+    if (context.mounted) _toast(context, 'Bank account added');
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      if (Tk2Payout.of(store.account).methods.isNotEmpty) return Tk2PayoutScreen(store: store);
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Column(
+            children: [
+              const AccountHeader('Get paid'),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                  children: [
+                    BrokerPayoutCard(
+                      status: const {'state': 'new'},
+                      busy: false,
+                      direct: true,
+                      legalName: store.brokerName,
+                      email: store.account['email'] as String?,
+                      upiStore: store,
+                      lookup: lookup,
+                      refresh: () {},
+                      register: (_) {},
+                      submit: (d) => _save(context, d),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
 
 /// "Name is not the same. Is this right?" with a way to fix or keep it.
 class Tk2NameWarning extends StatelessWidget {

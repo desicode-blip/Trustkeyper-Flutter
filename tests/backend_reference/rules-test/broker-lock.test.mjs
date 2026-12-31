@@ -57,7 +57,7 @@ test('agreement tools need both approvals and cannot use a forged or replaced ba
   await assertFails(updateDoc(property, { address: 'Blocked' }));
 });
 
-test('one phone sign-in opens everyday tools, but inviting a house owner needs a verified bank', async () => {
+test('one phone sign-in opens everyday tools, but inviting a house owner needs a UPI ID or bank', async () => {
   const id = 'new-broker';
   const db = env.authenticatedContext(id, {phone_number: '+919000000124', firebase: {sign_in_provider: 'phone'}}).firestore();
   const beneficiary = 'tkLiveBeneficiaries/' + id;
@@ -80,12 +80,42 @@ test('one phone sign-in opens everyday tools, but inviting a house owner needs a
   await assertFails(setDoc(invite, sent));
   await seed(beneficiary, {...bank, uid: id});
   await assertSucceeds(setDoc(invite, sent));
+  await seed(beneficiary, {...bank, uid: id, approved: false});
+  const own = doc(db, 'tk2Brokers/' + id);
+  const second = doc(db, 'tk2Invites/Owner000000000000003');
+  await assertFails(setDoc(book, {brokerUid: id, checked: false, steps: []}));
+  await assertSucceeds(setDoc(own, {name: 'Broker', account: {payout: {primary: '', methods: []}}}));
+  await assertFails(setDoc(second, sent));
+  await assertSucceeds(setDoc(own, {name: 'Broker', account: {payout: {primary: 'u', methods: [{id: 'u', type: 'upi', upiId: 'asha@ybl'}]}}}));
+  await assertSucceeds(setDoc(second, sent));
   await assertSucceeds(setDoc(book, {brokerUid: id, checked: false, steps: []}));
+  await assertFails(setDoc(doc(db, 'tk2Invites/Owner000000000000004'), {...sent, brokerUid: uid}));
   for (const change of [{paused: true}, {approvalStatus: 'rejected'}, {roles: ['owner']}]) {
     await seed('users/' + id, {roles: ['broker'], phone: '+919000000124', ...change});
     await assertFails(setDoc(tenant, row()));
     await assertFails(getDoc(doc(db, 'tk2Brokers/' + id)));
   }
+});
+
+test('an email code alone opens everyday tools, and the phone can be added later', async () => {
+  const id = 'email-broker', email = 'asha@example.org';
+  const claims = {email, email_verified: true, trustkeyper_email_otp: true, firebase: {sign_in_provider: 'custom'}};
+  const as = change => env.authenticatedContext(id, {...claims, ...change}).firestore();
+  const db = as({});
+  const profile = doc(db, 'users/' + id);
+  const row = () => ({deleted: false, updatedAt: serverTimestamp(), data: {id: 'one', name: 'Tenant', phone: '9000000125'}});
+  const path = 'tk2Brokers/' + id + '/tenants/one';
+  await assertFails(setDoc(doc(as({email_verified: false}), 'users/' + id), {displayName: 'Asha', email, phone: '', roles: ['broker']}));
+  await assertSucceeds(setDoc(profile, {displayName: 'Asha', email, phone: '', roles: ['broker']}));
+  await assertSucceeds(setDoc(doc(db, 'tk2Brokers/' + id), {name: 'Asha'}));
+  await assertSucceeds(setDoc(doc(db, path), row()));
+  await assertFails(setDoc(doc(as({trustkeyper_email_otp: false}), path), row()));
+  await assertFails(setDoc(doc(as({email_verified: false}), path), row()));
+  await assertFails(setDoc(doc(as({firebase: {sign_in_provider: 'password'}}), path), row()));
+  await assertFails(setDoc(doc(db, 'tk2Brokers/' + uid + '/tenants/one'), row()));
+  const linked = as({phone_number: '+919000000127'});
+  await assertSucceeds(updateDoc(doc(linked, 'users/' + id), {phone: '+919000000127'}));
+  await assertSucceeds(setDoc(doc(linked, path), row()));
 });
 
 test('approved broker can onboard a tenant and share an owner property without exposing submitted data', async () => {

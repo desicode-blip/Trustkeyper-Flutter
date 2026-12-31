@@ -1,7 +1,7 @@
 """Production visit operations. Payers never supply a payout destination."""
 import hashlib
 from backend.domain.payments import live_bank_changes, live_onboarding
-from backend.domain.accounts.broker_access import PENNY_FIELDS, active_broker, valid_bank_reference
+from backend.domain.accounts.broker_access import PENNY_FIELDS, valid_bank_reference
 from backend.domain.admin.holds import money_paused
 from backend.domain.notifications.bank_alerts import queue_verified
 from backend.domain.payments.finance.live_review import check_destination, validate_destination
@@ -51,7 +51,7 @@ class LiveVisits(VisitPaymentService):
 
             async def saved(tx):
                 profile = record(await tx.get("users/" + uid))
-                if not active_broker(profile):
+                if not live_onboarding.approved(profile):
                     return {"state": "profile"}
                 if await money_paused(tx, uid):
                     return {"state": "paused"}

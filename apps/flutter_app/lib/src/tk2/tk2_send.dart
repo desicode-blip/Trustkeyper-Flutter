@@ -195,7 +195,7 @@ Future<bool> tk2ReadyToShare(BuildContext context, Tk2Store store, List<Tk2Listi
   }
   // Tenants book and pay on the link, so the money needs somewhere to go.
   if (homes.any((l) => !l.sample)) {
-    if (!await brokerReady(context, reason: 'Tenants book and pay for visits on this link. To receive that money, finish these steps.')) return false;
+    if (!await tenantLinkReady(context, reason: 'Before you send a property to a tenant, finish these steps.')) return false;
   }
   final sync = store.sync;
   if (sync == null) return true;

@@ -232,7 +232,7 @@ async def test_bank_alert_device_safety(env, reason):
 async def test_push_retries_only_failed_device_and_stops_after_change(env):
     from backend.domain.notifications.bank_alerts import BankAlerts, queue_verified
     store = env.store
-    store.set("users/broker", {"roles": ["broker"], "approvalStatus": "pending"})
+    store.set("users/broker", {"roles": ["broker"], "approvalStatus": "approved"})
     store.set("tkLiveRouteOwners/acc_Test", {"uid": "broker", "mode": "live"})
     bank = {"uid": "broker", "role": "broker", "mode": "live", "approved": True,
             "ownershipVerified": True, "accountId": "acc_Test", "productId": "acc_prd_Test",

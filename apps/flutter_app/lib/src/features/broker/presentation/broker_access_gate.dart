@@ -11,6 +11,7 @@ import '../../auth/data/firebase_auth_service.dart';
 import '../../auth/presentation/auth_screens.dart';
 import '../../payments/data/live_visit_gateway.dart';
 import '../../payments/presentation/live_visit_screen.dart';
+import '../../../tk2/tk2_payout.dart' show Tk2Payout;
 import '../data/broker_papers.dart';
 import '../data/broker_repository.dart';
 import '../data/bank_push.dart';
@@ -51,6 +52,8 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
                   pendingSnapshot: () =>
                       LiveVisitGateway(uid).payoutStatus(savedOnly: true),
                   papers: BrokerPapers.firebase(uid),
+                  submitBank: (data) =>
+                      LiveVisitGateway(uid).call('onboard', data),
                   signOut: FirebaseAuthService.instance.signOut,
                   openBank: (context, edit) => Navigator.of(context).push<void>(
                     MaterialPageRoute(
@@ -64,7 +67,7 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
                           legalName: BrokerAccess.read(
                             context,
                           )?.profile?.displayName,
-                          email: BrokerAccess.read(context)?.profile?.email,
+                          email: _knownEmail(context),
                         ),
                       ),
                     ),
@@ -77,6 +80,12 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
   ];
 }
 
+/// Asked once: the login's email, or the one typed with the bank details.
+String? _knownEmail(BuildContext context) {
+  final own = BrokerAccess.read(context)?.profile?.email ?? '';
+  return own.isNotEmpty ? own : Tk2Payout.live?.account['email'] as String?;
+}
+
 class BrokerAccess extends InheritedWidget {
   const BrokerAccess({
     super.key,
@@ -87,6 +96,7 @@ class BrokerAccess extends InheritedWidget {
     this.papers,
     this.savePaper,
     this.openBank,
+    this.submitBank,
     this.checking = false,
     required super.child,
   });
@@ -102,6 +112,10 @@ class BrokerAccess extends InheritedWidget {
 
   /// The bank form, or with `true` the page to change a submitted bank.
   final Future<void> Function(BuildContext, bool edit)? openBank;
+
+  /// Passes the bank saved in the onboarding to Razorpay, so that nobody types
+  /// it twice. Quiet when it cannot be passed on yet.
+  final Future<void> Function(LiveRow)? submitBank;
   final bool checking;
 
   bool get bankVerified => bank['state'] == 'verified';
@@ -130,6 +144,7 @@ class BrokerAccessGate extends StatefulWidget {
     this.pendingSnapshot,
     this.pushUid,
     this.papers,
+    this.submitBank,
     required this.openBank,
     required this.signOut,
     required this.child,
@@ -139,6 +154,7 @@ class BrokerAccessGate extends StatefulWidget {
   final Future<LiveRow> Function()? readBank, pendingSnapshot;
   final String? pushUid;
   final BrokerPapers? papers;
+  final Future<LiveRow> Function(LiveRow)? submitBank;
   final Future<void> Function(BuildContext, bool) openBank;
   final Future<void> Function() signOut;
   final Widget child;
@@ -271,7 +287,7 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
           : widget.checkBank;
       next = await check().timeout(const Duration(seconds: 35));
       if (next['state'] is! String ||
-          ['profile', 'register', 'addRole'].contains(next['state'])) {
+          ['register', 'addRole'].contains(next['state'])) {
         next = const {'state': 'error'};
       }
     } catch (_) {
@@ -286,6 +302,18 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     });
     syncPendingPush();
     observePending();
+  }
+
+  Future<void> submitBank(LiveRow data) async {
+    if (!usable || bank['state'] != 'new') return;
+    await reading;
+    try {
+      await widget.submitBank!(data).timeout(const Duration(seconds: 60));
+    } catch (_) {
+      // An answer can get lost after Razorpay accepted it: never send twice,
+      // read what was saved instead.
+    }
+    if (mounted) await readBank();
   }
 
   Future<void> openBank(BuildContext from, bool edit) async {
@@ -347,6 +375,7 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
         papers: papers,
         savePaper: widget.papers == null ? null : savePaper,
         openBank: openBank,
+        submitBank: widget.submitBank == null ? null : submitBank,
         checking: checking,
         child: widget.child,
       );

@@ -2,7 +2,6 @@
 import time
 import uuid
 
-from backend.domain.accounts.broker_access import active_broker
 from backend.domain.admin.holds import money_paused
 
 COLLECTION = "tkLiveBankNotices"
@@ -32,6 +31,7 @@ class BankAlerts:
         self.now = now or (lambda: int(time.time() * 1000))
 
     async def _claim(self, path):
+        from backend.domain.payments.live_onboarding import approved
         from backend.domain.payments.live_visits import destination
         from backend.domain.payments.finance.model import FinanceError, record
 
@@ -52,7 +52,7 @@ class BankAlerts:
                 account = destination(bank, uid)["accountId"]
                 owner = record(await tx.get("tkLiveRouteOwners/" + account))
                 active = (owner.get("uid") == uid and owner.get("mode") == "live"
-                          and bank.get("bankNotice") == row["event"] and active_broker(profile)
+                          and bank.get("bankNotice") == row["event"] and approved(profile)
                           and not await money_paused(tx, uid))
             except FinanceError:
                 active = False
@@ -77,7 +77,8 @@ class BankAlerts:
             profile = await tx.get("users/" + uid)
             if (not isinstance(bank, dict) or bank.get("bankNotice") != row["event"]
                     or bank.get("approved") is not True or bank.get("verificationSuspended")
-                    or not active_broker(profile)
+                    or not isinstance(profile, dict) or profile.get("paused")
+                    or profile.get("approvalStatus") != "approved"
                     or any(profile.get(k) != row["profile"].get(k) for k in ("phone", "email", "roles"))
                     or await money_paused(tx, uid)):
                 tx.set(path, {"state": "superseded", "dueMs": NEVER})

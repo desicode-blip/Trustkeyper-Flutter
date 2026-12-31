@@ -104,8 +104,8 @@ class Tk2Sync {
   Future<bool> startBroker() async {
     stop();
     final uid = _uid;
-    if (!Tk2Cloud.hasPhoneSession || uid.isEmpty) return false;
-    await store.bindRecords(uid, Tk2Cloud.auth.currentUser!.phoneNumber!);
+    if (!Tk2Cloud.hasBrokerSession || uid.isEmpty) return false;
+    await store.bindRecords(uid, Tk2Cloud.auth.currentUser!.phoneNumber ?? '', emailLogin: !Tk2Cloud.hasPhoneSession);
     if (_uid != uid) return false;
     final broker = _db.doc('tk2Brokers/$uid');
     final doc = await broker.get();
@@ -490,7 +490,7 @@ class Tk2Sync {
 
   Future<Map<String, dynamic>> closure(String expectedUid) async {
     final user = Tk2Cloud.auth.currentUser;
-    if (user == null || !Tk2Cloud.hasPhoneSession || user.uid != expectedUid ||
+    if (user == null || !Tk2Cloud.hasBrokerSession || user.uid != expectedUid ||
         expectedUid.isEmpty || expectedUid != store.recordOwner) {
       throw StateError('Sign in again');
     }

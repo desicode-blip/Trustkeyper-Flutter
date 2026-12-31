@@ -5,7 +5,6 @@ import json
 import re
 import uuid
 
-from backend.domain.accounts.broker_access import active_broker
 from backend.domain.admin.holds import money_paused
 from backend.domain.notifications.bank_alerts import queue_verified
 from backend.domain.payments.finance.live_review import (
@@ -17,9 +16,14 @@ from backend.domain.payments.visit_payments import VisitPaymentError
 from backend.shared.diagnostics import provider_event
 
 
+def approved(profile):
+    return (isinstance(profile.get("roles"), list) and "broker" in profile["roles"]
+            and profile.get("approvalStatus") == "approved" and not profile.get("paused"))
+
+
 async def eligible(tx, uid):
-    require(active_broker(record(await tx.get("users/" + uid))) and not await money_paused(tx, uid),
-            "An active broker profile is required for payouts.", "permission-denied")
+    require(approved(record(await tx.get("users/" + uid))) and not await money_paused(tx, uid),
+            "An approved, active broker profile is required for payouts.", "permission-denied")
 
 
 def matches_phone(value, phone):
@@ -55,14 +59,7 @@ def application(data, phone, *, replacing=False):
             "email": email, "phone": phone, "legal_business_name": name}
 
 
-def phone_login(auth):
-    """The one phone code from sign-up also covers the first bank submission."""
-    require(record(auth["token"].get("firebase")).get("sign_in_provider") == "phone",
-            "Sign out and log in with your phone before submitting bank details.")
-
-
 def fresh_login(auth, now):
-    """Replacing a payout bank still needs a recent phone code."""
     signed = record(auth["token"]).get("auth_time")
     require(type(signed) is int and -60 <= now // 1000 - signed <= 900
             and record(auth["token"].get("firebase")).get("sign_in_provider") == "phone",
@@ -143,7 +140,7 @@ async def submit(service, auth, data):
     uid, phone = service.identity(auth)
     path = "tkLiveOnboarding/" + reference(uid)
     now = service.now()
-    phone_login(auth)
+    fresh_login(auth, now)
     body = application(data, phone)
     digest = hmac.digest(service.provider.key_secret.encode(), json.dumps(body, sort_keys=True).encode(),
                          "sha256").hex()
@@ -559,7 +556,7 @@ async def status(service, auth, *, created=None):
 async def check_registration(service, uid, phone, *, created=None, operation=None, change_id=None, auth=None):
     path = "tkLiveOnboarding/" + reference(uid)
     dest = "tkLiveBeneficiaries/" + uid
-    if not active_broker(record(await service.store.read("users/" + uid))):
+    if not approved(record(await service.store.read("users/" + uid))):
         return {"state": "profile"}
     if record(await service.store.read("tk2AdminBrokers/" + uid)).get("moneyPaused"):
         return {"state": "paused"}

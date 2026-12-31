@@ -383,7 +383,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
     super.initState();
     widget.store.addListener(_newVisits);
     final sync = widget.store.sync;
-    if (sync != null && Tk2Cloud.hasPhoneSession) {
+    if (sync != null && Tk2Cloud.hasBrokerSession) {
       final client = Tk2RemindersClient(widget.store, () {
         if (mounted) setState(() => tab = 3);
       });

@@ -52,7 +52,7 @@ service cloud.firestore {
     }
 
     // Everyday broker tools need only the phone sign-in that made the account.
-    // The bank is checked where money or a house owner is involved.
+    // Visit payments still check the bank on the server.
     function brokerAccount() {
       return signedIn()
         && currentUser().roles.hasAny(['broker'])
@@ -100,6 +100,15 @@ service cloud.firestore {
             && token.get('email_verified', false) == true
             && token.get('email', '') != ''
             && token.get('trustkeyper_verified_phone', '') == phone));
+    }
+
+    // Someone who logged in with our email code. The phone may come later.
+    function verifiedEmailLogin() {
+      let token = request.auth.token;
+      return token.firebase.sign_in_provider == 'custom'
+        && token.get('trustkeyper_email_otp', false) == true
+        && token.get('email_verified', false) == true
+        && token.get('email', '') != '';
     }
 
     function isParticipant(data) {
@@ -400,7 +409,8 @@ service cloud.firestore {
 
     // ---- TrustKeeper 2 (broker app + owner/tenant web). docs/TRUSTKEEPER2-BACKEND.md ----
     // Broker records are open after the phone sign-in. Sending a house owner an
-    // invite, or editing a shared society list, also requires the server-verified payout record in production.
+    // invite, or editing a shared society list, also requires a place to be paid:
+    // a saved UPI ID or bank account, or the bank Razorpay verified.
 
     function tk2Uid() {
       return request.auth.uid;
@@ -411,7 +421,12 @@ service cloud.firestore {
     }
 
     function brokerVerified(uid) {
-      return brokerOwns(uid) && (!usesLiveBank() || hasPayoutBank());
+      return brokerOwns(uid) && (!usesLiveBank() || hasSavedPayout(uid) || hasPayoutBank());
+    }
+
+    function hasSavedPayout(uid) {
+      let ways = get(/databases/$(database)/documents/tk2Brokers/$(uid)).data.get('account', {}).get('payout', {}).get('methods', []);
+      return ways is list && ways.size() > 0;
     }
 
     function tk2Unchanged(fields) {
@@ -431,7 +446,7 @@ service cloud.firestore {
       match /{kind}/{id} {
         function owner() {
           return kind in ['tenants', 'managed', 'tasks'] && signedIn()
-            && brokerOwns(uid) && verifiedPhoneProof(request.auth.token.phone_number);
+            && brokerOwns(uid) && (verifiedPhoneProof(request.auth.token.get('phone_number', '')) || verifiedEmailLogin());
         }
         function validRecord(row) {
           return id.matches('^[A-Za-z0-9_-]{1,128}$')

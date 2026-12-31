@@ -1,14 +1,20 @@
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trustkeyper/src/core/theme/app_theme.dart';
+import 'package:trustkeyper/src/features/auth/data/firebase_auth_service.dart';
 import 'package:trustkeyper/src/features/broker/data/broker_papers.dart';
 import 'package:trustkeyper/src/features/broker/data/broker_repository.dart';
 import 'package:trustkeyper/src/features/broker/data/private_documents.dart';
 import 'package:trustkeyper/src/features/broker/presentation/broker_access_gate.dart';
 import 'package:trustkeyper/src/features/broker/presentation/broker_onboarding.dart';
+import 'package:trustkeyper/src/tk2/tk2_payout.dart';
+import 'package:trustkeyper/src/tk2/tk2_store.dart';
 
 class MemoryStore implements PrivateDocumentStore {
   final files = <String, DocumentFile>{};
@@ -39,6 +45,49 @@ Uint8List picture({bool dark = false}) {
   return img.encodeJpg(image);
 }
 
+class PhoneUser extends Fake implements User {
+  @override
+  String? phoneNumber;
+}
+
+class PhoneAuth extends Fake implements FirebaseAuthService {
+  PhoneAuth(this.added);
+  final void Function(String) added;
+  final user = PhoneUser();
+  String? asked;
+  @override
+  User? get currentUser => user;
+  var offline = true;
+  @override
+  Future<bool> saveLinkedPhone() async {
+    if (offline) throw Exception('offline');
+    added(user.phoneNumber!);
+    return true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation call) {
+    final named = call.namedArguments;
+    if (call.memberName == #requestPhoneOtp) {
+      expect(named[#linkToCurrentUser], isTrue);
+      asked = named[#phoneNumber] as String;
+      (named[#onCodeSent] as void Function())();
+      return Future<void>.value();
+    }
+    return super.noSuchMethod(call);
+  }
+
+  @override
+  Future<AuthResult> verifyPhoneOtp(
+    String code, {
+    bool linkToCurrentUser = false,
+  }) async {
+    if (code != '123456') throw const FirebaseAuthFailure('Wrong code.');
+    user.phoneNumber = '+91$asked';
+    return const AuthResult(route: '/broker');
+  }
+}
+
 void main() {
   late MemoryStore store;
   late Map<String, dynamic> bank;
@@ -46,15 +95,33 @@ void main() {
   late List<({bool camera, bool front})> taken;
   late Uint8List next;
   bool? result;
+  late List<Map<String, dynamic>> passedOn;
+  late StreamController<String> phoneAdded;
+  var login = '+919000000123';
+  BrokerProfile profile(String phone) => BrokerProfile(
+    displayName: 'Asha Rao',
+    email: '',
+    phone: phone,
+    approvalStatus: 'pending',
+  );
   final clear = picture(), dark = picture(dark: true);
 
-  setUp(() {
+  late Tk2Store records;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    records = Tk2Store.brokerSession('b1');
+    await records.setBroker('Asha Rao', '+919000000123');
+    Tk2Payout.live = records;
+    addTearDown(() => Tk2Payout.live = null);
     store = MemoryStore();
     bank = {'state': 'new'};
     opened = [];
     taken = [];
     next = clear;
     result = null;
+    passedOn = [];
+    login = '+919000000123';
+    phoneAdded = StreamController<String>.broadcast();
     takeOnboardingPhoto = ({required camera, front = false}) async {
       taken.add((camera: camera, front: front));
       return next;
@@ -73,14 +140,14 @@ void main() {
         theme: AppTheme.light,
         // Around the navigator, like the live broker routes.
         builder: (_, child) => BrokerAccessGate(
-          profiles: () => Stream.value(
-            const BrokerProfile(
-              displayName: 'Asha Rao',
-              email: '',
-              phone: '',
-              approvalStatus: 'pending',
-            ),
-          ),
+          profiles: () async* {
+            yield profile(login);
+            yield* phoneAdded.stream.map(profile);
+          },
+          submitBank: (data) async {
+            passedOn.add(data);
+            return bank = {'state': 'pending'};
+          },
           checkBank: () async => bank,
           signOut: () async {},
           papers: BrokerPapers(uid: 'b1', store: store, currentUid: () => 'b1'),
@@ -102,6 +169,13 @@ void main() {
                         'To send a property to a house owner, finish these steps.',
                   ),
                   child: const Text('Send to owner'),
+                ),
+                TextButton(
+                  onPressed: () async => result = await tenantLinkReady(
+                    context,
+                    reason: 'To send to a tenant, finish these steps.',
+                  ),
+                  child: const Text('Send to tenant'),
                 ),
               ],
             ),
@@ -136,7 +210,10 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    expect(find.text('0 of 3 done · Aadhaar, photo, bank'), findsOneWidget);
+    expect(
+      find.text('0 of 3 done · Aadhaar, photo, bank or UPI'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Complete your onboarding'));
     await tester.pumpAndSettle();
     expect(find.text('3 steps to get paid'), findsOneWidget);
@@ -156,10 +233,22 @@ void main() {
     await settle(tester, find.byKey(const ValueKey('take-selfie')));
     await tester.tap(find.byKey(const ValueKey('take-selfie')));
     await tester.pump();
-    await settle(tester, find.text('Details submitted'));
+    await settle(tester, find.text('Where should we send your money?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('UPI'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'asha@ybl');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save UPI ID'));
+    await tester.tap(find.text('Save UPI ID'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    await settle(tester, find.text('You’re all set'));
 
     expect(taken.last, (camera: true, front: true));
-    expect(opened, [false]);
+    // Razorpay is never asked.
+    expect(opened, isEmpty);
     expect(store.files.keys, {
       'users/b1/documents/onboarding/aadhaar-front',
       'users/b1/documents/onboarding/aadhaar-back',
@@ -167,7 +256,103 @@ void main() {
     });
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    expect(find.text('Razorpay is checking your bank'), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-banner')), findsNothing);
+    await tester.tap(find.text('Send to owner'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+    // Only UPI: the home can go out, but the broker is told what is missing.
+    await tester.tap(find.text('Send to tenant'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('add a bank account too'), findsOneWidget);
+    await tester.tap(find.text('Send anyway'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+    expect(passedOn, isEmpty);
+  });
+
+  void savePapers() {
+    for (final paper in BrokerPaper.values) {
+      store.files['users/b1/documents/onboarding/${paper.file}'] = DocumentFile(
+        name: 'x.jpg',
+        bytes: clear,
+      );
+    }
+  }
+
+  testWidgets('the saved bank goes to Razorpay once, without typing again', (
+    tester,
+  ) async {
+    savePapers();
+    await records.saveAccount({'email': 'asha@example.org'});
+    await tk2SavePayout(
+      records,
+      Tk2Payout.of(records.account).put(
+        const Tk2PayoutMethod({
+          'id': 'b',
+          'type': 'bank',
+          'holder': 'Asha Rao',
+          'accountNumber': '302145897766',
+          'ifsc': 'SBIN0020154',
+          'consentAt': 1,
+        }),
+      ),
+    );
+    await start(tester);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Send to tenant'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('until your bank is checked'), findsOneWidget);
+      await tester.tap(find.text('Send anyway'));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+    }
+    expect(passedOn, [
+      {
+        'name': 'Asha Rao',
+        'email': 'asha@example.org',
+        'number': '302145897766',
+        'confirmNumber': '302145897766',
+        'ifsc': 'SBIN0020154',
+        'consent': true,
+      },
+    ]);
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('an email login adds the phone once, in the onboarding', (
+    tester,
+  ) async {
+    login = '';
+    savePapers();
+    final auth = PhoneAuth(phoneAdded.add);
+    onboardingAuth = () => auth;
+    await start(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding-banner')));
+    await tester.pumpAndSettle();
+    expect(find.text('4 steps to get paid'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '12');
+    await tester.tap(find.text('Get OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid 10-digit mobile number'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '9000000123');
+    await tester.tap(find.text('Get OTP'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '000000');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wrong code.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('did not save'), findsOneWidget);
+    // Trying again saves it, without a second code.
+    auth.offline = false;
+    await tester.tap(find.text('Get OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Where should we send your money?'), findsOneWidget);
+    expect(records.brokerPhone, '+919000000123');
   });
 
   testWidgets('an unclear photo is explained and never saved', (tester) async {
@@ -220,7 +405,10 @@ void main() {
     expect(result, isTrue);
     expect(find.text('3 steps to get paid'), findsNothing);
     // The banner still asks for the missing photos.
-    expect(find.text('1 of 3 done · Aadhaar, photo, bank'), findsOneWidget);
+    expect(
+      find.text('1 of 3 done · Aadhaar, photo, bank or UPI'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the banner goes away when everything is done', (tester) async {
@@ -234,4 +422,50 @@ void main() {
     await start(tester);
     expect(find.byKey(const ValueKey('onboarding-banner')), findsNothing);
   });
+
+  testWidgets(
+    'a bank account and email are saved once, and UPI can be added too',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Tk2DirectPayoutScreen(
+            store: records,
+            lookup: (_) async =>
+                (bank: 'State Bank of India', branch: 'Gachibowli', city: ''),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bank'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(5));
+      await tester.enterText(fields.at(1), 'asha@example.org');
+      await tester.enterText(fields.at(2), '302145897766');
+      await tester.enterText(fields.at(3), '302145897760');
+      await tester.enterText(fields.at(4), 'sbin0020154');
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save bank account'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Numbers are not the same. Check again.'),
+        findsOneWidget,
+      );
+      expect(Tk2Payout.saved, isFalse);
+      await tester.enterText(fields.at(3), '302145897766');
+      await tester.tap(find.text('Save bank account'));
+      await tester.pumpAndSettle();
+      final saved = Tk2Payout.of(records.account).main!;
+      expect(saved.ifsc, 'SBIN0020154');
+      expect(saved.bank, 'State Bank of India');
+      expect(records.account['email'], 'asha@example.org');
+      expect(find.text('Add another way'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
+    },
+  );
 }

@@ -10,6 +10,8 @@ import '../../../tk2/tk2_payout.dart'
     show
         Tk2LiveUpiRow,
         Tk2NameWarning,
+        Tk2Payout,
+        Tk2PayoutMethod,
         tk2IfscError,
         tk2LookupIfsc,
         tk2SameName;
@@ -32,6 +34,7 @@ class BrokerPayoutCard extends StatefulWidget {
     this.legalName,
     this.email,
     this.upiStore,
+    this.direct = false,
     this.lookup = tk2LookupIfsc,
   });
   final LiveRow? status;
@@ -45,7 +48,11 @@ class BrokerPayoutCard extends StatefulWidget {
   /// Already known from sign-up, so the broker only checks them.
   final String? legalName, email;
 
-  /// Where a UPI ID is kept until Razorpay pays to UPI. Null hides UPI.
+  /// The onboarding's version: save the details on the profile. They are
+  /// passed on to Razorpay from there, so nobody types them twice.
+  final bool direct;
+
+  /// Where a UPI ID is kept. Null hides UPI.
   final Tk2Store? upiStore;
   final Future<({String bank, String branch, String city})?> Function(
     String ifsc,
@@ -55,6 +62,8 @@ class BrokerPayoutCard extends StatefulWidget {
   @override
   State<BrokerPayoutCard> createState() => _PayoutState();
 }
+
+final _mail = RegExp(r'^[^\s@]+@[^\s@]+\.[A-Za-z]{2,24}$');
 
 class _PayoutState extends State<BrokerPayoutCard>
     with AutomaticKeepAliveClientMixin {
@@ -68,7 +77,7 @@ class _PayoutState extends State<BrokerPayoutCard>
   bool agreed = false, showNumber = false;
 
   /// The form is open: typed by hand, or filled from a cheque.
-  late bool typing = widget.startEditing;
+  late bool typing = widget.startEditing || known != null;
   Uint8List? cheque;
   String? chequeNote, nameOk;
   bool reading = false;
@@ -76,10 +85,28 @@ class _PayoutState extends State<BrokerPayoutCard>
   /// IFSC lookup: idle, busy, found, missing or offline.
   String branch = 'idle', found = '', looked = '';
 
+  /// The bank saved in the onboarding, when Razorpay has none yet.
+  Tk2PayoutMethod? get known =>
+      widget.direct ||
+          widget.upiStore == null ||
+          !['new', 'correction'].contains(widget.status?['state'])
+      ? null
+      : Tk2Payout.of(
+          widget.upiStore!.account,
+        ).methods.where((m) => m.isBank).firstOrNull;
+
   @override
   void initState() {
     super.initState();
     fillKnown();
+    final saved = known;
+    if (saved == null) return;
+    fields['name']!.text = saved.holder;
+    fields['number']!.text = fields['confirmNumber']!.text = saved.number;
+    fields['ifsc']!.text = saved.ifsc;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_findBranch());
+    });
   }
 
   @override
@@ -669,7 +696,9 @@ class _PayoutState extends State<BrokerPayoutCard>
                         setState(() => nameOk = fields['name']!.text.trim()),
                   ),
                 ),
-              if (typed && !changing) ...[
+              if (typed &&
+                  !changing &&
+                  !(widget.direct && _mail.hasMatch(widget.email ?? ''))) ...[
                 input('email', 'Email', r'^[^\s@]+@[^\s@]+\.[A-Za-z]{2,24}$'),
               ],
               if (typed) ...[
@@ -750,6 +779,8 @@ class _PayoutState extends State<BrokerPayoutCard>
                         ? 'Continue'
                         : changing
                         ? 'Verify new bank account'
+                        : widget.direct
+                        ? 'Save bank account'
                         : 'Submit for verification',
                   ),
                 ),

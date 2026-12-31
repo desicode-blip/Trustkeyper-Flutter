@@ -2112,6 +2112,8 @@ Live on staging since 22 Dec (functions and web). No rules or index change.
 Files: `lib/src/features/admin/**/broker_portal*.dart`, `lib/src/tkweb/tkweb_admin.dart`, `lib/main_tk2_web.dart`, `functions/backend/{api,domain/admin,infrastructure/repositories}`. Tests: `test/admin/`, `tests/backend/unit/test_admin_portal.py`.
 
 ## Change 118 – One OTP sign-up, no unlock screen, onboarding when money is involved
+Partly replaced by Change 121: its server changes were taken back out, and email login is a full choice again.
+
 Date: 2026-12-31 · Status: built and tested in code, not on a phone; server and rules not deployed
 
 What & why: Aman asked for one phone number and one OTP at sign-up, no email step, the name asked once, no "Unlock your broker account" screen, and a Washkrew-style onboarding that is asked for only when money or a house owner is involved.
@@ -2144,6 +2146,8 @@ not_changed: Razorpay calls, webhooks, refunds, transfers, bank-change checks
 ```
 
 ## Change 119 – Bank, UPI or both on the live "Get paid" step
+Partly replaced by Change 121: a UPI ID is now enough to finish the onboarding.
+
 Date: 2026-12-31 · Status: tested in code; the iPhone cheque reader still needs a build on a Mac
 
 What & why: Aman asked for the already designed bank and UPI screens (canvas pages 03 and 04) in the live onboarding, with either UPI or bank or both, and the edge cases covered.
@@ -2167,4 +2171,32 @@ branch: claude/project-thread-v8pvab
 app: broker_payout_card.dart, cheque_reader.dart (new), tk2_payout.dart, live_visit_screen.dart, production_broker.dart, broker_onboarding.dart, ios/Runner/AppDelegate.swift (TK2ChequePlugin, channel tk2/cheque)
 data: tk2Brokers/{uid}.account.payout (UPI preference)
 not_changed: functions, rules, Razorpay calls
+```
+
+## Change 121 – Log in by phone or email, every detail asked once, Razorpay untouched
+Date: 2026-12-31 · Status: tested in code, not on a phone; live rules not updated yet (Change 120 is on another branch)
+
+What & why: Aman wants one code by phone or email to open the app, every detail asked only once, onboarding needed before a home goes to an owner or a tenant, and nothing changed around Razorpay.
+
+Behaviour
+- Login: Phone or Email, one code, then name and role. A broker who used email adds the phone as a first onboarding step. Owners and tenants add it right away, because they are found by it.
+- Onboarding is done after Aadhaar, photo and UPI or bank. That is enough to send homes to owners.
+- Sending a home to a tenant asks for the same onboarding. The broker is told tenants cannot book visits until Razorpay has checked a bank, and may send anyway. The copyable visit link still needs the checked bank.
+- The bank typed in the onboarding, with its consent, is submitted once to the existing Razorpay step. If that needs correcting, the form opens filled in.
+- "Done" on the bank page is never covered by the "added" message.
+
+Unchanged server limits: the team must approve a new broker before the bank can go to Razorpay, that step needs a phone login under 15 minutes old, and visits need a Razorpay-checked bank.
+
+Release order: Firestore rules on `trustkeyper`, then the app build. No functions.
+
+```
+AGENT RECORD – Change 121
+id: CHG-121
+date: 2026-12-31
+branch: claude/project-thread-v8pvab
+app: broker_onboarding.dart (tenantLinkReady, PhoneStepScreen), broker_access_gate.dart (submitBank), broker_payout_card.dart, broker_bank_summary.dart, property_visit_share.dart, firebase_auth_service.dart (saveLinkedPhone), auth_screens.dart, app_router.dart, production_broker.dart, tk2_payout.dart, tk2_send.dart, tk2_store.dart, tk2_sync.dart, tk2_cloud.dart, tk2_app.dart
+rules: database/firestore.rules (brokerAccount, brokerVerified, hasSavedPayout, verifiedEmailLogin)
+server: functions/ is identical to staging again
+data: tk2Brokers/{uid}.account.payout and account.email
+not_changed: Razorpay, visit payments, refunds, transfers
 ```

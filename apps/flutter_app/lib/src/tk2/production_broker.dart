@@ -36,7 +36,7 @@ class _ProductionBrokerState extends State<ProductionBroker> {
   Future<Tk2Store> _start(BrokerProfile profile) async {
     Tk2Cloud.useProduction(Firebase.app());
     final uid = Tk2Cloud.uid;
-    if (uid == null || !Tk2Cloud.hasPhoneSession || !profile.canUseApp) {
+    if (uid == null || !Tk2Cloud.hasBrokerSession || !profile.canUseApp) {
       throw StateError('Broker session required.');
     }
     PropertyOnboardingStore.useProductionBroker(uid);
@@ -50,13 +50,13 @@ class _ProductionBrokerState extends State<ProductionBroker> {
       session.stop();
       throw StateError('Session changed.');
     }
-    store.account['email'] = profile.email;
+    if (profile.email.isNotEmpty) store.account['email'] = profile.email;
     if (!known ||
         store.brokerName != profile.displayName ||
         store.brokerPhone != profile.phone) {
       await store.setBroker(
         profile.displayName,
-        Tk2Cloud.auth.currentUser!.phoneNumber!,
+        Tk2Cloud.auth.currentUser!.phoneNumber ?? '',
       );
     }
     return Tk2Payout.live = store;
@@ -125,7 +125,7 @@ class ProductionPayments extends StatelessWidget {
         const OnboardingBanner(),
         BrokerBankSummary(
           bank: access.bank,
-          open: () => openBrokerBank(context),
+          open: () => openVisitBank(context),
           refresh: access.refresh,
           refreshing: access.checking,
         ),
