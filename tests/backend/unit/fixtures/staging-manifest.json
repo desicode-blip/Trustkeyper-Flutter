@@ -158,8 +158,8 @@
       "action": "change"
     },
     "closeAccount": {
-      "availableMemoryMb": null,
-      "timeoutSeconds": 30,
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
       "minInstances": null,
       "maxInstances": 3,
       "concurrency": null,
@@ -313,8 +313,8 @@
       "action": "enquire"
     },
     "finishAccountClosure": {
-      "availableMemoryMb": null,
-      "timeoutSeconds": 30,
+      "availableMemoryMb": 256,
+      "timeoutSeconds": 120,
       "minInstances": null,
       "maxInstances": 3,
       "concurrency": null,

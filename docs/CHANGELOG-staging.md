@@ -2130,6 +2130,7 @@ Not changed: the live app (`FirebaseAccountGateway`, `closeAccount`). It pauses 
 Files: `lib/src/tk2/data/broker_relogin.dart` (new), `broker_closure.dart`, `lib/src/tk2/tk2_sync.dart`, `tk2_account.dart`, `tk2_cloud.dart`, `lib/src/features/account/data/account_gateway.dart`, `presentation/account_screens.dart`. No rules or functions change.
 
 Checks: `flutter analyze` clean. `flutter test`: 670 passed; 31 picture tests fail on Linux with the same differences on `956a446`. `Tk2AccountGateway.close` run against the Auth, Firestore and Storage emulators with the repository's rules, on a throwaway account. Not yet run on an iPhone or on the staging server, whose rules may differ from the repository's.
+
 ## Change 118 – One OTP sign-up, no unlock screen, onboarding when money is involved
 Date: 2026-12-31 · Status: built and tested in code, not on a phone; server and rules not deployed
 
@@ -2187,3 +2188,16 @@ app: broker_payout_card.dart, cheque_reader.dart (new), tk2_payout.dart, live_vi
 data: tk2Brokers/{uid}.account.payout (UPI preference)
 not_changed: functions, rules, Razorpay calls
 ```
+
+## Change 120 – Delete account really deletes on the live app (server, not deployed)
+
+- **Decided by**: Aman, 31 Dec 2026 ("Yes, really delete there too"). Releasing it needs a separate yes from Aman.
+- **Before**: `closeAccount` only paused the login for 7 days and kept everything. It did not look at visits or visit money. `readAccountClosure` also used the operator `array-contains`, which the Python Firestore client refuses, so the check itself failed.
+- **Server**: `functions/backend/domain/accounts/account_deletion.py` (`AccountDeletion`) now stands in front of the older closure service for the endpoints `readAccountClosure`, `closeAccount`, `finishAccountClosure`. It applies to logins whose roles are only `broker`, or `broker` and `tenant`. Logins with an `owner` or `admin` role, `tenant` only, and accounts closed the older way keep the older behaviour.
+- **What blocks it**: a booked visit; a live visit payment, refund or payout that is not finished; a checkout in progress; a deal where the tenant has not moved in; an office money hold; everything the older service already checked. All read in the transaction that pauses the account, so a new booking cannot slip in.
+- **What goes**: homes (off the market first), photos, owner invites, photo links, tenant links, tenants, tasks, managed homes, reminders, push devices, bank onboarding details, Aadhaar photos, selfie, draft agreements and their papers, the profile and, last, the login.
+- **What stays**: visits, payments, payouts, deals, signed agreements with their papers and home, audit logs, Razorpay account ids in `tkLiveBeneficiaries` (switched off), and an empty paused `users/{uid}` that stops an old session writing data back. The linked account at Razorpay itself is not deleted.
+- **If it stops half-way**: the same person can press Delete again, or an admin can finish it from the pending closures list. A deleted account cannot be restored.
+- **App**: `Tk2LiveAccountGateway` (`lib/src/tk2/tk2_account.dart`) sends the code to the broker's own number on the last step and clears the phone afterwards. `BrokerAccessGate` keeps the deletion screen open while the server pauses the account. No design change.
+- **Release order**: server functions first, then the app. The older app also works with the new server, but asks for a fresh login instead of a code.
+- **Tests**: `tests/backend/unit/test_account_deletion.py`, `tests/backend/emulator/test_account_deletion.py` (real Auth, Firestore and Storage emulators), `test/tk2/live_account_test.dart`, `test/broker_access_gate_test.dart`.

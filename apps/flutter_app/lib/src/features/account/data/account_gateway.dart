@@ -24,6 +24,10 @@ abstract interface class AccountGateway {
   Future<void> logout();
 }
 
+/// The login being deleted from this phone right now. The server pauses the
+/// account first, and the paused screen must not cover the deletion screen.
+String deletingAccountUid = '';
+
 /// A gateway that can confirm the signed-in person again, with a code to their
 /// own phone, without leaving the screen. Used before deleting an account.
 abstract interface class AccountReloginGateway {
@@ -42,14 +46,13 @@ class FirebaseAccountGateway implements AccountGateway {
   String? operation;
   Future<Map<String, dynamic>> call(
     String name,
-    Map<String, dynamic> input,
-  ) async => Map<String, dynamic>.from(
+    Map<String, dynamic> input, {
+    Duration timeout = const Duration(seconds: 35),
+  }) async => Map<String, dynamic>.from(
     (await functions
                 .httpsCallable(
                   name,
-                  options: HttpsCallableOptions(
-                    timeout: const Duration(seconds: 35),
-                  ),
+                  options: HttpsCallableOptions(timeout: timeout),
                 )
                 .call(input))
             .data
@@ -97,7 +100,8 @@ class FirebaseAccountGateway implements AccountGateway {
       'confirmed': true,
       'reason': reason,
       'note': note,
-    });
+      // Deleting many photos can take longer than a normal request.
+    }, timeout: const Duration(seconds: 115));
   }
 
   @override
@@ -119,7 +123,9 @@ class FirebaseAccountRestorationGateway implements AccountRestorationGateway {
           .toList();
   @override
   Future<void> finishClosure(String uid) async {
-    await gateway.call('finishAccountClosure', {'uid': uid});
+    await gateway.call('finishAccountClosure', {
+      'uid': uid,
+    }, timeout: const Duration(seconds: 115));
   }
 
   @override

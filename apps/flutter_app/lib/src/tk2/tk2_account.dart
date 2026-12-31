@@ -1,3 +1,5 @@
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
+
 import '../features/account/data/account_gateway.dart';
 import '../features/auth/data/firebase_auth_service.dart' show FirebaseAuthFailure;
 import 'data/broker_relogin.dart';
@@ -104,4 +106,59 @@ class Tk2AccountGateway implements AccountGateway, AccountReloginGateway {
 
   @override
   Future<void> logout() => store.sync != null ? store.signOut() : store.setBroker('', '');
+}
+
+/// The live app: the server checks and deletes, because only it can see
+/// payments and every record. This adds the code to the broker's own phone and
+/// clears this phone afterwards.
+class Tk2LiveAccountGateway extends FirebaseAccountGateway implements AccountReloginGateway {
+  Tk2LiveAccountGateway(this.store, {super.functions, super.auth}) : _owner = store.recordOwner;
+  final Tk2Store store;
+  final String _owner;
+  BrokerRelogin? _relogin;
+
+  @override
+  Future<Map<String, dynamic>> close({required String reason, required String note}) async {
+    if (_owner.isEmpty || _owner != store.recordOwner || auth.currentUser?.uid != _owner) {
+      throw StateError('Account changed. Open your profile again.');
+    }
+    deletingAccountUid = _owner;
+    final Map<String, dynamic> result;
+    try {
+      result = await super.close(reason: reason, note: note);
+    } on FirebaseFunctionsException catch (error) {
+      // Refused before anything was touched. After any other failure the
+      // deletion may be half done, so this screen stays open for a retry.
+      if (const {'failed-precondition', 'unauthenticated', 'permission-denied', 'invalid-argument'}.contains(error.code)) {
+        deletingAccountUid = '';
+      }
+      rethrow;
+    }
+    if (result['permanent'] == true && result['closed'] == true && store.recordOwner == _owner) {
+      await store.forgetDevice();
+    }
+    return result;
+  }
+
+  @override
+  Future<void> logout() async {
+    await super.logout();
+    deletingAccountUid = '';
+  }
+
+  @override
+  String get reloginPhone => auth.currentUser?.phoneNumber ?? '';
+
+  @override
+  Future<void> sendReloginCode() async {
+    final relogin = _relogin = BrokerRelogin(auth, _owner);
+    final message = await relogin.send();
+    if (message != null) throw FirebaseAuthFailure(message);
+  }
+
+  @override
+  Future<void> confirmRelogin(String code) async {
+    final message = await _relogin?.confirm(code) ?? (_relogin == null ? 'Request a new code.' : null);
+    if (message != null) throw FirebaseAuthFailure(message);
+  }
 }

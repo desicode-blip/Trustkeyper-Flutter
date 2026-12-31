@@ -376,7 +376,7 @@ class Tk2Shell extends StatefulWidget {
 
 class _Tk2ShellState extends State<Tk2Shell> {
   int tab = 0;
-  late final AccountGateway account = Tk2Cloud.live ? FirebaseAccountGateway() : Tk2AccountGateway(widget.store);
+  late final AccountGateway account = Tk2Cloud.live ? Tk2LiveAccountGateway(widget.store) : Tk2AccountGateway(widget.store);
 
   @override
   void initState() {

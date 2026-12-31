@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trustkeyper/src/core/routing/app_router.dart';
+import 'package:trustkeyper/src/features/account/data/account_gateway.dart';
 import 'package:trustkeyper/src/features/auth/presentation/auth_screens.dart';
 import 'package:trustkeyper/src/features/broker/data/broker_repository.dart';
 import 'package:trustkeyper/src/features/broker/data/bank_push.dart';
@@ -43,6 +44,7 @@ void main() {
   });
   tearDown(() => profiles.close());
   Widget gate(Widget child) => BrokerAccessGate(
+    pushUid: 'broker',
     profiles: () => profiles.stream,
     checkBank: () {
       checks++;
@@ -73,6 +75,36 @@ void main() {
   String bankOf(WidgetTester tester) =>
       BrokerAccess.of(tester.element(find.text('Broker desk')))!.bank['state']
           as String;
+
+  testWidgets('the paused screen waits while this phone deletes the account', (
+    tester,
+  ) async {
+    addTearDown(() => deletingAccountUid = '');
+    void pause() => profiles.add(
+      const BrokerProfile(
+        displayName: '',
+        email: '',
+        phone: '',
+        approvalStatus: 'pending',
+        paused: true,
+      ),
+    );
+    await start(tester);
+    profile('pending');
+    await tester.pump();
+    await tester.pump();
+    deletingAccountUid = 'broker';
+    pause();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Broker desk'), findsOneWidget);
+    // Anyone else's pause still closes the desk.
+    deletingAccountUid = 'someone else';
+    pause();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Broker desk'), findsNothing);
+  });
 
   testWidgets('a pending bank is watched until Razorpay verifies it', (
     tester,

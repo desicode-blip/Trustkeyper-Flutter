@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/session_bound_screen.dart';
+import '../../account/data/account_gateway.dart';
 import '../../auth/data/firebase_auth_service.dart';
 import '../../auth/presentation/auth_screens.dart';
 import '../../payments/data/live_visit_gateway.dart';
@@ -212,6 +213,12 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
       (value) {
         if (!mounted) return;
         final was = usable;
+        if (was &&
+            !value.canUseApp &&
+            deletingAccountUid.isNotEmpty &&
+            deletingAccountUid == widget.pushUid) {
+          return;
+        }
         setState(() {
           profile = value;
           profileError = false;

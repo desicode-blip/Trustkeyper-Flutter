@@ -54,6 +54,9 @@ async def _auth_call(operation, *args):
         if operation == "revokeRefreshTokens":
             await asyncio.to_thread(auth.revoke_refresh_tokens, *args)
             return UNDEFINED
+        if operation == "deleteUser":
+            await asyncio.to_thread(auth.delete_user, *args)
+            return UNDEFINED
         raise ValueError("Unsupported identity operation")
     except auth.UserNotFoundError as error:
         raise DomainError("auth/user-not-found", "Identity not found.") from error
@@ -77,5 +80,6 @@ def getAuth(*_):
             "updateUser",
             "createCustomToken",
             "revokeRefreshTokens",
+            "deleteUser",
         ]
     }

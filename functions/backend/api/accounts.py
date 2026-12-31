@@ -1,11 +1,13 @@
 """Account/profile/role endpoints. No Firestore queries or provider calls here."""
 
+import time
+
 from backend.api.common import service_endpoint
-from backend.api.options import STANDARD
+from backend.api.options import DOCUMENT, STANDARD
 from backend.domain.accounts.account_closure import (
-    createAccountClosureService,
     AccountClosureError,
 )
+from backend.domain.accounts.account_deletion import AccountDeletion
 from backend.domain.accounts.account_profile import (
     createAccountProfileService,
     AccountProfileError,
@@ -14,6 +16,8 @@ from backend.domain.accounts.account_roles import (
     createAccountRoleService,
     AccountRoleError,
 )
+from backend.infrastructure.files.account_files import AccountFiles
+from backend.infrastructure.firebase.storage import getStorage
 from backend.infrastructure.identity.accounts import account_identity
 from backend.infrastructure.repositories.accounts import AccountRepository
 from backend.infrastructure.repositories.records import RecordRepository
@@ -30,12 +34,12 @@ def profile(request):
 
 
 def closure(request):
-    return createAccountClosureService(
-        {
-            "auth": request.get("auth"),
-            "store": AccountRepository(),
-            "identity": account_identity(),
-        }
+    return AccountDeletion(
+        request.get("auth"),
+        AccountRepository(),
+        account_identity(),
+        AccountFiles(getStorage()["bucket"]()),
+        now=lambda: int(time.time() * 1000),
     )
 
 
@@ -58,7 +62,8 @@ for name, factory, action in [
     ("restoreClosedAccount", closure, "restore"),
 ]:
     ENDPOINTS[name] = service_endpoint(
-        STANDARD,
+        # Deleting a broker's photos and records can take longer than a read.
+        DOCUMENT if action in ("close", "finish") else STANDARD,
         factory,
         action,
         (AccountProfileError, AccountClosureError),
