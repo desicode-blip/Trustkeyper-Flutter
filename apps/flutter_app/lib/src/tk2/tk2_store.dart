@@ -833,8 +833,8 @@ class Tk2Store extends ChangeNotifier {
   Iterable<String> get pendingRecords => _pendingRecords.keys;
   int? recordRevision(String key) => _pendingRecords[key];
 
-  Future<void> bindRecords(String uid, String phone) async {
-    if (uid.isEmpty || phone.isEmpty || (_brokerUid != null && uid != _brokerUid)) throw StateError('Phone login required');
+  Future<void> bindRecords(String uid, String phone, {bool emailLogin = false}) async {
+    if (uid.isEmpty || (phone.isEmpty && !emailLogin) || (_brokerUid != null && uid != _brokerUid)) throw StateError('Phone login required');
     final digits = RegExp(r'[^0-9]');
     final matchingPhone = brokerPhone.replaceAll(digits, '') == phone.replaceAll(digits, '');
     if (recordOwner.isNotEmpty ? recordOwner != uid : !matchingPhone) {

@@ -152,7 +152,9 @@ final appRouter = GoRouter(
           initialName: auth.pendingName ?? user?.displayName,
           verifiedEmail: user?.emailVerified == true ? user?.email : null,
           requiresPhoneVerification:
-              user?.emailVerified == true && user?.phoneNumber == null,
+              state.uri.queryParameters['phone'] == '1' &&
+              user?.emailVerified == true &&
+              user?.phoneNumber == null,
         );
       },
     ),

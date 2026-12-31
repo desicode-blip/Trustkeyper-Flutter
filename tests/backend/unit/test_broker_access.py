@@ -1,7 +1,7 @@
 """Synthetic acceptance of the production broker authorization policy."""
 import pytest
 
-from backend.domain.accounts.broker_access import broker_approved, broker_payable
+from backend.domain.accounts.broker_access import broker_approved
 from backend.infrastructure.repositories.records import TransactionRecords
 
 PROFILE = {"roles": ["broker"], "approvalStatus": "approved"}
@@ -51,13 +51,3 @@ async def test_penny_bank_requires_exclusive_server_binding(tx, change):
     assert await broker_approved(tx, "broker", PROFILE)
     bank.update(change)
     assert not await broker_approved(tx, "broker", PROFILE)
-
-
-@pytest.mark.parametrize("status,allowed", [("pending", True), (None, True), ("approved", True), ("rejected", False)])
-async def test_visits_need_the_bank_but_not_a_team_review(tx, status, allowed):
-    profile = {"roles": ["broker"], "approvalStatus": status}
-    assert await broker_payable(tx, "broker", profile) is allowed
-    assert not await broker_payable(tx, "broker", {**profile, "paused": True})
-    assert not await broker_payable(tx, "broker", {**profile, "roles": ["owner"]})
-    del tx.rows["tkLiveBeneficiaries/broker"]
-    assert not await broker_payable(tx, "broker", profile)

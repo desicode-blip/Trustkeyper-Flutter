@@ -18,13 +18,6 @@ def valid_bank_reference(bank):
                 and re.fullmatch(r"[a-f0-9]{64}", bank["pennyBinding"]))
 
 
-def active_broker(profile):
-    """A phone-verified broker the office has not rejected or paused."""
-    return (isinstance(profile, dict) and isinstance(profile.get("roles"), list)
-            and "broker" in profile["roles"] and not profile.get("paused")
-            and profile.get("approvalStatus") != "rejected")
-
-
 async def broker_approved(tx, uid, profile, *, actor=None):
     if not isinstance(profile, dict) or profile.get("approvalStatus") != "approved":
         return False
@@ -33,13 +26,8 @@ async def broker_approved(tx, uid, profile, *, actor=None):
         return True
     if getattr(tx, "requires_live_bank", False) is not True:
         return True
-    return await broker_payable(tx, uid, profile)
-
-
-async def broker_payable(tx, uid, profile):
-    """Visits and payouts need a Razorpay-verified bank, not a team review."""
     if (not isinstance(uid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid)
-            or not active_broker(profile)):
+            or profile.get("paused") or "broker" not in (profile.get("roles") or [])):
         return False
     bank = await tx.get("tkLiveBeneficiaries/" + uid)
     if not (isinstance(bank, dict) and bank.get("uid") == uid and bank.get("role") == "broker"

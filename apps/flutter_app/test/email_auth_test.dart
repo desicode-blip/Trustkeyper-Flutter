@@ -196,7 +196,7 @@ class ProfileScreenAuthFake extends Fake implements FirebaseAuthService {
     if (failDelivery) {
       onError('Phone code could not be sent.');
     } else if (autoVerifyPhone) {
-      onAutoVerified('/profile-setup');
+      onAutoVerified('/roles');
     } else {
       onCodeSent();
     }
@@ -446,7 +446,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp.router(theme: AppTheme.light, routerConfig: router),
         );
-        await tester.tap(find.text('Already use email? Log in with email'));
+        await tester.tap(find.text('Email'));
         await tester.pump();
         await tester.enterText(find.byType(TextField), ' OWNER@example.com ');
         if (deliveryFails) await tester.tap(find.text('Keep me logged in'));
@@ -568,7 +568,7 @@ void main() {
           authenticated ? findsOneWidget : findsNothing,
         );
         if (!authenticated) {
-          expect(find.text('Log in with your phone again.'), findsOneWidget);
+          expect(find.text('Log in again to continue.'), findsOneWidget);
         }
       },
     );

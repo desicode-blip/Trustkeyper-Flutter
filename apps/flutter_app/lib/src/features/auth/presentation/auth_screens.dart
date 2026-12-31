@@ -47,10 +47,11 @@ class _SplashScreenState extends State<SplashScreen> {
       startupError = null;
     });
     try {
-      final route = await (widget.nextRoute?.call() ??
-              (widget.authService ?? FirebaseAuthService.instance)
-                  .landingRoute())
-          .timeout(const Duration(seconds: 20));
+      final route =
+          await (widget.nextRoute?.call() ??
+                  (widget.authService ?? FirebaseAuthService.instance)
+                      .landingRoute())
+              .timeout(const Duration(seconds: 20));
       if (mounted) context.go(route);
     } catch (_) {
       if (!mounted) return;
@@ -270,7 +271,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       footerBorder: false,
       header: const Padding(
         padding: EdgeInsets.fromLTRB(24, 18, 24, 0),
-        child: Align(alignment: Alignment.centerLeft, child: AppBrand(height: 32)),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: AppBrand(height: 32),
+        ),
       ),
       footer: Row(
         children: [
@@ -394,7 +398,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ConstrainedBox(
             constraints: BoxConstraints(
               minHeight: 112,
-              maxHeight: MediaQuery.sizeOf(context).height.clamp(400, 900) * .42,
+              maxHeight:
+                  MediaQuery.sizeOf(context).height.clamp(400, 900) * .42,
             ),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 16),
@@ -505,6 +510,18 @@ class _LoginScreenState extends State<LoginScreen> {
             style: Theme.of(context).textTheme.displaySmall,
           ),
           const SizedBox(height: 18),
+          if (widget.emailOtpEnabled) ...[
+            AuthMethodSelector(
+              selected: method,
+              enabled: !sending,
+              onChanged: (value) => setState(() {
+                method = value;
+                identityController.clear();
+                errorMessage = null;
+              }),
+            ),
+            const SizedBox(height: 18),
+          ],
           AuthFieldSwitcher(
             child: method == LoginMethod.phone
                 ? ApprovedPhoneField(
@@ -568,30 +585,6 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
-          // Sign-up is phone only. Email stays for people who already use it.
-          if (widget.emailOtpEnabled)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                ),
-                onPressed: sending
-                    ? null
-                    : () => setState(() {
-                        method = method == LoginMethod.phone
-                            ? LoginMethod.email
-                            : LoginMethod.phone;
-                        identityController.clear();
-                        errorMessage = null;
-                      }),
-                child: Text(
-                  method == LoginMethod.phone
-                      ? 'Already use email? Log in with email'
-                      : 'Use phone number instead',
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -1147,7 +1140,7 @@ class ProfileSetupScreen extends StatefulWidget {
   final FirebaseAuthService? authService;
   final String? initialName;
 
-  /// Only for people who logged in with an email they verified earlier.
+  /// Only for people who logged in with their email.
   final String? verifiedEmail;
   final bool requiresPhoneVerification;
 
@@ -1206,8 +1199,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
               errorMessage = message;
             });
           },
-          onAutoVerified: (_) {
-            if (mounted) context.go('/roles');
+          onAutoVerified: (route) {
+            if (mounted) context.go(route);
           },
         );
         return;
@@ -1219,7 +1212,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             phone: user?.phoneNumber,
           ) !=
           null) {
-        throw const FirebaseAuthFailure('Log in with your phone again.');
+        throw const FirebaseAuthFailure('Log in again to continue.');
       }
       await auth.rememberName(nameController.text);
       if (mounted) context.go('/roles');

@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/media/photo_quality.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
-import '../../../tk2/tk2_payout.dart' show Tk2LiveUpiRow, Tk2Payout;
+import '../../../tk2/tk2_payout.dart'
+    show Tk2DirectPayoutScreen, Tk2Payout, Tk2PayoutMethod;
+import '../../auth/data/firebase_auth_service.dart';
+import '../../auth/presentation/approved_auth_widgets.dart'
+    show ApprovedOtpInput, ApprovedPhoneField;
 import '../../payments/presentation/broker_bank_summary.dart';
 import '../data/broker_papers.dart';
 import '../data/private_documents.dart';
@@ -37,7 +40,13 @@ Future<Uint8List?> _takePhoto({
   return file?.readAsBytes();
 }
 
-enum OnboardingStep { aadhaar, photo, bank }
+enum OnboardingStep { phone, aadhaar, photo, bank }
+
+/// Someone who logged in with an email adds their phone first.
+List<OnboardingStep> _steps(BrokerAccess access) => [
+  for (final s in OnboardingStep.values)
+    if (s != OnboardingStep.phone || access.profile?.phone.isEmpty == true) s,
+];
 
 enum StepState { todo, waiting, problem, done }
 
@@ -45,6 +54,10 @@ StepState brokerStepState(BrokerAccess access, OnboardingStep step) {
   final papers = access.papers ?? const <BrokerPaper>{};
   final bank = BankStatus(access.bank);
   return switch (step) {
+    OnboardingStep.phone =>
+      access.profile?.phone.isNotEmpty == true
+          ? StepState.done
+          : StepState.todo,
     OnboardingStep.aadhaar =>
       papers.contains(BrokerPaper.aadhaarFront) &&
               papers.contains(BrokerPaper.aadhaarBack)
@@ -53,7 +66,7 @@ StepState brokerStepState(BrokerAccess access, OnboardingStep step) {
     OnboardingStep.photo =>
       papers.contains(BrokerPaper.selfie) ? StepState.done : StepState.todo,
     OnboardingStep.bank =>
-      bank.verified
+      bank.verified || Tk2Payout.saved
           ? StepState.done
           : bank.waiting
           ? StepState.waiting
@@ -63,9 +76,9 @@ StepState brokerStepState(BrokerAccess access, OnboardingStep step) {
   };
 }
 
-int _stepsDone(BrokerAccess access) => OnboardingStep.values
-    .where((s) => brokerStepState(access, s) == StepState.done)
-    .length;
+int _stepsDone(BrokerAccess access) => _steps(
+  access,
+).where((s) => brokerStepState(access, s) == StepState.done).length;
 
 /// The values after the last change has reached the page.
 Future<BrokerAccess?> _latest(BuildContext context) async {
@@ -73,20 +86,107 @@ Future<BrokerAccess?> _latest(BuildContext context) async {
   return context.mounted ? BrokerAccess.read(context) : null;
 }
 
-/// True when this broker's payouts are verified. Otherwise opens the
-/// onboarding and returns the answer afterwards. The staging app has no live
-/// bank, so nothing is asked there.
+/// A house owner gets messages once the onboarding is done: Aadhaar, photo and
+/// a UPI ID or bank account. A bank Razorpay verified before is also enough.
+/// Opens the onboarding when something is missing and returns the answer
+/// afterwards. The staging app asks nothing here.
 Future<bool> brokerReady(BuildContext context, {required String reason}) async {
   final first = BrokerAccess.read(context);
-  if (first == null || first.bankVerified) return true;
-  // The bank may have been verified since the app opened, or still be loading.
+  if (first == null) return true;
+  bool ready(BrokerAccess? access) =>
+      access != null &&
+      (access.bankVerified || _stepsDone(access) == _steps(access).length);
+  if (ready(first)) return true;
+  // The photos or the bank may still be loading.
   await first.readBank();
   if (!context.mounted) return false;
-  if ((await _latest(context))?.bankVerified == true) return true;
+  if (ready(await _latest(context))) return true;
   if (!context.mounted) return false;
   await openBrokerOnboarding(context, reason: reason);
   if (!context.mounted) return false;
+  return ready(await _latest(context));
+}
+
+/// Before a home goes to a tenant: the onboarding, then the bank saved there is
+/// passed on to Razorpay. Tenants can only book visits once Razorpay has
+/// checked it, so the broker is told when that is still open. [sendAnyway] is
+/// false where the link itself cannot be made without it.
+Future<bool> tenantLinkReady(
+  BuildContext context, {
+  required String reason,
+  bool sendAnyway = true,
+}) async {
+  final first = BrokerAccess.read(context);
+  if (first == null || first.bankVerified) return true;
+  if (!await brokerReady(context, reason: reason) || !context.mounted) {
+    return false;
+  }
+  await _passOnBank(context);
+  if (!context.mounted) return false;
+  final access = await _latest(context);
+  if (access == null || !context.mounted) return false;
+  if (access.bankVerified) return true;
+  final bank = BankStatus(access.bank);
+  final open = ['new', 'correction'].contains(bank.state);
+  final hasBank = _savedBank != null;
+  final choice = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Tenants can’t book visits yet'),
+      content: Text(switch (bank.state) {
+        'new' when !hasBank =>
+          'They can see the home. To let them book visits, add a bank account too.',
+        'new' || 'correction' =>
+          'They can see the home. They can book visits after Razorpay checks your bank.',
+        'profile' =>
+          'They can see the home. They can book visits after TrustKeyper approves your account and Razorpay checks your bank.',
+        _ =>
+          'They can see the home. They can’t book visits until your bank is checked. Status now: ${bank.title}.',
+      }),
+      actions: [
+        if (open)
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(hasBank ? 'Finish bank check' : 'Add bank'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, sendAnyway),
+          child: Text(sendAnyway ? 'Send anyway' : 'OK'),
+        ),
+      ],
+    ),
+  );
+  if (choice == true) return true;
+  if (choice == null || !open || !context.mounted) return false;
+  await access.openBank?.call(context, false);
+  if (!context.mounted) return false;
   return (await _latest(context))?.bankVerified == true;
+}
+
+Tk2PayoutMethod? get _savedBank => Tk2Payout.live == null
+    ? null
+    : Tk2Payout.of(
+        Tk2Payout.live!.account,
+      ).methods.where((m) => m.isBank).firstOrNull;
+
+/// The bank from the onboarding goes to Razorpay as it is. Only with the
+/// consent given there, and only while Razorpay has none.
+Future<void> _passOnBank(BuildContext context) async {
+  final access = await _latest(context);
+  final bank = _savedBank, store = Tk2Payout.live;
+  if (access?.submitBank == null || bank == null || store == null) return;
+  if (access!.bank['state'] != 'new' || bank.data['consentAt'] == null) return;
+  final own = access.profile?.email ?? '';
+  final email = own.isNotEmpty ? own : store.account['email'] as String? ?? '';
+  if (email.isEmpty) return;
+  await access.submitBank!({
+    'name': bank.holder,
+    'email': email,
+    'number': bank.number,
+    'confirmNumber': bank.number,
+    'ifsc': bank.ifsc,
+    'consent': true,
+  });
 }
 
 Future<void> openBrokerOnboarding(BuildContext context, {String? reason}) =>
@@ -94,13 +194,33 @@ Future<void> openBrokerOnboarding(BuildContext context, {String? reason}) =>
       MaterialPageRoute(builder: (_) => BrokerOnboardingScreen(reason: reason)),
     );
 
-/// Bank rows in Payments and Profile: the onboarding first, the bank page
-/// once a bank was submitted.
+/// Profile's "Bank for my money": the onboarding first, then the saved UPI IDs
+/// and bank accounts.
 Future<void> openBrokerBank(BuildContext context) async {
   final access = BrokerAccess.read(context);
   if (access == null) return;
-  if (BankStatus(access.bank).submitted) {
+  final store = Tk2Payout.live;
+  if (Tk2Payout.saved && store != null) {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => Tk2DirectPayoutScreen(store: store)),
+    );
+  } else if (BankStatus(access.bank).submitted) {
     await access.openBank?.call(context, true);
+  } else {
+    await openBrokerOnboarding(context);
+  }
+}
+
+/// The Payments page's bank card is about visit fees, so it opens Razorpay's
+/// bank page once the onboarding is done.
+Future<void> openVisitBank(BuildContext context) async {
+  await _passOnBank(context);
+  if (!context.mounted) return;
+  final access = BrokerAccess.read(context);
+  if (access == null) return;
+  final submitted = BankStatus(access.bank).submitted;
+  if (submitted || _stepsDone(access) == _steps(access).length) {
+    await access.openBank?.call(context, submitted);
   } else {
     await openBrokerOnboarding(context);
   }
@@ -114,16 +234,24 @@ class OnboardingBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final access = BrokerAccess.of(context);
     if (access == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Tk2Payout.live ?? const AlwaysStoppedAnimation(0),
+      builder: (context, _) => _banner(context, access),
+    );
+  }
+
+  Widget _banner(BuildContext context, BrokerAccess access) {
     final state = access.bank['state'];
     // Nothing to say until both answers are in.
-    if (access.papers == null || ['loading', 'error'].contains(state)) {
+    if (access.papers == null ||
+        !Tk2Payout.saved && ['loading', 'error'].contains(state)) {
       return const SizedBox.shrink();
     }
     final done = _stepsDone(access);
-    if (done == OnboardingStep.values.length) return const SizedBox.shrink();
+    final total = _steps(access).length;
+    if (done == total) return const SizedBox.shrink();
     final bank = brokerStepState(access, OnboardingStep.bank);
-    final checking =
-        bank == StepState.waiting && done == OnboardingStep.values.length - 1;
+    final checking = bank == StepState.waiting && done == total - 1;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Material(
@@ -166,7 +294,7 @@ class OnboardingBanner extends StatelessWidget {
                       Text(
                         checking
                             ? 'You can keep using the app'
-                            : '$done of ${OnboardingStep.values.length} done · Aadhaar, photo, bank',
+                            : '$done of $total done · Aadhaar, photo, bank or UPI',
                         style: const TextStyle(
                           fontSize: 15,
                           height: 20 / 15,
@@ -219,13 +347,14 @@ class _Page extends StatelessWidget {
 class OnboardingBar extends StatelessWidget {
   const OnboardingBar({required this.filled, super.key});
   final int filled;
+  static const _bars = 3;
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Step $filled of ${OnboardingStep.values.length}',
+    label: 'Step $filled of $_bars',
     child: Row(
       children: [
-        for (var i = 0; i < OnboardingStep.values.length; i++)
+        for (var i = 0; i < _bars; i++)
           Expanded(
             child: Container(
               height: 5,
@@ -264,35 +393,36 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
         if (!mounted) return;
         final access = await _latest(context);
         if (access == null || !mounted) return;
-        final next = OnboardingStep.values
+        final next = _steps(access)
             .where((s) => brokerStepState(access, s) != StepState.done)
             .firstOrNull;
         if (next == null) {
           Navigator.of(context).pop();
           return;
         }
+        final store = Tk2Payout.live;
         if (next == OnboardingStep.bank) {
-          // A failed bank opens as a form again, one being checked as its
-          // status.
-          await access.openBank?.call(
-            context,
-            brokerStepState(access, next) == StepState.problem,
-          );
-          if (!mounted) return;
-          final after = await _latest(context);
-          if (after == null || !mounted) return;
-          final status = BankStatus(after.bank);
-          if (!status.verified && !status.waiting) return;
           final navigator = Navigator.of(context);
-          await _showSubmitted(context, status.verified);
+          if (store == null) return;
+          await navigator.push<void>(
+            MaterialPageRoute(
+              builder: (_) => Tk2DirectPayoutScreen(store: store),
+            ),
+          );
+          if (!mounted || !Tk2Payout.saved) return;
+          await _passOnBank(context);
+          if (!mounted) return;
+          await _showDone(context);
           if (mounted) navigator.pop();
           return;
         }
         final saved = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
-            builder: (_) => next == OnboardingStep.aadhaar
-                ? const AadhaarStepScreen()
-                : const SelfieStepScreen(),
+            builder: (_) => switch (next) {
+              OnboardingStep.phone => const PhoneStepScreen(),
+              OnboardingStep.aadhaar => const AadhaarStepScreen(),
+              _ => const SelfieStepScreen(),
+            },
           ),
         );
         if (saved != true) return;
@@ -308,11 +438,17 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
     final states = {
       for (final s in OnboardingStep.values) s: brokerStepState(access, s),
     };
-    final current = OnboardingStep.values
-        .where((s) => states[s] != StepState.done)
-        .firstOrNull;
-    final loading = access.papers == null || access.bank['state'] == 'loading';
+    final steps = _steps(access);
+    final current = steps.where((s) => states[s] != StepState.done).firstOrNull;
+    final loading =
+        access.papers == null ||
+        access.bank['state'] == 'loading' && !Tk2Payout.saved;
     (IconData, String, String) info(OnboardingStep s) => switch (s) {
+      OnboardingStep.phone => (
+        Icons.phone_outlined,
+        'Mobile number',
+        'One code, so owners and tenants can reach you',
+      ),
       OnboardingStep.aadhaar => (
         Icons.badge_outlined,
         'Aadhaar',
@@ -325,15 +461,13 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
       ),
       OnboardingStep.bank => (
         Icons.account_balance_outlined,
-        'Bank account',
+        'Bank or UPI',
         switch (states[s]!) {
-          StepState.waiting => 'Submitted. Razorpay is checking it',
+          StepState.waiting => 'Razorpay is checking your bank',
           StepState.problem => 'One thing to fix',
-          StepState.done => 'Verified by Razorpay',
-          StepState.todo =>
-            Tk2Payout.live != null && Tk2LiveUpiRow.saved(Tk2Payout.live!)
-                ? 'UPI is saved. Add a bank to get paid now'
-                : 'Where your visit money comes',
+          StepState.done =>
+            access.bankVerified ? 'Verified by Razorpay' : 'Saved',
+          StepState.todo => 'Where your money comes',
         },
       ),
     };
@@ -344,10 +478,9 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
             ? 'Done'
             : loading && !access.checking
             ? 'Try again'
-            : states[current] == StepState.waiting
-            ? 'Check bank status'
-            : states[current] == StepState.problem
-            ? 'Fix bank details'
+            : states[current] == StepState.waiting ||
+                  states[current] == StepState.problem
+            ? 'Add bank or UPI'
             : _stepsDone(access) == 0
             ? 'Start'
             : 'Continue',
@@ -386,7 +519,7 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
             ),
           ),
         Text(
-          '3 steps to get paid',
+          '${steps.length} steps to get paid',
           style: Theme.of(context).textTheme.displaySmall,
         ),
         const SizedBox(height: 6),
@@ -397,7 +530,7 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
           ).textTheme.bodyLarge?.copyWith(color: AppColors.muted),
         ),
         const SizedBox(height: 28),
-        for (final (i, s) in OnboardingStep.values.indexed)
+        for (final (i, s) in steps.indexed)
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -405,7 +538,7 @@ class _BrokerOnboardingState extends State<BrokerOnboardingScreen> {
                 Column(
                   children: [
                     _Marker(info(s).$1, states[s]!, current: s == current),
-                    if (i < OnboardingStep.values.length - 1)
+                    if (i < steps.length - 1)
                       Expanded(
                         child: Container(
                           width: 2,
@@ -821,6 +954,140 @@ class _AadhaarStepState extends State<AadhaarStepScreen> {
   }
 }
 
+/// Adds a phone to an account that logged in with email. Replaced in tests.
+FirebaseAuthService Function() onboardingAuth = () =>
+    FirebaseAuthService.instance;
+
+class PhoneStepScreen extends StatefulWidget {
+  const PhoneStepScreen({super.key});
+
+  @override
+  State<PhoneStepScreen> createState() => _PhoneStepState();
+}
+
+class _PhoneStepState extends State<PhoneStepScreen> {
+  final number = TextEditingController(), code = TextEditingController();
+  bool sent = false, busy = false;
+
+  /// The field shows the number with a space.
+  String get digits => number.text.replaceAll(RegExp(r'\D'), '');
+  String? error;
+
+  @override
+  void dispose() {
+    number.dispose();
+    code.dispose();
+    super.dispose();
+  }
+
+  void _stop(String? message, {bool? codeSent}) {
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      error = message;
+      sent = codeSent ?? sent;
+    });
+  }
+
+  Future<void> _done() async {
+    try {
+      await onboardingAuth().saveLinkedPhone();
+    } catch (_) {
+      return _stop(
+        'Your number is checked, but did not save. Check your internet and try again.',
+        codeSent: false,
+      );
+    }
+    final store = Tk2Payout.live;
+    final phone = onboardingAuth().currentUser?.phoneNumber;
+    if (store != null && phone != null) {
+      await store.setBroker(store.brokerName, phone);
+    }
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _send() async {
+    if (busy) return;
+    // Linked before, but the profile did not save: no second code.
+    if (onboardingAuth().currentUser?.phoneNumber != null) return _done();
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(digits)) {
+      return _stop('Enter a valid 10-digit mobile number');
+    }
+    setState(() {
+      busy = true;
+      error = null;
+      code.clear();
+    });
+    await onboardingAuth().requestPhoneOtp(
+      phoneNumber: digits,
+      linkToCurrentUser: true,
+      onCodeSent: () => _stop(null, codeSent: true),
+      onError: _stop,
+      onAutoVerified: (_) => _done(),
+    );
+  }
+
+  Future<void> _verify() async {
+    if (busy) return;
+    if (code.text.length != 6) return _stop('Type the 6-digit code');
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await onboardingAuth().verifyPhoneOtp(code.text, linkToCurrentUser: true);
+      await _done();
+    } on FirebaseAuthFailure catch (e) {
+      _stop(e.message);
+    } catch (_) {
+      _stop('Could not check the code. Check your internet and try again.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _Page(
+    title: 'Mobile number',
+    footer: PrimaryButton(
+      label: sent ? 'Continue' : 'Get OTP',
+      loading: busy,
+      onPressed: sent ? _verify : _send,
+    ),
+    children: [
+      Text(
+        sent ? 'Type the code' : 'What is your mobile number?',
+        style: Theme.of(context).textTheme.displaySmall,
+      ),
+      const SizedBox(height: 6),
+      Text(
+        sent
+            ? 'Sent to +91 ${number.text.trim()}'
+            : 'You can log in with it or your email later.',
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+      const SizedBox(height: 24),
+      if (sent)
+        ApprovedOtpInput(controller: code)
+      else
+        ApprovedPhoneField(controller: number, enabled: !busy),
+      if (sent)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: busy ? null : () => _stop(null, codeSent: false),
+            child: const Text('Change number or send again'),
+          ),
+        ),
+      if (error != null) ...[
+        const SizedBox(height: 14),
+        Semantics(
+          liveRegion: true,
+          child: Text(error!, style: const TextStyle(color: AppColors.error)),
+        ),
+      ],
+    ],
+  );
+}
+
 class SelfieStepScreen extends StatefulWidget {
   const SelfieStepScreen({super.key});
 
@@ -986,29 +1253,17 @@ class _Oval extends CustomPainter {
   bool shouldRepaint(_Oval oldDelegate) => false;
 }
 
-Future<void> _showSubmitted(
-  BuildContext context,
-  bool verified,
-) => showDialog<void>(
+Future<void> _showDone(BuildContext context) => showDialog<void>(
   context: context,
   builder: (dialog) => AlertDialog(
-    icon: Icon(
-      verified ? Icons.verified_outlined : Icons.schedule,
+    icon: const Icon(
+      Icons.check_circle_outline,
       size: 44,
-      color: verified ? AppColors.success : AppColors.warning,
+      color: AppColors.success,
     ),
-    title: Text(verified ? 'You’re all set' : 'Details submitted'),
-    content: Text(
-      verified
-          ? 'Razorpay verified your bank. You can take visit payments and send properties to house owners.'
-          : 'Razorpay is checking your bank. This can take 15 minutes or more. Keep using the app. We’ll update this when it is done.',
-    ),
+    title: const Text('You’re all set'),
+    content: const Text('You can now send properties to house owners.'),
     actions: [
-      if (!verified)
-        TextButton(
-          onPressed: () => launchUrl(Uri.parse('tel:+918088516875')),
-          child: const Text('Call us'),
-        ),
       FilledButton(
         onPressed: () => Navigator.pop(dialog),
         child: const Text('OK'),

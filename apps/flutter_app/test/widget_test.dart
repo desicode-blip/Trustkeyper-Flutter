@@ -76,7 +76,7 @@ void main() {
     );
 
     expect(find.text('Get OTP'), findsOneWidget);
-    await tester.tap(find.text('Already use email? Log in with email'));
+    await tester.tap(find.text('Email'));
     await tester.pumpAndSettle();
 
     expect(find.text('Password'), findsNothing);

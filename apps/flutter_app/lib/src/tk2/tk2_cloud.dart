@@ -92,6 +92,9 @@ class Tk2Cloud {
         };
 
   static bool get configured => _apiKey.isNotEmpty && _projectId.isNotEmpty && _appId.isNotEmpty;
+  /// Live brokers may log in with an email code first and add their phone in
+  /// the onboarding.
+  static bool get hasBrokerSession => hasPhoneSession || (live && auth.currentUser?.emailVerified == true);
   static bool get hasPhoneSession => on && (auth.currentUser?.phoneNumber?.isNotEmpty ?? false);
 
   /// Call once before runApp. Does nothing in the demo build.

@@ -39,8 +39,9 @@ class PropertyVisitButton extends StatelessWidget {
         label: const Text('Share with tenant'),
         onPressed: () async {
           // Tenants pay for the visit, so the money needs somewhere to go.
-          final ready = await brokerReady(
+          final ready = await tenantLinkReady(
             context,
+            sendAnyway: false,
             reason:
                 'Tenants book and pay for visits on this link. To receive that money, finish these steps.',
           );

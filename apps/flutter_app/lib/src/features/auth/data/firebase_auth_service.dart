@@ -460,7 +460,7 @@ class FirebaseAuthService {
               linkUid: linkingUser?.uid,
             ).timeout(const Duration(seconds: 20));
             final route = linkingUser != null
-                ? _routeAfterLink
+                ? await _routeAfterLink()
                 : await _routeAfterSignIn(
                     result,
                   ).timeout(const Duration(seconds: 20));
@@ -551,7 +551,7 @@ class FirebaseAuthService {
         linkUid: _phoneLinkUid,
       );
       final route = linkToCurrentUser
-          ? _routeAfterLink
+          ? await _routeAfterLink()
           : await _routeAfterSignIn(result);
       _verificationId = null;
       _phoneLinkUid = null;
@@ -650,8 +650,7 @@ class FirebaseAuthService {
     }
   }
 
-  /// Email only for accounts that already verified one. New people sign up
-  /// with their phone and are never asked for it.
+  /// The email is set only for people who logged in with it.
   void savePendingProfile({required String name, String email = ''}) {
     _pendingName = name.trim();
     _pendingEmail = email.trim().toLowerCase();
@@ -678,11 +677,6 @@ class FirebaseAuthService {
         _pendingEmail ??
         (user.emailVerified ? user.email?.toLowerCase() : null) ??
         '';
-    if (user.emailVerified && user.phoneNumber == null) {
-      throw const FirebaseAuthFailure(
-        'Verify your mobile number on your profile before choosing a role.',
-      );
-    }
     if (!const ['broker', 'owner', 'tenant'].contains(role)) {
       throw const FirebaseAuthFailure('Choose a valid role.');
     }
@@ -703,14 +697,14 @@ class FirebaseAuthService {
       await reference.set({
         'displayName': displayName,
         if (email.isNotEmpty) 'email': email,
-        'phone': user.phoneNumber,
+        if (user.phoneNumber != null) 'phone': user.phoneNumber,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } else {
       await reference.set({
         'displayName': displayName,
         'email': email,
-        'phone': user.phoneNumber,
+        'phone': user.phoneNumber ?? '',
         'roles': [role],
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
@@ -761,9 +755,38 @@ class FirebaseAuthService {
     await _auth.signOut();
   }
 
-  /// The name was typed on the same page as the number.
-  String get _routeAfterLink =>
-      _pendingName?.isNotEmpty == true ? '/roles' : '/profile-setup';
+  /// The phone was added to an email login: keep it on the profile, then go on
+  /// to where this person belongs. The link itself already worked, so a
+  /// failure here never reads as a wrong code.
+  Future<String> _routeAfterLink() async {
+    final user = _auth.currentUser;
+    if (user == null) return '/login';
+    try {
+      await saveLinkedPhone();
+      return await _routeForUser(user.uid);
+    } catch (_) {
+      return _pendingName?.isNotEmpty == true ? '/roles' : '/profile-setup';
+    }
+  }
+
+  /// Copies the phone of the login to an existing profile. Returns false when
+  /// the login has no phone yet.
+  Future<bool> saveLinkedPhone() async {
+    final user = _auth.currentUser;
+    final phone = user?.phoneNumber;
+    if (user == null || phone == null) return false;
+    final profile = _firestore.collection('users').doc(user.uid);
+    final saved = await profile.get().timeout(const Duration(seconds: 20));
+    if (saved.exists && saved.data()?['phone'] != phone) {
+      await profile
+          .set({
+            'phone': phone,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 20));
+    }
+    return true;
+  }
 
   Future<String> _routeAfterSignIn(UserCredential result) async {
     final user = result.user;
@@ -791,7 +814,9 @@ class FirebaseAuthService {
     if (!snapshot.exists) {
       final user = _auth.currentUser;
       final named = user?.displayName?.trim().isNotEmpty == true;
-      return named && user?.phoneNumber != null ? '/roles' : '/profile-setup';
+      return named && (user?.phoneNumber != null || user?.emailVerified == true)
+          ? '/roles'
+          : '/profile-setup';
     }
     final data = Map<String, dynamic>.from(
       snapshot.data() ?? const <String, dynamic>{},
@@ -810,9 +835,12 @@ class FirebaseAuthService {
     if (data['paused'] == true) return '/account-paused';
     final roles = List<String>.from(data['roles'] as List? ?? const []);
     if (roles.contains('admin')) return '/admin';
-    if (_auth.currentUser?.emailVerified == true &&
+    // Brokers add their phone in the onboarding. Owners and tenants are found
+    // by it, so they add it now.
+    if (!roles.contains('broker') &&
+        _auth.currentUser?.emailVerified == true &&
         _auth.currentUser?.phoneNumber == null) {
-      return '/profile-setup';
+      return '/profile-setup?phone=1';
     }
     if (roles
             .where((role) => ['broker', 'owner', 'tenant'].contains(role))
