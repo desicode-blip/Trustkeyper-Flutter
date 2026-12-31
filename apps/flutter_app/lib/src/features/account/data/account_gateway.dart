@@ -24,6 +24,14 @@ abstract interface class AccountGateway {
   Future<void> logout();
 }
 
+/// A gateway that can confirm the signed-in person again, with a code to their
+/// own phone, without leaving the screen. Used before deleting an account.
+abstract interface class AccountReloginGateway {
+  String get reloginPhone;
+  Future<void> sendReloginCode();
+  Future<void> confirmRelogin(String code);
+}
+
 class FirebaseAccountGateway implements AccountGateway {
   FirebaseAccountGateway({FirebaseFunctions? functions, FirebaseAuth? auth})
     : functions =

@@ -2110,3 +2110,23 @@ Behaviour
 Live on staging since 22 Dec (functions and web). No rules or index change.
 
 Files: `lib/src/features/admin/**/broker_portal*.dart`, `lib/src/tkweb/tkweb_admin.dart`, `lib/main_tk2_web.dart`, `functions/backend/{api,domain/admin,infrastructure/repositories}`. Tests: `test/admin/`, `tests/backend/unit/test_admin_portal.py`.
+
+## Change 117 – Delete account works from a normal login (staging app)
+Date: 2026-12-31 · Branch: `claude/project-thread-xizp5x` (from staging `956a446`)
+
+Asked by Aman: delete the account after one more final confirmation, and really delete it.
+
+Problem: deletion needs a login under 4 minutes old. Otherwise "Yes, delete" was greyed out with "log in again" and no way to do that there.
+
+Behaviour (TK2 staging gateway only; the profile page and its link are unchanged)
+- An old login can go on to the last step. There a 6-digit code goes to the account's own number, then the tick and "Delete account". If the check expires, the code is asked again.
+- Deleted: homes, home photos, photo links and their photos, tenant form links, owner invites, tenants, tasks, managed homes, profile, login, and the data on the phone.
+- Kept: visits, deals and payments (rules forbid deleting them), and photos an owner uploaded through an invite.
+- Blocked while a visit is booked, sync is unfinished or (new) a deal is neither ended nor at "living".
+- A deletion cut off half-way can be tried again.
+
+Not changed: the live app (`FirebaseAccountGateway`, `closeAccount`). It pauses the login for possible restoration, keeps the records, still needs a recent login, and does not look at `tk2*` homes, booked visits or visit payouts.
+
+Files: `lib/src/tk2/data/broker_relogin.dart` (new), `broker_closure.dart`, `lib/src/tk2/tk2_sync.dart`, `tk2_account.dart`, `tk2_cloud.dart`, `lib/src/features/account/data/account_gateway.dart`, `presentation/account_screens.dart`. No rules or functions change.
+
+Checks: `flutter analyze` clean. `flutter test`: 670 passed; 31 picture tests fail on Linux with the same differences on `956a446`. `Tk2AccountGateway.close` run against the Auth, Firestore and Storage emulators with the repository's rules, on a throwaway account. Not yet run on an iPhone or on the staging server, whose rules may differ from the repository's.

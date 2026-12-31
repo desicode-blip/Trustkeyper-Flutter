@@ -19,6 +19,28 @@ String accountError(Object error) => error is FirebaseAuthFailure
     ? 'This is taking too long. Check your connection and retry.'
     : 'This request could not be confirmed. Please retry.';
 
+/// Whether the person may go on to the last step. A login that is not recent
+/// is fine there when the gateway can confirm them again with a code.
+bool closureCanContinue(
+  Map<String, dynamic>? eligibility,
+  AccountGateway gateway,
+) {
+  if (eligibility == null) return false;
+  if (eligibility['requiresLogin'] != true) {
+    return eligibility['canClose'] == true;
+  }
+  return gateway is AccountReloginGateway &&
+      (eligibility['blockers'] as List? ?? const []).isEmpty;
+}
+
+const _deletedForGood =
+    'This cannot be undone. Records of visits, payments and agreements shared with other people are kept.';
+const _deletedItems = [
+  ('property', 'Your homes, photos and links'),
+  ('file', 'Your tenants, tasks and saved details'),
+  ('phone', 'Your login'),
+];
+
 class AccountGlyph extends StatelessWidget {
   const AccountGlyph(
     this.name, {
@@ -1181,7 +1203,9 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
   String reason = '';
   final note = TextEditingController();
   int step = 0, generation = 0;
-  bool busy = false, understood = false, closed = false;
+  bool busy = false, understood = false, closed = false, codeSent = false;
+  final code = TextEditingController();
+  String? codeError;
   @override
   void initState() {
     super.initState();
@@ -1196,7 +1220,47 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
   void dispose() {
     generation++;
     note.dispose();
+    code.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendCode() => _confirming((relogin) async {
+    await relogin.sendReloginCode();
+    code.clear();
+    codeSent = true;
+  });
+
+  Future<void> _confirmCode(String value) => _confirming((relogin) async {
+    await relogin.confirmRelogin(value);
+    eligibility = await widget.gateway.closure();
+    codeSent = false;
+  });
+
+  Future<void> _confirming(
+    Future<void> Function(AccountReloginGateway relogin) action,
+  ) async {
+    final gateway = widget.gateway;
+    if (busy || gateway is! AccountReloginGateway) return;
+    final active = ++generation;
+    setState(() {
+      busy = true;
+      error = null;
+      codeError = null;
+    });
+    String? failed;
+    try {
+      await action(
+        gateway as AccountReloginGateway,
+      ).timeout(const Duration(seconds: 50));
+    } catch (failure) {
+      failed = accountError(failure);
+    }
+    if (mounted && active == generation) {
+      setState(() {
+        busy = false;
+        codeError = failed;
+      });
+    }
   }
 
   Future<void> _read() async {
@@ -1236,7 +1300,7 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
     try {
       final result = await widget.gateway
           .close(reason: reason, note: note.text.trim())
-          .timeout(const Duration(seconds: 45));
+          .timeout(const Duration(minutes: 2));
       if (result['closed'] != true) {
         throw StateError('Closure was not confirmed.');
       }
@@ -1247,8 +1311,16 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
         });
       }
     } catch (failure) {
+      // The check may have expired meanwhile: then the code box comes back.
+      Map<String, dynamic>? fresh;
+      try {
+        fresh = await widget.gateway.closure().timeout(
+          const Duration(seconds: 45),
+        );
+      } catch (_) {}
       if (mounted && active == generation) {
         setState(() {
+          eligibility = fresh ?? eligibility;
           error = accountError(failure);
           busy = false;
         });
@@ -1282,11 +1354,48 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
     }
   }
 
+  /// The last login was a while ago: a code to their own phone comes first.
+  Widget _confirmCard() {
+    final phone = (widget.gateway as AccountReloginGateway).reloginPhone;
+    final ending = phone.length > 4 ? phone.substring(phone.length - 4) : phone;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            codeSent
+                ? 'Enter the 6-digit code sent to your number ending $ending.'
+                : 'First, confirm it is you. We will send a code to your number ending $ending.',
+            style: const TextStyle(fontSize: 16, color: AppColors.heading),
+          ),
+          const SizedBox(height: 10),
+          if (codeSent)
+            ApprovedOtpInput(
+              controller: code,
+              enabled: !busy,
+              error: codeError,
+              onComplete: _confirmCode,
+            )
+          else if (codeError != null)
+            Text(codeError!, style: const TextStyle(color: AppColors.error)),
+          TextButton(
+            onPressed: busy ? null : _sendCode,
+            child: Text(codeSent ? 'Send a new code' : 'Send code'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final canClose =
         eligibility?['canClose'] == true &&
         eligibility?['requiresLogin'] != true;
+    final permanent = eligibility?['permanent'] == true;
+    final confirm =
+        !canClose && !closed && closureCanContinue(eligibility, widget.gateway);
     final blockers = List<String>.from(eligibility?['blockers'] as List? ?? []);
     return Scaffold(
       body: SafeArea(
@@ -1363,7 +1472,9 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                   const SizedBox(height: 16),
                   Text(
                     closed
-                        ? 'Your account is closed'
+                        ? permanent
+                              ? 'Your account is deleted'
+                              : 'Your account is closed'
                         : [
                             'Delete your account?',
                             'Are you really sure?',
@@ -1378,7 +1489,11 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    closed
+                    permanent
+                        ? closed
+                              ? 'Your homes, tenants, links and login are gone. You can sign up again with the same number any time.'
+                              : _deletedForGood
+                        : closed
                         ? 'Login and app access are disabled. Contact us within 7 days if this was a mistake.'
                         : 'Your access will be removed. Required legal and audit records are retained.',
                     textAlign: TextAlign.center,
@@ -1435,12 +1550,18 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                       ),
                       child: Column(
                         children: [
-                          for (final line in [
-                            ('file', 'All your agreements'),
-                            ('property', 'Your properties, owners and tenants'),
-                            ('money', 'Your payment history'),
-                            ('phone', 'Your login will be disabled'),
-                          ])
+                          for (final line
+                              in permanent
+                                  ? _deletedItems
+                                  : const [
+                                      ('file', 'All your agreements'),
+                                      (
+                                        'property',
+                                        'Your properties, owners and tenants',
+                                      ),
+                                      ('money', 'Your payment history'),
+                                      ('phone', 'Your login will be disabled'),
+                                    ])
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 7),
                               child: Row(
@@ -1467,6 +1588,7 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    if (confirm) _confirmCard(),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       activeColor: AppColors.error,
@@ -1476,8 +1598,10 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                           : (value) =>
                                 setState(() => understood = value == true),
                       controlAffinity: ListTileControlAffinity.leading,
-                      title: const Text(
-                        'I understand. Close my account and disable access.',
+                      title: Text(
+                        permanent
+                            ? 'I understand. Delete my account for good.'
+                            : 'I understand. Close my account and disable access.',
                       ),
                     ),
                   ],
@@ -1491,7 +1615,7 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                         style: const TextStyle(color: AppColors.error),
                       ),
                     ),
-                  if (eligibility?['requiresLogin'] == true)
+                  if (eligibility?['requiresLogin'] == true && !confirm)
                     const Text(
                       'For safety, log in again before closing your account.',
                       style: TextStyle(color: AppColors.error),
@@ -1501,7 +1625,7 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                       error!,
                       style: const TextStyle(color: AppColors.error),
                     ),
-                  if (!closed && (!canClose || error != null))
+                  if (!closed && !confirm && (!canClose || error != null))
                     TextButton(
                       onPressed: busy ? null : _read,
                       child: const Text('Check again'),
@@ -1525,7 +1649,9 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                     label: closed
                         ? 'Close'
                         : step == 2
-                        ? 'Close account'
+                        ? permanent
+                              ? 'Delete account'
+                              : 'Close account'
                         : 'Keep my account',
                     loading: busy,
                     onPressed: busy
@@ -1571,7 +1697,7 @@ class _AccountClosureScreenState extends State<AccountClosureScreen> {
                   ],
                   if (!closed && step < 2)
                     TextButton(
-                      onPressed: busy || !canClose
+                      onPressed: busy || !(canClose || confirm)
                           ? null
                           : step < 2
                           ? () => setState(() => step++)
@@ -1662,9 +1788,8 @@ class _AccountDeletionDialogState extends State<AccountDeletionDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final ready =
-        eligibility?['canClose'] == true &&
-        eligibility?['requiresLogin'] != true;
+    final ready = closureCanContinue(eligibility, widget.gateway);
+    final permanent = eligibility?['permanent'] == true;
     return Dialog(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -1696,10 +1821,12 @@ class _AccountDeletionDialogState extends State<AccountDeletionDialog> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'You will lose access to everything you made here. Required shared legal and audit records are retained.',
+            Text(
+              permanent
+                  ? _deletedForGood
+                  : 'You will lose access to everything you made here. Required shared legal and audit records are retained.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted, fontSize: 17),
+              style: const TextStyle(color: AppColors.muted, fontSize: 17),
             ),
             const SizedBox(height: 18),
             if (step == 0)
@@ -1711,11 +1838,17 @@ class _AccountDeletionDialogState extends State<AccountDeletionDialog> {
                 ),
                 child: Column(
                   children: [
-                    for (final line in [
-                      ('file', 'All your agreements'),
-                      ('property', 'Your properties, owners and tenants'),
-                      ('money', 'Your payment history'),
-                    ])
+                    for (final line
+                        in permanent
+                            ? _deletedItems
+                            : const [
+                                ('file', 'All your agreements'),
+                                (
+                                  'property',
+                                  'Your properties, owners and tenants',
+                                ),
+                                ('money', 'Your payment history'),
+                              ])
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(
@@ -1792,7 +1925,7 @@ class _AccountDeletionDialogState extends State<AccountDeletionDialog> {
                   style: const TextStyle(color: AppColors.error),
                 ),
               ),
-            if (eligibility?['requiresLogin'] == true)
+            if (eligibility?['requiresLogin'] == true && !ready)
               const Text(
                 'For safety, log in again before closing your account.',
                 style: TextStyle(color: AppColors.error),

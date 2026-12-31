@@ -60,6 +60,45 @@ class TestAccountGateway extends OfflineAccountGateway {
   }
 }
 
+/// Deletes for good and can confirm the person again with a code (TK2).
+class ReloginAccountGateway extends TestAccountGateway
+    implements AccountReloginGateway {
+  ReloginAccountGateway() {
+    staleLogin = true;
+  }
+  int codes = 0;
+  bool expireOnClose = false;
+  @override
+  String get reloginPhone => '+919848011223';
+  @override
+  Future<Map<String, dynamic>> closure() async => {
+    ...await super.closure(),
+    'canClose': !blocked && !staleLogin,
+    'permanent': true,
+  };
+  @override
+  Future<void> sendReloginCode() async => codes++;
+  @override
+  Future<void> confirmRelogin(String code) async {
+    if (code != '123456') {
+      throw const FirebaseAuthFailure('That code is not right. Try again.');
+    }
+    staleLogin = false;
+  }
+
+  @override
+  Future<Map<String, dynamic>> close({
+    required String reason,
+    required String note,
+  }) {
+    if (expireOnClose) {
+      expireOnClose = false;
+      staleLogin = true;
+    }
+    return super.close(reason: reason, note: note);
+  }
+}
+
 class RestorationFixture implements AccountRestorationGateway {
   final finished = <String>[], restored = <String>[];
   final requests = <Map<String, dynamic>>[
@@ -388,6 +427,75 @@ void main() {
       expect(find.byType(AccountClosureScreen), findsNothing);
     },
   );
+  Future<void> toLastStep(WidgetTester tester, AccountGateway gateway) async {
+    await open(tester, profile(gateway));
+    await tap(tester, 'Delete account');
+    await tap(tester, 'Yes, delete');
+    await tap(tester, 'Yes, I am sure');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+  }
+
+  Future<void> enterCode(WidgetTester tester, String code) async {
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ApprovedOtpInput),
+        matching: find.byType(TextField),
+      ),
+      code,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets(
+    'old login: a code to the own phone is needed before the account is deleted',
+    (tester) async {
+      final gateway = ReloginAccountGateway();
+      await toLastStep(tester, gateway);
+      await tap(tester, 'Delete account');
+      expect(gateway.closes, 0);
+      await tap(tester, 'Send code');
+      expect(gateway.codes, 1);
+      await enterCode(tester, '000000');
+      expect(find.text('That code is not right. Try again.'), findsOneWidget);
+      await tap(tester, 'Delete account');
+      expect(gateway.closes, 0);
+      await enterCode(tester, '123456');
+      expect(find.byType(ApprovedOtpInput), findsNothing);
+      expect(gateway.closes, 0);
+      await tap(tester, 'Delete account');
+      expect(gateway.closes, 1);
+      expect(find.text('Your account is deleted'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'the check expired while the person was thinking: the code is asked again',
+    (tester) async {
+      final gateway = ReloginAccountGateway()
+        ..staleLogin = false
+        ..expireOnClose = true;
+      await toLastStep(tester, gateway);
+      expect(find.text('Send code'), findsNothing);
+      await tap(tester, 'Delete account');
+      expect(gateway.closed, false);
+      await tap(tester, 'Send code');
+      await enterCode(tester, '123456');
+      await tap(tester, 'Delete account');
+      expect(gateway.closed, true);
+    },
+  );
+  testWidgets('a code cannot get past something that blocks deletion', (
+    tester,
+  ) async {
+    final gateway = ReloginAccountGateway()..blocked = true;
+    await open(tester, profile(gateway));
+    await tap(tester, 'Delete account');
+    await tap(tester, 'Yes, delete');
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+  });
   for (final stale in [false, true]) {
     testWidgets(
       'blocked or stale-login account cannot advance deletion: stale=$stale',

@@ -269,6 +269,15 @@ class Tk2Cloud {
     return [for (final i in items) await i.getDownloadURL()];
   }
 
+  /// Deletes every file directly in [folder]. Files already gone are fine.
+  static Future<void> deleteFolder(String folder) async {
+    final all = await FirebaseStorage.instanceFor(app: _production).ref(folder).listAll();
+    await Future.wait([
+      for (final file in all.items)
+        file.delete().catchError((Object _) {}, test: (e) => e is FirebaseException && e.code == 'object-not-found'),
+    ]);
+  }
+
   /// A photo or video of a deal (stamp paper, handover, repairs, documents);
   /// only the deal's broker, tenant and owner can open it.
   static Future<String> uploadDealFile(String dealId, String path) => _upload('tk2/deals/$dealId/${_name()}', path, private: true);

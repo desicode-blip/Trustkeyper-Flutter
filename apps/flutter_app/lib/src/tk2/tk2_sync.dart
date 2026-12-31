@@ -497,16 +497,33 @@ class Tk2Sync {
     final token = await user.getIdTokenResult(true);
     final visits = await _db.collection('tk2Visits').where('brokerUid', isEqualTo: expectedUid)
         .get(const GetOptions(source: Source.server));
+    final deals = await _db.collection('tk2Deals').where('brokerUid', isEqualTo: expectedUid)
+        .get(const GetOptions(source: Source.server));
+    final now = DateTime.now();
     return brokerClosure(
       owner: expectedUid,
       session: store.recordOwner == expectedUid ? _uid : '',
       authenticatedAt: token.authTime,
-      now: DateTime.now(),
-      synced: _backupComplete && !visits.metadata.hasPendingWrites,
+      now: now,
+      synced: (_erasing == expectedUid || _backupComplete) && !visits.metadata.hasPendingWrites,
       booked: visits.docs.any((doc) => doc.data()['status'] == VisitStatus.booked),
+      dealing: deals.docs.any((doc) {
+        final deal = _dealFromCloud(doc.id, doc.data());
+        return deal.ended == null && deal.stage(now) != DealStage.living;
+      }),
     );
   }
 
+  /// Set once deletion has started for this login: sync is stopped then, so a
+  /// retry after a lost connection must not wait for a finished backup.
+  String _erasing = '';
+
+  /// Everything a broker's links point at, besides the houses themselves.
+  static const _linkCollections = ['tk2TenantLinks', 'tk2PhotoDrops', 'tk2Invites'];
+
+  /// Deletes the broker's houses, photos, links, tenants, tasks and profile,
+  /// then the login itself, last, so a failure half-way can be tried again.
+  /// Visits, deals and payments stay: the other people in them need them.
   /// Keep the login bound to the broker who opened the confirmation screen.
   /// Never treat signing out after a failed Auth deletion as a successful close.
   Future<void> deleteAccount(String uid) async {
@@ -520,24 +537,37 @@ class Tk2Sync {
     final mine = await _db.collection('tk2Private').where('brokerUid', isEqualTo: uid)
         .get(const GetOptions(source: Source.server));
     checkSession();
-    if (!_backupComplete || mine.metadata.hasPendingWrites) throw StateError('Sync first');
+    if (_erasing != uid && !_backupComplete || mine.metadata.hasPendingWrites) throw StateError('Sync first');
     await unregisterReminders();
     checkSession();
-    if (!_backupComplete) throw StateError('Sync first');
+    if (_erasing != uid && !_backupComplete) throw StateError('Sync first');
+    _erasing = uid;
     stop();
     try {
       await BrokerRecords.erase(_db, uid);
       for (final d in mine.docs) {
         checkSession();
+        // Before the house: the storage rule reads its owner from there.
+        await Tk2Cloud.deleteFolder('tk2/listings/${d.id}');
         final batch = _db.batch();
         batch.delete(d.reference);
         batch.delete(_db.doc('tk2Listings/${d.id}'));
         await batch.commit();
       }
+      for (final name in _linkCollections) {
+        checkSession();
+        final links = await _db.collection(name).where('brokerUid', isEqualTo: uid)
+            .get(const GetOptions(source: Source.server));
+        for (final d in links.docs) {
+          if (name == 'tk2PhotoDrops') await Tk2Cloud.deleteFolder('tk2/drops/${d.id}');
+          await d.reference.delete();
+        }
+      }
       checkSession();
       await _db.doc('tk2Brokers/$uid').delete();
       checkSession();
       await user.delete();
+      _erasing = '';
     } catch (_) {
       // The user may still be signed in. Do not publish a success result.
       if (uid == _uid && uid == store.recordOwner) {

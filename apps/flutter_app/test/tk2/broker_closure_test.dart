@@ -12,6 +12,7 @@ void main() {
     String uid = 'one',
     bool synced = true,
     bool booked = false,
+    bool dealing = false,
   }) => brokerClosure(
     owner: 'one',
     session: uid,
@@ -19,6 +20,7 @@ void main() {
     now: now,
     synced: synced,
     booked: booked,
+    dealing: dealing,
   );
 
   test('closure requires a recent sign-in by the same broker', () {
@@ -37,6 +39,7 @@ void main() {
   test('pending changes and booked visits block closure independently', () {
     expect(check(auth: now, synced: false)['canClose'], false);
     expect(check(auth: now, booked: true)['canClose'], false);
+    expect(check(auth: now, dealing: true)['canClose'], false);
     expect(
       check(auth: now, booked: true, synced: false)['blockers'],
       hasLength(2),

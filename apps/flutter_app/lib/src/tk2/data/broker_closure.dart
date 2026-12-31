@@ -7,6 +7,7 @@ Map<String, dynamic> brokerClosure({
   required DateTime now,
   required bool synced,
   required bool booked,
+  required bool dealing,
 }) {
   final age = authenticatedAt == null ? null : now.difference(authenticatedAt);
   final login =
@@ -18,11 +19,13 @@ Map<String, dynamic> brokerClosure({
   final blockers = [
     if (!synced) 'Finish syncing your changes before closing your account.',
     if (booked) 'Complete or cancel booked visits before closing your account.',
+    if (dealing) 'A tenant is still moving in through you. Finish or end that deal first, or ask TrustKeyper to take it over.',
   ];
   return {
     'canClose': !login && blockers.isEmpty,
     'requiresLogin': login,
     'blockers': blockers,
+    'permanent': true,
     'status': 'open',
   };
 }

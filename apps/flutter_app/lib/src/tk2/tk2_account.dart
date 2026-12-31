@@ -1,4 +1,7 @@
 import '../features/account/data/account_gateway.dart';
+import '../features/auth/data/firebase_auth_service.dart' show FirebaseAuthFailure;
+import 'data/broker_relogin.dart';
+import 'tk2_cloud.dart';
 import 'tk2_store.dart';
 import 'tk2_sync.dart';
 
@@ -6,11 +9,12 @@ import 'tk2_sync.dart';
 /// unchanged in TrustKeeper 2 through this gateway. Demo build: details are
 /// kept on the phone in [Tk2Store]; the email code is 123456.
 /// The cloud pilot uses phone sign-in while broker profile email is pending.
-class Tk2AccountGateway implements AccountGateway {
+class Tk2AccountGateway implements AccountGateway, AccountReloginGateway {
   Tk2AccountGateway(this.store) : _owner = store.recordOwner, _cloud = store.sync;
   final String _owner;
   final Tk2Sync? _cloud;
   final Tk2Store store;
+  BrokerRelogin? _relogin;
 
   static const demoCode = '123456';
 
@@ -70,7 +74,7 @@ class Tk2AccountGateway implements AccountGateway {
     _checkSession();
     final cloud = _cloud;
     if (cloud != null) return cloud.closure(_owner);
-    return {'canClose': true, 'blockers': <String>[], 'duePaise': 0, 'requiresLogin': false, 'status': 'open'};
+    return {'canClose': true, 'blockers': <String>[], 'duePaise': 0, 'requiresLogin': false, 'permanent': true, 'status': 'open'};
   }
 
   @override
@@ -78,6 +82,24 @@ class Tk2AccountGateway implements AccountGateway {
     _checkSession();
     await store.wipe(expectedUid: _owner);
     return {'closed': true, 'recordsRetained': _cloud != null};
+  }
+
+  @override
+  String get reloginPhone => store.brokerPhone;
+
+  @override
+  Future<void> sendReloginCode() async {
+    _checkSession();
+    final relogin = _relogin = BrokerRelogin(Tk2Cloud.auth, _owner);
+    final message = await relogin.send();
+    if (message != null) throw FirebaseAuthFailure(message);
+  }
+
+  @override
+  Future<void> confirmRelogin(String code) async {
+    _checkSession();
+    final message = await _relogin?.confirm(code) ?? (_relogin == null ? 'Request a new code.' : null);
+    if (message != null) throw FirebaseAuthFailure(message);
   }
 
   @override
