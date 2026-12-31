@@ -460,7 +460,7 @@ class FirebaseAuthService {
               linkUid: linkingUser?.uid,
             ).timeout(const Duration(seconds: 20));
             final route = linkingUser != null
-                ? '/profile-setup'
+                ? _routeAfterLink
                 : await _routeAfterSignIn(
                     result,
                   ).timeout(const Duration(seconds: 20));
@@ -551,7 +551,7 @@ class FirebaseAuthService {
         linkUid: _phoneLinkUid,
       );
       final route = linkToCurrentUser
-          ? '/profile-setup'
+          ? _routeAfterLink
           : await _routeAfterSignIn(result);
       _verificationId = null;
       _phoneLinkUid = null;
@@ -650,22 +650,34 @@ class FirebaseAuthService {
     }
   }
 
-  void savePendingProfile({required String name, required String email}) {
+  /// Email only for accounts that already verified one. New people sign up
+  /// with their phone and are never asked for it.
+  void savePendingProfile({required String name, String email = ''}) {
     _pendingName = name.trim();
     _pendingEmail = email.trim().toLowerCase();
+  }
+
+  /// The name typed once, kept on the login itself so that closing the app
+  /// before choosing a role does not ask for it again.
+  Future<void> rememberName(String name) async {
+    try {
+      await _auth.currentUser?.updateDisplayName(name.trim());
+    } catch (_) {
+      // Saved again with the profile.
+    }
   }
 
   Future<String> createProfile(String role) async {
     final user = _auth.currentUser;
     if (user == null) throw const FirebaseAuthFailure('Please log in again.');
-    if (_pendingName == null || _pendingEmail == null) {
-      throw const FirebaseAuthFailure(
-        'Please complete your name and email first.',
-      );
+    final displayName = _pendingName ?? user.displayName?.trim() ?? '';
+    if (displayName.isEmpty) {
+      throw const FirebaseAuthFailure('Please type your name first.');
     }
-
-    final displayName = _pendingName!;
-    final email = _pendingEmail!;
+    final email =
+        _pendingEmail ??
+        (user.emailVerified ? user.email?.toLowerCase() : null) ??
+        '';
     if (user.emailVerified && user.phoneNumber == null) {
       throw const FirebaseAuthFailure(
         'Verify your mobile number on your profile before choosing a role.',
@@ -690,7 +702,7 @@ class FirebaseAuthService {
     if (existing.exists) {
       await reference.set({
         'displayName': displayName,
-        'email': email,
+        if (email.isNotEmpty) 'email': email,
         'phone': user.phoneNumber,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
@@ -749,6 +761,10 @@ class FirebaseAuthService {
     await _auth.signOut();
   }
 
+  /// The name was typed on the same page as the number.
+  String get _routeAfterLink =>
+      _pendingName?.isNotEmpty == true ? '/roles' : '/profile-setup';
+
   Future<String> _routeAfterSignIn(UserCredential result) async {
     final user = result.user;
     if (user != null && _needsEmailVerification(user)) {
@@ -772,7 +788,11 @@ class FirebaseAuthService {
   Future<String> _routeForUser(String uid) async {
     final reference = _firestore.collection('users').doc(uid);
     final snapshot = await reference.get();
-    if (!snapshot.exists) return '/profile-setup';
+    if (!snapshot.exists) {
+      final user = _auth.currentUser;
+      final named = user?.displayName?.trim().isNotEmpty == true;
+      return named && user?.phoneNumber != null ? '/roles' : '/profile-setup';
+    }
     final data = Map<String, dynamic>.from(
       snapshot.data() ?? const <String, dynamic>{},
     );

@@ -15,6 +15,7 @@ import '../features/broker/data/broker_repository.dart';
 import '../features/payments/presentation/finance_screen.dart';
 import '../features/broker/presentation/approved_broker_home.dart';
 import '../features/broker/presentation/broker_property_screen.dart';
+import '../features/broker/presentation/broker_onboarding.dart';
 import '../features/broker/presentation/onboarding_widgets.dart' show OnbOwnerMessages, onbDefaultVia;
 import '../tkweb/tkweb_auth.dart';
 import 'data/broker_records.dart';
@@ -85,6 +86,7 @@ class _TrustKeeper2AppState extends State<TrustKeeper2App> {
 /// email for real, the same way the link went last time.
 void tk2WireOwnerMessages(Tk2Store store) {
   BrokerPropertyScreen.placeSuggestions = (typed, kind) => tk2PropertyPlaceSuggestions(typed, kind, store);
+  OnbOwnerMessages.ready = tk2OwnerReady;
   OnbOwnerMessages.link = (item, owner) {
     final c = tk2OwnerContact(item, owner);
     return store.ownerLink(item.label, item.ownerNameAt(owner), c.email.isNotEmpty ? c.email : c.phone);
@@ -498,8 +500,8 @@ class _Tk2ShellState extends State<Tk2Shell> {
                     ),
                   ),
               ]),
-              bankSubtitle: Tk2Cloud.live ? 'Manage your verified payout account' : Tk2Payout.of(store.account).summary,
-              onBank: Tk2Cloud.live ? () => openLiveBank(page) : () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2PayoutScreen(store: store))),
+              bankSubtitle: Tk2Cloud.live ? 'Where your visit money comes' : Tk2Payout.of(store.account).summary,
+              onBank: Tk2Cloud.live ? () => openBrokerBank(page) : () => Navigator.of(page).push(MaterialPageRoute<void>(builder: (_) => Tk2PayoutScreen(store: store))),
               extraRows: [
                 if (Tk2Cloud.on && !Tk2Cloud.live) (
                   icon: 'money',
@@ -636,7 +638,7 @@ class _Tk2HomeState extends State<Tk2Home> {
         ),
       ),
       // Unfinished houses and deal steps are rows inside Today's work.
-      actions: Tk2TodayWork(store: store),
+      actions: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const OnboardingBanner(), Tk2TodayWork(store: store)]),
       below: [
         const SizedBox(height: 28),
         Tk2PropertiesHeading(store: store),

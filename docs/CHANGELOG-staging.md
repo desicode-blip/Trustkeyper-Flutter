@@ -2130,3 +2130,60 @@ Not changed: the live app (`FirebaseAccountGateway`, `closeAccount`). It pauses 
 Files: `lib/src/tk2/data/broker_relogin.dart` (new), `broker_closure.dart`, `lib/src/tk2/tk2_sync.dart`, `tk2_account.dart`, `tk2_cloud.dart`, `lib/src/features/account/data/account_gateway.dart`, `presentation/account_screens.dart`. No rules or functions change.
 
 Checks: `flutter analyze` clean. `flutter test`: 670 passed; 31 picture tests fail on Linux with the same differences on `956a446`. `Tk2AccountGateway.close` run against the Auth, Firestore and Storage emulators with the repository's rules, on a throwaway account. Not yet run on an iPhone or on the staging server, whose rules may differ from the repository's.
+## Change 118 – One OTP sign-up, no unlock screen, onboarding when money is involved
+Date: 2026-12-31 · Status: built and tested in code, not on a phone; server and rules not deployed
+
+What & why: Aman asked for one phone number and one OTP at sign-up, no email step, the name asked once, no "Unlock your broker account" screen, and a Washkrew-style onboarding that is asked for only when money or a house owner is involved.
+
+Behaviour
+- Sign-up: phone, OTP, name (once), role. Email login stays as a small link for people who already use it.
+- A signed-in broker opens the app at once. Only rejected or paused accounts are kept out.
+- Banner on Home and Payments until onboarding is complete: Aadhaar front and back, selfie, bank. Each step moves to the next. Unclear photos are caught on the phone.
+- Sending anything to a house owner, or a property link to a tenant (it takes paid bookings), opens the onboarding until Razorpay has verified the bank.
+- The first bank no longer needs a login newer than 15 minutes, so the sign-up OTP is enough. Changing a bank still does.
+
+Release order: deploy functions and Firestore rules to `trustkeyper` BEFORE installing a build with this change. An older server still refuses brokers who are not approved.
+
+Consequence: team approval is no longer needed to use the app or receive visit payouts. Reject or pause an account in the admin panel to stop it.
+
+Open
+- The "Verifying you're not a robot" page: Firebase project `trustkeyper` has no APNs key or certificate for `com.trustkeyper.mobile` (checked in the console, 31 Dec). Without one, iPhone phone login falls back to that page. Upload the APNs key; no code change is needed.
+- Aadhaar and selfie photos are private to the broker (`users/{uid}/documents/onboarding/`). No admin screen shows them yet.
+
+```
+AGENT RECORD – Change 118
+id: CHG-118
+date: 2026-12-31
+branch: claude/project-thread-v8pvab
+app: broker_onboarding.dart, broker_papers.dart, photo_quality.dart (new); broker_access_gate.dart, broker_payout_card.dart, auth_screens.dart, firebase_auth_service.dart, tk2_app.dart, tk2_invite.dart, tk2_send.dart, production_broker.dart
+server: accounts/broker_access.py (active_broker, broker_payable), payments/live_onboarding.py, live_visits.py, visit_payments.py, notifications/bank_alerts.py, tk2/tk2.py
+rules: database/firestore.rules (brokerAccount, brokerVerified)
+gate: brokerReady(context, reason) before owner messages and tenant property links
+not_changed: Razorpay calls, webhooks, refunds, transfers, bank-change checks
+```
+
+## Change 119 – Bank, UPI or both on the live "Get paid" step
+Date: 2026-12-31 · Status: tested in code; the iPhone cheque reader still needs a build on a Mac
+
+What & why: Aman asked for the already designed bank and UPI screens (canvas pages 03 and 04) in the live onboarding, with either UPI or bank or both, and the edge cases covered.
+
+Behaviour
+- First screen: "Upload cancelled cheque", or type "Bank" or "UPI".
+- The iPhone reads the account number and IFSC from the cheque photo on the phone. The photo is not uploaded or stored. The broker types the number once more. Android and unclear cheques fall back to typing.
+- IFSC shows the bank and branch, or "IFSC not found". Different numbers, a different name and a bank refusal each have their own message. Typed text stays after a refusal.
+- UPI by ID or by QR code (photo or upload). Someone else's name asks first; an unreadable QR says so.
+- UPI is saved as a preference only and the screen says no money comes to it yet. Payments and owner links still need a verified bank.
+
+Not built, on purpose: account type and bank pickers (Razorpay takes neither; the bank comes from the IFSC) and a live UPI name check.
+
+Before UPI can pay: Razorpay Support must switch on VPA settlements for Route, then the linked-account server code needs a UPI path.
+
+```
+AGENT RECORD – Change 119
+id: CHG-119
+date: 2026-12-31
+branch: claude/project-thread-v8pvab
+app: broker_payout_card.dart, cheque_reader.dart (new), tk2_payout.dart, live_visit_screen.dart, production_broker.dart, broker_onboarding.dart, ios/Runner/AppDelegate.swift (TK2ChequePlugin, channel tk2/cheque)
+data: tk2Brokers/{uid}.account.payout (UPI preference)
+not_changed: functions, rules, Razorpay calls
+```

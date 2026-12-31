@@ -30,7 +30,7 @@ class BankStatus {
     'review' => 'Review required',
     'error' => 'Status unavailable',
     'correction' => 'Registration failed',
-    'profile' => 'Broker approval pending',
+    'profile' => 'Account needs attention',
     'paused' => 'Payouts paused',
     'loading' => 'Checking status…',
     'new' => 'Bank account needed',
@@ -50,9 +50,9 @@ class BankStatus {
     return switch (state) {
       'verified' =>
         'Your payout bank is verified. You only need to verify again if you change it.',
-      'profile' => 'You can add a bank account after broker approval.',
+      'profile' => 'Call TrustKeyper to check your broker account.',
       'pending' =>
-        'Razorpay is verifying your bank. Your broker tools unlock after verification. You can leave this screen.',
+        'Razorpay is checking your bank. This can take 15 minutes or more. You can keep using the app.',
       'changing' =>
         'We are waiting for confirmation of the change. Payouts are paused.',
       'review' =>

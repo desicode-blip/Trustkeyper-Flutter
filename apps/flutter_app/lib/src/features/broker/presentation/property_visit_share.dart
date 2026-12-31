@@ -10,6 +10,7 @@ import '../../payments/data/visit_site.dart';
 import '../data/broker_property_repository.dart';
 import '../data/private_documents.dart';
 import 'broker_access_gate.dart';
+import 'broker_onboarding.dart';
 
 class PropertyVisitButton extends StatelessWidget {
   const PropertyVisitButton({
@@ -28,7 +29,7 @@ class PropertyVisitButton extends StatelessWidget {
   final String source, suggestion;
   @override
   Widget build(BuildContext context) {
-    if (BrokerAccess.of(context)?.bank['state'] != 'verified') {
+    if (BrokerAccess.of(context) == null) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -36,7 +37,14 @@ class PropertyVisitButton extends StatelessWidget {
       child: OutlinedButton.icon(
         icon: const Icon(Icons.ios_share),
         label: const Text('Share with tenant'),
-        onPressed: () {
+        onPressed: () async {
+          // Tenants pay for the visit, so the money needs somewhere to go.
+          final ready = await brokerReady(
+            context,
+            reason:
+                'Tenants book and pay for visits on this link. To receive that money, finish these steps.',
+          );
+          if (!ready || !context.mounted) return;
           final uid = LiveVisitGateway.auth.currentUser?.uid;
           if (uid == null) return;
           Navigator.of(context).push(

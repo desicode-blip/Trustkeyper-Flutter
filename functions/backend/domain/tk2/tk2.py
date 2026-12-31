@@ -1,7 +1,7 @@
 """Python port of tk2.js; callable/data contracts preserved."""
 
 from backend.shared.compat import *
-from backend.domain.accounts.broker_access import broker_approved
+from backend.domain.accounts.broker_access import broker_payable
 from backend.domain.payments import visit_policy
 from backend.domain.notifications.reminders import queue_visit
 from backend.domain.payments.visit_payments import completion_fields
@@ -130,8 +130,8 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
                     construct(Tk2Error, "permission-denied", "This is not your visit.")
                 )
             if getattr(tx, "requires_live_bank", False) is True:
-                if not await broker_approved(tx, uid, await tx.get("users/" + uid)):
-                    raise Tk2Error("permission-denied", "Complete broker and bank verification in Payments.")
+                if not await broker_payable(tx, uid, await tx.get("users/" + uid)):
+                    raise Tk2Error("permission-denied", "Complete your onboarding in Payments first.")
             nowMs = call(now)
             if truth(binary("===", get(visit, "status", False), "done")):
                 return obj({"result": "done"})

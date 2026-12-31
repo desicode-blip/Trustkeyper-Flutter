@@ -165,10 +165,13 @@ class ProfileScreenAuthFake extends Fake implements FirebaseAuthService {
   }
 
   @override
-  void savePendingProfile({required String name, required String email}) {
+  void savePendingProfile({required String name, String email = ''}) {
     savedName = name;
     savedEmail = email;
   }
+
+  @override
+  Future<void> rememberName(String name) async => savedName = name;
 
   @override
   Future<String> requestProfileEmailOtp(String email) async {
@@ -393,12 +396,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextFormField).at(0), 'Ajay');
         await tester.enterText(find.byType(TextFormField).at(1), '9999999999');
-        expect(
-          tester
-              .widget<TextFormField>(find.byType(TextFormField).at(2))
-              .enabled,
-          false,
-        );
+        expect(find.byType(TextFormField), findsNWidgets(2));
         await tester.tap(find.text('Send OTP to phone'));
         await tester.pumpAndSettle();
         expect(auth.phoneLinkRequested, true);
@@ -448,7 +446,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp.router(theme: AppTheme.light, routerConfig: router),
         );
-        await tester.tap(find.text('Email'));
+        await tester.tap(find.text('Already use email? Log in with email'));
         await tester.pump();
         await tester.enterText(find.byType(TextField), ' OWNER@example.com ');
         if (deliveryFails) await tester.tap(find.text('Keep me logged in'));
@@ -534,7 +532,7 @@ void main() {
 
   for (final authenticated in [true, false]) {
     testWidgets(
-      'deferred email requires phone identity (signed in=$authenticated)',
+      'profile asks only the name and sends no second code (signed in=$authenticated)',
       (tester) async {
         final auth = ProfileScreenAuthFake()
           ..activeUser = authenticated ? PhoneProfileUserFake() : null;
@@ -544,7 +542,7 @@ void main() {
             GoRoute(
               path: '/profile-setup',
               builder: (context, state) =>
-                  ProfileSetupScreen(authService: auth, emailOtpEnabled: false),
+                  ProfileSetupScreen(authService: auth),
             ),
             GoRoute(
               path: '/roles',
@@ -558,13 +556,9 @@ void main() {
           MaterialApp.router(theme: AppTheme.light, routerConfig: router),
         );
         await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<TextFormField>(find.byType(TextFormField).at(1))
-              .enabled,
-          false,
-        );
-        await tester.enterText(find.byType(TextFormField).first, 'Ajay');
+        expect(find.byType(TextFormField), findsOneWidget);
+        expect(find.textContaining('mail'), findsNothing);
+        await tester.enterText(find.byType(TextFormField), 'Ajay');
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
         expect(auth.savedEmail, '');
@@ -574,60 +568,7 @@ void main() {
           authenticated ? findsOneWidget : findsNothing,
         );
         if (!authenticated) {
-          expect(
-            find.text('Log in with your verified phone again.'),
-            findsOneWidget,
-          );
-        }
-      },
-    );
-  }
-  for (final failure in [false, true]) {
-    testWidgets(
-      'profile email send preserves identity and draft (failure=$failure)',
-      (tester) async {
-        final auth = ProfileScreenAuthFake()..failDelivery = failure;
-        final router = GoRouter(
-          initialLocation: '/profile-setup',
-          routes: [
-            GoRoute(
-              path: '/profile-setup',
-              builder: (context, state) =>
-                  ProfileSetupScreen(authService: auth, emailOtpEnabled: true),
-            ),
-            GoRoute(
-              path: '/otp',
-              builder: (context, state) => Scaffold(
-                body: Text(
-                  '${state.uri.queryParameters['purpose']}:${state.uri.queryParameters['challengeId']}',
-                ),
-              ),
-            ),
-          ],
-        );
-        addTearDown(router.dispose);
-        await tester.pumpWidget(
-          MaterialApp.router(theme: AppTheme.light, routerConfig: router),
-        );
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextFormField).at(0), 'Ajay');
-        await tester.enterText(
-          find.byType(TextFormField).at(1),
-          'AJAY@example.com',
-        );
-        await tester.tap(find.text('Send OTP to email'));
-        await tester.pumpAndSettle();
-        expect(auth.savedName, 'Ajay');
-        expect(auth.savedEmail, 'ajay@example.com');
-        if (failure) {
-          expect(find.text('Email could not be sent.'), findsOneWidget);
-          expect(find.text('AJAY@example.com'), findsOneWidget);
-          expect(find.text('Send OTP to email'), findsOneWidget);
-        } else {
-          expect(
-            find.text('profile-email:bound-profile-challenge'),
-            findsOneWidget,
-          );
+          expect(find.text('Log in with your phone again.'), findsOneWidget);
         }
       },
     );

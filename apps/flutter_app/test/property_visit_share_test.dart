@@ -35,12 +35,12 @@ class Listings extends VisitFake {
 }
 
 void main() {
-  testWidgets('only verified brokers see sharing on an available property', (
+  testWidgets('an available property can be shared, whatever the bank status', (
     tester,
   ) async {
     for (final row in [
       ('verified', '', true),
-      ('pending', '', false),
+      ('pending', '', true),
       ('verified', 'active', false),
       ('verified', 'draft', false),
       ('verified', 'terminated', true),
@@ -53,8 +53,8 @@ void main() {
         MaterialApp(
           home: BrokerAccess(
             bank: {'state': row.$1},
-            refresh: () {},
-            readBank: () {},
+            refresh: () async {},
+            readBank: () async {},
             child: BrokerPropertyRecordScreen(
               record: record,
               onOpenAgreement: (_) {},

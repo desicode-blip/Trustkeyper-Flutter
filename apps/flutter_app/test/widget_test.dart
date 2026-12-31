@@ -76,7 +76,7 @@ void main() {
     );
 
     expect(find.text('Get OTP'), findsOneWidget);
-    await tester.tap(find.text('Email'));
+    await tester.tap(find.text('Already use email? Log in with email'));
     await tester.pumpAndSettle();
 
     expect(find.text('Password'), findsNothing);
@@ -226,8 +226,8 @@ void main() {
 
     expect(find.text('Welcome! What is your name?'), findsOneWidget);
     expect(find.text('As on your Aadhaar card.'), findsOneWidget);
-    expect(find.text('Send OTP to email'), findsOneWidget);
-    expect(find.text('Email *'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.textContaining('Email'), findsNothing);
 
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light, home: const RoleSelectionScreen()),

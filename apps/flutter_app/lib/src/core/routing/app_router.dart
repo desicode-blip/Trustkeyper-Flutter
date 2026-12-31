@@ -150,7 +150,6 @@ final appRouter = GoRouter(
         final user = auth.currentUser;
         return ProfileSetupScreen(
           initialName: auth.pendingName ?? user?.displayName,
-          initialEmail: auth.pendingEmail,
           verifiedEmail: user?.emailVerified == true ? user?.email : null,
           requiresPhoneVerification:
               user?.emailVerified == true && user?.phoneNumber == null,

@@ -12,7 +12,7 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
-from backend.domain.accounts.broker_access import broker_approved
+from backend.domain.accounts.broker_access import broker_payable
 from backend.domain.accounts.verified_phone import verifiedPhone
 from backend.domain.admin.holds import BOOKINGS_STOPPED, bookings_stopped
 from backend.domain.payments import visit_policy
@@ -556,8 +556,8 @@ class VisitPaymentService:
             if visit.get("paymentMode") not in (self.mode, "free"):
                 fail("failed-precondition", "Payment environment mismatch.")
             if uid == visit.get("brokerUid") and getattr(tx, "requires_live_bank", False) is True:
-                if not await broker_approved(tx, uid, await tx.get("users/" + uid)):
-                    fail("permission-denied", "Complete broker and bank verification in Payments.")
+                if not await broker_payable(tx, uid, await tx.get("users/" + uid)):
+                    fail("permission-denied", "Complete your onboarding in Payments first.")
             if visit.get("paymentVersion") != 1:
                 fail(
                     "failed-precondition",

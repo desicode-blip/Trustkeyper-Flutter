@@ -92,13 +92,27 @@ async def test_listing_history_filters_ownership(applicant):
         "listings": [{"listingId": "one", "title": "Example", "fee": 17}]}
 
 
-async def test_unapproved_or_stale(applicant):
-    with pytest.raises(FinanceError):
-        await applicant.service.onboard(BROKER, FORM)
-    applicant.store.rows["users/broker"]["approvalStatus"] = "pending"
+@pytest.mark.parametrize("change", [{"approvalStatus": "rejected"}, {"paused": True}, {"roles": ["owner"]}])
+async def test_blocked_broker_or_other_sign_in(applicant, change):
+    email = {**LOGIN, "token": {**LOGIN["token"], "firebase": {"sign_in_provider": "custom"}}}
+    with pytest.raises((FinanceError, VisitPaymentError)):
+        await applicant.service.onboard(email, FORM)
+    applicant.store.rows["users/broker"].update(change)
     with pytest.raises(FinanceError):
         await applicant.service.onboard(LOGIN, FORM)
     assert not applicant.calls
+
+
+@pytest.mark.parametrize("status", ["pending", None])
+async def test_first_bank_needs_no_review_or_second_code(applicant, status):
+    """The phone code from sign-up is enough, however long ago it was."""
+    applicant.store.rows["users/broker"]["approvalStatus"] = status
+    old = {**LOGIN, "token": {**LOGIN["token"], "auth_time": LOGIN["token"]["auth_time"] - 90 * 86400}}
+    applicant.bank = "verified"
+    assert (await applicant.service.onboard(old, FORM))["state"] == "verified"
+    # Moving the payouts to another account still asks for a recent code.
+    with pytest.raises(FinanceError, match="verify your phone again"):
+        await applicant.service.change_bank(old, {**FORM, "number": "98765432109", "confirmNumber": "98765432109"})
 
 
 async def test_timeout_cannot_redirect_or_create_again(applicant):
@@ -1089,7 +1103,7 @@ async def test_worker_rejects_unsafe_or_incomplete_bank_results(observed, varian
     elif variant == "active_bank_changed":
         x.settlement["account_number"] = "XXXXXXXX23"
     elif variant == "approval":
-        x.store.rows["users/broker"]["approvalStatus"] = "pending"
+        x.store.rows["users/broker"]["approvalStatus"] = "rejected"
     elif variant == "account":
         x.phone = "+919000000001"
     elif variant == "mixed":

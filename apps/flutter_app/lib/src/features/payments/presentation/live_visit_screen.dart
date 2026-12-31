@@ -12,6 +12,8 @@ import '../data/visit_site.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../tk2/tk2_payout.dart' show Tk2Payout;
+import 'broker_bank_summary.dart';
 import 'broker_payout_card.dart';
 
 class LiveVisitScreen extends StatefulWidget {
@@ -22,6 +24,8 @@ class LiveVisitScreen extends StatefulWidget {
     this.bankOnly = false,
     this.historyOnly = false,
     this.editBank = false,
+    this.legalName,
+    this.email,
     this.session,
   });
   final LiveVisitGateway? session;
@@ -29,6 +33,7 @@ class LiveVisitScreen extends StatefulWidget {
   final bool bankOnly;
   final bool historyOnly;
   final bool editBank;
+  final String? legalName, email;
   final String listingId;
   @override
   State<LiveVisitScreen> createState() => _LiveVisitState();
@@ -234,12 +239,18 @@ class _LiveVisitState extends State<LiveVisitScreen>
   Widget bankCard() => BrokerPayoutCard(
     key: ValueKey((
       gateway!.uid,
-      bank?['state'],
+      // A refused submission keeps what was typed, to check and correct.
+      bank?['state'] == 'correction' ? 'new' : bank?['state'],
       bank?['canEdit'],
       bankRevision,
     )),
     busy: busy,
     startEditing: widget.editBank && bankRevision == 0,
+    legalName: widget.legalName,
+    email: widget.email,
+    upiStore: Tk2Payout.live?.recordOwner == gateway!.uid
+        ? Tk2Payout.live
+        : null,
     changeBank: (data) => run(() async {
       try {
         if (pushStatus == null || pushStatus == BankPushStatus.unavailable) {
@@ -722,6 +733,15 @@ class _LiveVisitState extends State<LiveVisitScreen>
             null => 'Setting up bank verification alerts…',
           }),
         bankCard(),
+        if (widget.bankOnly &&
+            widget.embedded &&
+            !busy &&
+            (BankStatus(bank ?? const {}).verified ||
+                BankStatus(bank ?? const {}).waiting))
+          FilledButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            child: const Text('Done'),
+          ),
         if (!widget.embedded && widget.listingId.isEmpty)
           button('My bookings', () => switchRole(false)),
       ] else if (receipt != null)
@@ -851,9 +871,7 @@ class _LiveVisitState extends State<LiveVisitScreen>
     ];
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.bankOnly ? 'Payout bank account' : 'TrustKeyper · Visits',
-        ),
+        title: Text(widget.bankOnly ? 'Get paid' : 'TrustKeyper · Visits'),
         actions: [
           if (gateway != null && !widget.embedded)
             IconButton(

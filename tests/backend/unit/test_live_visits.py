@@ -321,7 +321,7 @@ async def test_live_transport_checks_ip_before_sending_gateway_headers(monkeypat
     assert json.loads(calls[1][1]["body"])["transfers"][0]["amount"] == 500
 
 
-@pytest.mark.parametrize("change", ["missing", "replaced", "unapproved", "paused", "wrong_owner", "test"])
+@pytest.mark.parametrize("change", ["missing", "replaced", "rejected", "paused", "wrong_owner", "test"])
 async def test_broker_lock_applies_to_free_links_and_direct_calls(live, change):
     rows = live.store.rows
     bank = rows["tkLiveBeneficiaries/broker"]
@@ -336,7 +336,7 @@ async def test_broker_lock_applies_to_free_links_and_direct_calls(live, change):
     elif change == "paused":
         rows["tk2AdminBrokers/broker"] = {"moneyPaused": True}
     else:
-        rows["users/broker"]["approvalStatus"] = "pending"
+        rows["users/broker"]["approvalStatus"] = "rejected"
     rows["tk2Listings/home"]["fee"] = 0
     for operation, auth, payload in [
         (live.service.publish, BROKER, {"listingId": "home", "fee": 0, "title": "New title"}),
