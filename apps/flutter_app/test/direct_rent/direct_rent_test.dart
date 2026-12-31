@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:trustkeyper/src/features/admin/data/broker_portal_sample.dart';
 import 'package:trustkeyper/src/features/admin/presentation/broker_portal_screen.dart';
 import 'package:trustkeyper/src/features/direct_rent/data/direct_rent.dart';
+import 'package:trustkeyper/src/features/direct_rent/data/rent_plan.dart';
 import 'package:trustkeyper/src/features/direct_rent/data/upi_launch.dart';
 import 'package:trustkeyper/src/features/direct_rent/presentation/payee_form.dart';
 import 'package:trustkeyper/src/features/direct_rent/presentation/rent_screen.dart';
@@ -313,14 +314,10 @@ void main() {
     expect(server.count('Begin'), 1);
   });
 
-  testWidgets('Rent above the daily limit, and a part payment', (t) async {
-    final server = _Server()
-      ..home = _home([
-        _invoice({'amountPaise': 12000000, 'leftPaise': 12000000}),
-      ]);
+  testWidgets('A part payment', (t) async {
+    final server = _Server()..home = _home([_invoice()]);
     await _show(t, RentScreen(gateway: server, launcher: _Phone()));
     await _tap(t, find.text('Pay Rent via UPI'));
-    expect(find.text('₹1,00,000'), findsOneWidget);
     await _tap(t, find.text('Pay only a part now'));
     await t.enterText(find.byKey(const ValueKey('rent-amount')), '130000');
     await _tap(t, find.text('Use this amount'));
@@ -329,6 +326,56 @@ void main() {
     await _tap(t, find.text('Use this amount'));
     await _tap(t, find.text('Pay Rent via UPI'));
     expect(server.sent('Begin')['amountPaise'], 4000000);
+  });
+
+  test('Parts: fee last, whole parts move to tomorrow, nothing asked twice', () {
+    RentData row(String id, int paise, [Map<String, dynamic> more = const {}]) =>
+        RentData(_invoice({'id': id, 'amountPaise': paise, ...more}));
+    String shape(RentPlan plan) =>
+        plan.parts.map((p) => '${p.state.name} ${p.paise ~/ 100}').join(', ');
+    final fee = row('a', 1000000, {'kind': 'fee'});
+    final big = [fee, row('b', 9500000)];
+    expect(shape(RentPlan.of(big, limit: 10000000)), 'now 95000, later 10000');
+    expect(
+      shape(RentPlan.of(big, limit: 10000000, everythingNow: true)),
+      'now 95000, now 10000',
+    );
+    expect(
+      shape(RentPlan.of([row('b', 25000000)], limit: 10000000)),
+      'now 100000, later 100000, later 50000',
+    );
+    final bank = row('b', 25000000, {
+      'payTo': {'type': 'bank'},
+    });
+    expect(shape(RentPlan.of([bank], limit: 10000000)), 'now 250000');
+    final mixed = [
+      row('b', 7500000, {
+        'awaitingPaise': 5000000,
+        'attempts': [
+          _attempt({'state': 'initiated', 'amountPaise': 2500000}),
+          _attempt({'amountPaise': 5000000}),
+          _attempt({'state': 'failed'}),
+        ],
+      }),
+      row('c', 100, {'payeeReady': false}),
+      fee,
+    ];
+    final plan = RentPlan.of(mixed, limit: 10000000, usedToday: 9500000);
+    expect(
+      shape(plan),
+      'sent 50000, started 25000, later 10000, notReady 1',
+    );
+    expect(plan.next, 1);
+    final now = DateTime.utc(2027, 1, 5, 20).millisecondsSinceEpoch;
+    final used = row('b', 1, {
+      'attempts': [
+        // 11:30 PM on the 5th and 12:30 AM on the 6th, in India.
+        _attempt({'createdAtMs': now - 7200000, 'amountPaise': 5}),
+        _attempt({'createdAtMs': now - 3600000, 'amountPaise': 7}),
+        _attempt({'createdAtMs': now, 'amountPaise': 9, 'method': 'bank'}),
+      ],
+    });
+    expect(rentUsedToday([used], now), 7);
   });
 
   testWidgets('Reopened after a missing answer: asks, does not pay again', (

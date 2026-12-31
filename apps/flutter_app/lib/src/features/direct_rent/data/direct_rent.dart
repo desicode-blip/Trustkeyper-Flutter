@@ -87,6 +87,9 @@ class FirebaseRentGateway implements RentGateway {
   }
 }
 
+/// Stands in for the phone number where TrustKeyper itself gets a part.
+const rentUs = 'trustkeyper';
+
 String rentRequestId() {
   final random = Random.secure();
   return List.generate(
@@ -148,15 +151,31 @@ int? rentPaise(String typed) {
 /// (label, pill colour) for one rent month.
 (String, String) rentState(RentData invoice) => switch (invoice.text('state')) {
   'paid' => (
-    invoice.text('verification') == 'owner_told_office'
-        ? 'Paid · owner told TrustKeyper'
-        : 'Paid · owner confirmed',
+    switch (invoice.text('verification')) {
+      'owner_told_office' => 'Paid · owner told TrustKeyper',
+      'office_confirmed' => 'Paid · TrustKeyper confirmed',
+      'everyone_confirmed' => 'Paid · everyone confirmed',
+      _ => 'Paid · owner confirmed',
+    },
     'ok',
   ),
-  'awaiting_confirmation' => ('Waiting for the owner to confirm', 'wait'),
+  'awaiting_confirmation' => (
+    invoice.text('kind') == 'fee' || invoice.amount('together') > 1
+        ? 'Sent · waiting to be confirmed'
+        : 'Waiting for the owner to confirm',
+    'wait',
+  ),
   'payment_initiated' => ('Payment started', 'wait'),
-  'disputed' => ('Owner has not received it', 'need'),
-  'partly_paid' => ('Part paid', 'wait'),
+  'disputed' => (
+    invoice.text('kind') == 'fee' || invoice.amount('together') > 1
+        ? 'A payment was not received'
+        : 'Owner has not received it',
+    'need',
+  ),
+  'partly_paid' => (
+    invoice.amount('together') > 1 ? 'Part sent' : 'Part paid',
+    'wait',
+  ),
   _ => invoice.flag('overdue') ? ('Overdue', 'need') : ('Due', 'info'),
 };
 
@@ -164,12 +183,14 @@ int? rentPaise(String typed) {
 (String, String) rentAttemptState(RentData attempt) =>
     switch (attempt.text('state')) {
       'confirmed' => (
-        attempt.text('confirmedSource') == 'owner_told_office'
-            ? 'Received · owner told TrustKeyper'
-            : 'Received · owner confirmed',
+        switch (attempt.text('confirmedSource')) {
+          'owner_told_office' => 'Received · owner told TrustKeyper',
+          'office_confirmed' => 'Received · TrustKeyper confirmed',
+          _ => 'Received · owner confirmed',
+        },
         'ok',
       ),
-      'awaiting' => ('Waiting for the owner', 'wait'),
+      'awaiting' => ('Waiting to be confirmed', 'wait'),
       'disputed' => ('Not received', 'need'),
       'failed' => ('Failed', 'mute'),
       'cancelled' => ('Cancelled', 'mute'),

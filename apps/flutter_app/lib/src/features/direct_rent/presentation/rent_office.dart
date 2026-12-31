@@ -274,11 +274,11 @@ class _RentOfficeState extends State<RentOffice> {
           children: [
             OnbKeyValue('Total rent', rentMoney(total('amountPaise'))),
             OnbKeyValue(
-              'Owners confirmed',
+              'Confirmed',
               rentMoney(total('confirmedPaise')),
             ),
             OnbKeyValue(
-              'Waiting for owners',
+              'Waiting to be confirmed',
               rentMoney(total('awaitingPaise')),
             ),
             OnbKeyValue(
@@ -334,7 +334,7 @@ class _RentOfficeState extends State<RentOffice> {
             ),
           ),
           Text(
-            '${row.text('title')}\nOwner: ${row.text('ownerName')} · due ${rentDay(row.text('dueDate'))}'
+            '${row.text('title')}\n${row.text('kind') == 'fee' ? 'For' : 'Owner:'} ${row.text('ownerName')} · due ${rentDay(row.text('dueDate'))}'
             '${row.text('payTo').isEmpty ? '' : '\nGoes to ${row.text('payTo')}'}',
           ),
           for (final problem in row.words('problems'))
@@ -346,13 +346,15 @@ class _RentOfficeState extends State<RentOffice> {
                 icon: Icons.report_problem_outlined,
               ),
             ),
-          for (final attempt in row.rows('attempts')) _payment(attempt),
+          for (final attempt in row.rows('attempts'))
+            _payment(attempt, ours: row.text('kind') == 'fee'),
         ],
       ),
     );
   }
 
-  Widget _payment(RentData attempt) {
+  /// [ours] is TrustKeyper's own part: the office looks in our account.
+  Widget _payment(RentData attempt, {required bool ours}) {
     final state = attempt.text('state');
     final (label, tone) = rentAttemptState(attempt);
     final reference = attempt.text('bankReference');
@@ -387,11 +389,15 @@ class _RentOfficeState extends State<RentOffice> {
           Wrap(
             spacing: 4,
             children: [
-              if (state == 'disputed')
+              if (ours && ['awaiting', 'disputed'].contains(state))
+                _act('It came to our account', attempt, 'received'),
+              if (ours && state == 'awaiting')
+                _act('It did not come', attempt, 'not_received'),
+              if (!ours && state == 'disputed')
                 _act('Ask the owner again', attempt, 'ask_again'),
               if (['initiated', 'awaiting', 'disputed'].contains(state))
                 _act('Was not paid', attempt, 'not_paid'),
-              if (state != 'confirmed' && state != 'initiated')
+              if (!ours && state != 'confirmed' && state != 'initiated')
                 TextButton(
                   onPressed: busy ? null : () => _ownerSaid(attempt),
                   child: const Text('Owner told us it came'),
@@ -613,12 +619,15 @@ class _RentOfficeState extends State<RentOffice> {
       for (final row in page.rows('leases'))
         for (final person in row.rows('owners'))
           person.text('phone'): person.text('name'),
+      for (final row in page.rows('leases'))
+        for (final share in row.rows('shares'))
+          if (share.text('ownerPhone') == rentUs) rentUs: 'TrustKeyper',
     };
     return [
       if (owners.isEmpty) const Text('Add a house first. Its owners show here.'),
       for (final person in owners.entries) ...[
         Text(
-          '${person.value} · ${person.key}',
+          person.key == rentUs ? person.value : '${person.value} · ${person.key}',
           style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w600,
@@ -977,6 +986,18 @@ class _RentHouseFormState extends State<RentHouseForm> {
     text: '${widget.start.data['dueDay'] ?? 5}',
   );
   late final List<_Person> owners, tenants;
+
+  /// What TrustKeyper itself gets from this total, if anything.
+  late final ours = TextEditingController(
+    text: _rupees(
+      widget.start
+              .rows('shares')
+              .where((s) => s.text('ownerPhone') == rentUs)
+              .firstOrNull
+              ?.amount('amountPaise') ??
+          0,
+    ),
+  );
   DateTime? from, to;
 
   /// The first month paid through the app. Earlier rent was paid another way.
@@ -1027,6 +1048,7 @@ class _RentHouseFormState extends State<RentHouseForm> {
   void dispose() {
     title.dispose();
     due.dispose();
+    ours.dispose();
     for (final person in [...owners, ...tenants]) {
       person.dispose();
     }
@@ -1049,7 +1071,8 @@ class _RentHouseFormState extends State<RentHouseForm> {
   String _iso(DateTime day) =>
       '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
   int get total =>
-      owners.fold(0, (sum, row) => sum + (rentPaise(row.amount.text) ?? 0));
+      owners.fold(0, (sum, row) => sum + (rentPaise(row.amount.text) ?? 0)) +
+      (rentPaise(ours.text) ?? 0);
 
   Future<void> save() async {
     if (from == null || to == null || total == 0) {
@@ -1060,7 +1083,7 @@ class _RentHouseFormState extends State<RentHouseForm> {
       (row) =>
           row.amount.text.trim().isNotEmpty &&
           rentPaise(row.amount.text) == null,
-    )) {
+    ) || ours.text.trim().isNotEmpty && rentPaise(ours.text) == null) {
       setState(() => error = 'Check the amounts.');
       return;
     }
@@ -1093,6 +1116,8 @@ class _RentHouseFormState extends State<RentHouseForm> {
                 'ownerPhone': row.phone.text.trim(),
                 'amountPaise': rentPaise(row.amount.text),
               },
+          if (rentPaise(ours.text) != null)
+            {'ownerPhone': rentUs, 'amountPaise': rentPaise(ours.text)},
         ],
         'dueDay': int.tryParse(due.text) ?? 0,
         'startDate': _iso(from!),
@@ -1203,6 +1228,15 @@ class _RentHouseFormState extends State<RentHouseForm> {
         ),
       OnbTextField(label: 'House name', controller: title),
       _people('Who gets the rent', owners, money: true),
+      const SizedBox(height: 22),
+      OnbTextField(
+        key: const ValueKey('rent-ours'),
+        label: 'TrustKeyper gets every month (optional)',
+        controller: ours,
+        prefix: '₹ ',
+        keyboard: const TextInputType.numberWithOptions(decimal: true),
+        onChanged: (_) => setState(() {}),
+      ),
       _people('Who pays the rent', tenants, money: false),
       const SizedBox(height: 22),
       OnbTextField(

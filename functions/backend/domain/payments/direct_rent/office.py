@@ -1,11 +1,12 @@
 """The TrustKeyper office: owner details, homes, exceptions and the on/off switch.
 
-The office can never mark rent as paid by itself. It can write down what the
-owner said, with the bank reference, and that is labelled differently.
+The office can never mark an owner's rent as paid by itself. It can write down
+what the owner said, with the bank reference, and that is labelled differently.
+Only TrustKeyper's own part is confirmed here, because it came to our account.
 """
 
 from backend.domain.payments.direct_rent import model
-from backend.domain.payments.direct_rent.model import document_id, move, paise, phone, request_id, require, words
+from backend.domain.payments.direct_rent.model import document_id, move, paise, phone, receiver, request_id, require, words
 from backend.domain.payments.direct_rent.service import (
     ATTEMPTS, AUDIT, CONFIG, DUPLICATE, INVOICES, LEASES, PAYEES, REFERENCES, DirectRent, RentRecords, masked, new_invoices, settle)
 from backend.domain.payments.finance.model import digest, record
@@ -55,7 +56,7 @@ class RentOffice(RentRecords):
             payee = record(row.get("payee"))
             rows.append({key: row.get(key) for key in (
                 "id", "leaseId", "shareId", "month", "dueDate", "title", "amountPaise", "confirmedPaise", "awaitingPaise",
-                "disputedPaise", "state", "verification", "ownerName", "ownerPhone", "paidAtMs", "payeeChangedAtMs")} | {
+                "disputedPaise", "state", "verification", "ownerName", "ownerPhone", "kind", "paidAtMs", "payeeChangedAtMs")} | {
                 "overdue": row["state"] != "paid" and row["dueDate"] < today, "leftPaise": model.left_to_pay(row),
                 "payeeId": payee.get("payeeId", ""), "payTo": f"{payee['name']} · {masked(payee)}" if payee else "",
                 "attempts": [DirectRent.attempt_view(item) for item in by_invoice.get(row["id"], [])],
@@ -140,11 +141,11 @@ class RentOffice(RentRecords):
         due = data.get("dueDay")
         require(type(due) is int and 1 <= due <= 28, "Choose a due day from 1 to 28.", "invalid-argument")
         rows = data.get("shares")
-        require(isinstance(rows, list) and 1 <= len(rows) <= 5, "Say how much each owner gets.", "invalid-argument")
-        amounts = {phone(record(row).get("ownerPhone")): paise(record(row).get("amountPaise")) for row in rows}
+        require(isinstance(rows, list) and 1 <= len(rows) <= 6, "Say how much each owner gets.", "invalid-argument")
+        amounts = {receiver(record(row).get("ownerPhone")): paise(record(row).get("amountPaise")) for row in rows}
         names = {row["phone"]: row["name"] for row in owners}
-        require(len(amounts) == len(rows) and set(amounts) <= set(names), "Each amount needs one owner of this house.", "invalid-argument")
-        require(sum(amounts.values()) == paise(data.get("rentPaise")), "The owners' amounts must add up to the rent.", "invalid-argument")
+        require(len(amounts) == len(rows) and set(amounts) - {model.US} and set(amounts) <= {*names, model.US}, "Each amount needs one owner of this house.", "invalid-argument")
+        require(sum(amounts.values()) == paise(data.get("rentPaise")), "The amounts must add up to what the tenant pays.", "invalid-argument")
         source = record(data.get("source"))
         source = {"kind": source["kind"], "id": document_id(source.get("id"))} if source.get("kind") in ("deal", "agreement") else {}
         id = document_id(data["leaseId"]) if data.get("leaseId") else digest(["lease", source or request_id(data.get("requestId"))])
@@ -171,11 +172,11 @@ class RentOffice(RentRecords):
                 return saved
             require(not saved or saved["state"] == "active", "This rent has ended.")
             old = {row["shareId"]: row.get("payeeId", "") for row in saved.get("shares", [])}
-            shares = [{"shareId": digest(["share", number]), "ownerPhone": number, "ownerName": names[number], "amountPaise": amount,
+            shares = [{"shareId": digest(["share", number]), "ownerPhone": number, "ownerName": names.get(number, "TrustKeyper"), "amountPaise": amount,
                        "payeeId": old.get(digest(["share", number])) or ready[number]} for number, amount in amounts.items()]
             lease = {**saved, "id": id, "title": title, "listingId": listing or saved.get("listingId", ""), "source": source or saved.get("source", {}),
                      "owners": owners, "tenants": tenants, "ownerPhones": list(names), "tenantPhones": [row["phone"] for row in tenants],
-                     "shares": shares, "dueDay": due, "startDate": start.isoformat(), "endDate": end.isoformat(),
+                     "receivers": list(amounts), "shares": shares, "dueDay": due, "startDate": start.isoformat(), "endDate": end.isoformat(),
                      "firstMonth": saved.get("firstMonth") or first, "state": "active", "billedThrough": saved.get("billedThrough", ""),
                      "createdAtMs": saved.get("createdAtMs", self.now()), "updatedAtMs": self.now()}
             existing = {value: record(await tx.get(f"{INVOICES}/{value}")) for value in billed}
@@ -226,9 +227,10 @@ class RentOffice(RentRecords):
 
     async def add_payee(self, auth, data):
         admin, data = await self.admin(auth), record(data)
-        number = phone(data.get("ownerPhone"))
+        number = receiver(data.get("ownerPhone"))
         homes = await self.store.find(LEASES, "ownerPhones", "array_contains", number)
-        name = next((row["name"] for home in homes for row in home["owners"] if row["phone"] == number), "")
+        name = "TrustKeyper" if number == model.US else next(
+            (row["name"] for home in homes for row in home["owners"] if row["phone"] == number), "")
         name = name or words(data.get("ownerName"), 2, 100, "Write the owner's name.")
         # The same rules as when the owner sends it. It still needs the check below.
         return await DirectRent(self.store, now=self.now).save_payee(admin, number, name, data)
@@ -241,7 +243,7 @@ class RentOffice(RentRecords):
         note = words(data.get("note"), 3, 300, "Write a short note.")
         saved = record(await self.store.read(f"{PAYEES}/{id}"))
         require(saved, "These details are not here.", "not-found")
-        homes = await self.store.find(LEASES, "ownerPhones", "array_contains", saved["ownerPhone"]) if approve else []
+        homes = await self.store.find(LEASES, "receivers", "array_contains", saved["ownerPhone"]) if approve else []
 
         async def save(tx):
             payee = record(await tx.get(f"{PAYEES}/{id}"))
@@ -324,17 +326,20 @@ class RentOffice(RentRecords):
         return await self.store.transaction(save)
 
     async def sort_payment(self, auth, data):
-        """Exceptions. "owner_said" needs the bank reference and stays labelled as the office's word."""
+        """Exceptions. "owner_said" needs the bank reference and stays labelled as the office's word.
+        "received" and "not_received" are only for TrustKeyper's own part."""
         admin, data = await self.admin(auth), record(data)
         id, action = document_id(data.get("attemptId")), data.get("action")
-        require(action in ("ask_again", "not_paid", "owner_said", "undo"), "Choose what to do.", "invalid-argument")
+        require(action in ("ask_again", "not_paid", "owner_said", "undo", "received", "not_received"), "Choose what to do.", "invalid-argument")
         note = words(data.get("note"), 10 if action == "owner_said" else 3, 300, "Write what you checked and with whom.")
 
         async def save(tx):
             attempt = record(await tx.get(f"{ATTEMPTS}/{id}"))
             require(attempt, "This payment is not here.", "not-found")
             invoice, now = record(await tx.get(f"{INVOICES}/{attempt['invoiceId']}")), self.now()
-            amount, value = 0, ""
+            amount, value, ours = 0, "", invoice["ownerPhone"] == model.US
+            require(ours or action not in ("received", "not_received"), "Only the owner who gets this money can answer.", "permission-denied")
+            require(not ours or action != "owner_said", "This money comes to TrustKeyper. Look in our own account.")
             if action == "ask_again":
                 require(attempt["state"] == "disputed", "The owner has not refused this payment.")
                 invoice, attempt = move(invoice, attempt, "awaiting", now=now)
@@ -344,6 +349,10 @@ class RentOffice(RentRecords):
             elif action == "undo":
                 require(attempt["state"] == "confirmed", "This payment is not confirmed.")
                 invoice, attempt = move(invoice, attempt, "disputed", now=now)
+            elif ours:
+                require(attempt["state"] != "confirmed", "This payment is already confirmed.")
+                amount = paise(data.get("amountPaise", attempt["amountPaise"])) if action == "received" else 0
+                invoice, attempt, _ = settle(invoice, attempt, action == "received", amount, "office_confirmed", now)
             else:
                 require(attempt["state"] != "confirmed", "The owner already confirmed this payment.")
                 value = model.bank_reference(data.get("bankReference") or attempt["bankReference"], attempt["method"])

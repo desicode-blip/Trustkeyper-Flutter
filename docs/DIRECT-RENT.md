@@ -3,7 +3,7 @@
 Status 30 Dec 2026: built on branch `claude/direct-rent-preview` (from staging `0a6a19f`). Not on staging yet: Aman tries the
 practice copy on the iPhone first. No server has it, nothing is deployed.
 
-The tenant's bank pays the owner's bank. TrustKeyper never receives the rent, so Razorpay, the Test finance ledger and
+The tenant's bank pays the owner's bank. TrustKeyper receives only its own part, if the office set one, in its own account. So Razorpay, the Test finance ledger and
 TrustKeyper's own fees are untouched and separate.
 
 ## Flow
@@ -16,6 +16,16 @@ TrustKeyper's own fees are untouched and separate.
 5. Back in the app: "Did it go through?" Yes (with or without the UTR), it failed, or I did not pay. Nothing is paid yet.
 6. Owner taps "Yes, received", "Not received", or enters a different amount. Only this marks rent as paid, labelled **owner confirmed**.
    If the office writes down what the owner said, it is labelled **owner told TrustKeyper**. No label ever says "bank verified".
+
+### One total, several receivers (31 Dec 2026)
+
+- A month can go to up to five owners and to TrustKeyper (`ownerPhone: "trustkeyper"`, `kind: "fee"`, set by "TrustKeyper gets every month").
+  Each part is its own invoice with its own payee. Nothing is collected and passed on.
+- The tenant sees one total, a row of steps and one payment at a time (`rent_flow.dart`, `data/rent_plan.dart`). After "Yes, it went through"
+  the next one opens, with the same UPI app. The receiver's name stays visible, because the UPI app shows it too.
+- A UPI part that does not fit in ₹1 lakh for today waits for tomorrow. "Pay the rest now anyway" skips that.
+- Only the office can confirm TrustKeyper's part, after looking in our account ("TrustKeyper confirmed"). It still cannot confirm for an owner.
+- Only tenants pay here. An owner paying TrustKeyper or a broker is not built.
 
 States: `due → payment_initiated → awaiting_confirmation → paid`, also `partly_paid`, `disputed`; a payment can be `failed` or `cancelled`.
 

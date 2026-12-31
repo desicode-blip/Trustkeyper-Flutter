@@ -14,6 +14,7 @@ from backend.shared.compat import DomainError
 
 MAX_RENT = 100_000_000  # paise, same bound as the finance ledger
 UPI_DAILY_PAISE = 10_000_000  # usual ₹1 lakh a day limit, a hint for the screen only
+US = "trustkeyper"  # stands in for the phone number where TrustKeyper itself gets a part
 OPEN_STATES = ("initiated", "awaiting", "disputed")
 METHODS = ("upi_app", "upi_qr", "upi_copy", "bank")
 UPI_ID = re.compile(r"[a-z0-9][a-z0-9._-]{1,255}@[a-z][a-z0-9.-]{1,63}")
@@ -40,6 +41,10 @@ def phone(value):
         value = "+91" + value
     require(re.fullmatch(r"\+[1-9][0-9]{7,14}", value), "Check the phone number.", "invalid-argument")
     return value
+
+
+def receiver(value):
+    return US if value == US else phone(value)
 
 
 def paise(value, message="Check the amount."):
@@ -208,5 +213,6 @@ def move(invoice, attempt, state, *, received=0, source="", now=0):
                     "lastResult": state if state in ("failed", "cancelled") else ""})
     invoice["paidAtMs"] = (invoice.get("paidAtMs") or now) if invoice["state"] == "paid" else 0
     invoice["verification"] = ("" if invoice["state"] != "paid" else
-                               "owner_told_office" if "owner_told_office" in sources.values() else "owner_confirmed")
+                               "owner_told_office" if "owner_told_office" in sources.values() else
+                               "office_confirmed" if "office_confirmed" in sources.values() else "owner_confirmed")
     return invoice, attempt

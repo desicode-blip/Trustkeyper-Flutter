@@ -469,6 +469,40 @@ async def test_joint_owners_get_their_own_part_and_only_confirm_that():
     assert (await world.people.home(login(CHITRA), {}))["invoices"] == []
 
 
+async def test_one_total_goes_to_two_owners_and_trustkeyper():
+    world = World()
+    await world.switch()
+    shares = {ASHA: 4_500_000, BALU: 3_500_000, model.US: 1_000_000}
+    await refused(world.home("Fee only", [ASHA], [UMA], rent=100, shares={model.US: 100}), "one owner")
+    await world.home("Joint Villa", [ASHA, BALU], [TARUN], rent=9_000_000, shares=shares)
+    await world.details(ASHA)
+    await world.details(BALU, "balu.demo@examplebank")
+    ours = await world.office.add_payee(OFFICE, {"requestId": world.next(), "ownerPhone": model.US, "type": "upi", "upiId": "office.demo@examplebank",
+        "upiKind": "business", "accountKind": "resident", "name": "TrustKeyper Demo"})
+    await refused(world.approve(ours), "not in the owner's name")
+    await world.approve(ours, otherNameOk=True)
+    rows = (await world.people.home(login(TARUN), {}))["invoices"]
+    assert sum(row["amountPaise"] for row in rows) == 9_000_000 and all(row["payeeReady"] for row in rows)
+    assert {(row["kind"], row["payTo"]["upiId"]) for row in rows} == {
+        ("rent", "asha.demo@examplebank"), ("rent", "balu.demo@examplebank"), ("fee", "office.demo@examplebank")}
+    fee = next(row for row in rows if row["kind"] == "fee")
+    payment = await world.begin(invoice=fee)
+    assert parse_qs(urlsplit(payment["link"]).query)["tn"] == ["TrustKeyper fee January 2027"]
+    await world.say(payment)
+    # Owners neither see nor answer for our part, and the office cannot answer for an owner.
+    assert "fee" not in {row["kind"] for row in (await world.people.home(login(ASHA), {}))["invoices"]}
+    await refused(world.answer(payment), "Only the owner")
+    await refused(world.sort(payment, "owner_said", amountPaise=1_000_000, bankReference="123456789012"), "our own account")
+    await world.sort(payment, "not_received")
+    await world.sort(payment, "received")
+    owners = await world.begin(invoice=next(row for row in rows if row["amountPaise"] == 4_500_000))
+    await world.say(owners)
+    await refused(world.sort(owners, "received"), "Only the owner")
+    rows = {row["amountPaise"]: row for row in (await world.people.home(login(TARUN), {}))["invoices"]}
+    assert (rows[1_000_000]["state"], rows[1_000_000]["verification"]) == ("paid", "office_confirmed")
+    assert rows[4_500_000]["state"] == "awaiting_confirmation" and rows[3_500_000]["state"] == "due"
+
+
 async def test_months_appear_once_and_part_months_go_by_the_day():
     world = World("2027-01-20T10:00")
     await world.switch()

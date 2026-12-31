@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../broker/presentation/onboarding_widgets.dart';
 import '../data/direct_rent.dart';
+import '../data/rent_plan.dart';
 import '../data/upi_launch.dart';
 
 /// Pays one rent month to one owner. The payment is written down on the server
@@ -17,8 +18,22 @@ class RentPayScreen extends StatefulWidget {
     required this.invoice,
     this.dailyLimitPaise = 0,
     this.launcher = const UpiLauncher(),
+    this.plan,
+    this.amount,
+    this.lastApp = '',
+    this.onApp,
+    this.onSent,
     super.key,
   });
+
+  /// Set when this is one of several payments for the month.
+  final RentPlan? plan;
+  final int? amount;
+
+  /// The UPI app used for the payment before this one.
+  final String lastApp;
+  final ValueChanged<String>? onApp;
+  final VoidCallback? onSent;
   final RentGateway gateway;
   final RentData invoice;
   final int dailyLimitPaise;
@@ -40,6 +55,9 @@ class _RentPayScreenState extends State<RentPayScreen> {
   String? error, notice, amountError;
   bool busy = false, asking = false, qr = false, checkedChange = false;
   bool changing = false, sent = false;
+  bool details = false, otherApps = false, otherWays = false, addReference = false;
+
+  RentPlan? get plan => widget.plan;
 
   RentData get invoice => widget.invoice;
   bool get bank => invoice.child('payTo').text('type') == 'bank';
@@ -47,6 +65,7 @@ class _RentPayScreenState extends State<RentPayScreen> {
   int get left => invoice.amount('leftPaise');
   bool get changed => invoice.amount('payeeChangedAtMs') > 0;
   int get _firstAmount {
+    if (widget.amount != null) return widget.amount!;
     final left = widget.invoice.amount('leftPaise'), limit = widget.dailyLimitPaise;
     return !bank && limit > 0 && left > limit ? limit : left;
   }
@@ -130,6 +149,7 @@ class _RentPayScreenState extends State<RentPayScreen> {
   Future<void> openApp(UpiApp app) => run(() async {
     final row = await start('upi_app', app.id);
     final opened = await widget.launcher.open(app, row.text('link'));
+    if (opened) widget.onApp?.call(app.id);
     if (!mounted) return;
     setState(() {
       asking = true;
@@ -161,6 +181,10 @@ class _RentPayScreenState extends State<RentPayScreen> {
         'bankReference': reference.text.trim(),
     });
     if (!mounted) return;
+    if (outcome == 'paid' && widget.onSent != null) {
+      widget.onSent!();
+      return;
+    }
     setState(() {
       if (outcome == 'paid') {
         attempt = row;
@@ -212,61 +236,50 @@ class _RentPayScreenState extends State<RentPayScreen> {
       ),
   );
 
-  Widget _header(BuildContext context) => Container(
-    width: double.infinity,
-    color: AppColors.primary,
-    padding: EdgeInsets.fromLTRB(
-      12,
-      MediaQuery.paddingOf(context).top + 8,
-      24,
-      22,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _header(BuildContext context) => RentPayHeader(
+    amount: plan?.total ?? amount,
+    text:
+        'Rent for ${rentMonth(invoice.text('month'))}\n${invoice.text('title')}'
+        '${plan == null && amount != left && attempt == null ? '\nPart of ${rentMoney(left)} left to pay' : ''}',
+    onBack: () => Navigator.of(context).maybePop(sent),
+    child: plan == null ? null : RentSteps(plan!),
+  );
+
+  /// Enough to trust the payment and to recognise the name in the UPI app.
+  Widget _short() => OnbCard(
+    padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+    child: Row(
       children: [
-        Row(
-          children: [
-            IconButton(
-              tooltip: 'Back',
-              onPressed: () => Navigator.of(context).maybePop(sent),
-              icon: const Icon(Icons.arrow_back, color: Colors.white),
+        const Icon(Icons.verified_user_outlined, color: AppColors.success),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              text: '${rentMoney(amount)} now\n',
+              style: const TextStyle(
+                fontSize: 19,
+                height: 27 / 19,
+                fontWeight: FontWeight.w700,
+                color: AppColors.heading,
+              ),
+              children: [
+                TextSpan(
+                  text:
+                      'Your UPI app will show ${invoice.child('payTo').text('name')}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 21 / 15,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
             ),
-            const Expanded(
-              child: Text(
-                'Pay rent',
-                style: TextStyle(fontSize: 18, color: Colors.white),
-              ),
-            ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                rentMoney(amount),
-                style: const TextStyle(
-                  fontSize: 38,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-              Text(
-                'Rent for ${rentMonth(invoice.text('month'))}\n${invoice.text('title')}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  height: 23 / 16,
-                  color: Colors.white,
-                ),
-              ),
-              if (amount != left && attempt == null)
-                Text(
-                  'Part of ${rentMoney(left)} left to pay',
-                  style: const TextStyle(fontSize: 14.5, color: Colors.white),
-                ),
-            ],
           ),
+        ),
+        TextButton(
+          onPressed: () => setState(() => details = true),
+          child: const Text('Details'),
         ),
       ],
     ),
@@ -274,9 +287,11 @@ class _RentPayScreenState extends State<RentPayScreen> {
 
   Widget _recipient() {
     final to = invoice.child('payTo');
+    if (plan != null && prefilled && !bank && !changed && !details) return _short();
     return OnbCard(
       child: Column(
         children: [
+          if (plan != null) OnbKeyValue('Pay now', rentMoney(amount)),
           OnbKeyValue('Goes to', to.text('name')),
           if (bank) ...[
             OnbKeyValue('Account', to.child('bank').text('number')),
@@ -293,6 +308,12 @@ class _RentPayScreenState extends State<RentPayScreen> {
     final blocked = busy || changed && !checkedChange;
     final phone = widget.launcher.isPhone;
     final list = apps ?? const <UpiApp>[];
+    final again = plan == null || otherApps
+        ? null
+        : list.where((app) => app.id == widget.lastApp).firstOrNull;
+    final direct = !bank && prefilled && phone && list.isNotEmpty;
+    // With an app to open, the other ways stay one tap away.
+    final short = plan != null && direct && !otherWays;
     return [
       if (changed) ...[
         OnbBanner(
@@ -363,15 +384,30 @@ class _RentPayScreenState extends State<RentPayScreen> {
         ),
       ] else ...[
         if (prefilled && phone) ...[
-          if (list.length == 1 && widget.launcher.isAndroid)
+          if (again != null) ...[
             PrimaryButton(
-              label: 'Pay Rent via UPI',
+              label: again.id == 'any'
+                  ? 'Pay ${rentMoney(amount)} by UPI'
+                  : 'Pay ${rentMoney(amount)} with ${again.name}',
+              icon: Icons.chevron_right,
+              onPressed: blocked ? null : () => openApp(again),
+            ),
+            if (list.length > 1)
+              TextButton(
+                onPressed: () => setState(() => otherApps = true),
+                child: const Text('Use another app'),
+              ),
+          ] else if (list.length == 1 && widget.launcher.isAndroid)
+            PrimaryButton(
+              label: plan == null
+                  ? 'Pay Rent via UPI'
+                  : 'Pay ${rentMoney(amount)} by UPI',
               icon: Icons.chevron_right,
               onPressed: blocked ? null : () => openApp(list.single),
             )
           else if (list.isNotEmpty) ...[
-            const Text(
-              'Pay Rent via UPI',
+            Text(
+              plan == null ? 'Pay Rent via UPI' : 'Pay ${rentMoney(amount)} with',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
@@ -417,8 +453,14 @@ class _RentPayScreenState extends State<RentPayScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        _small('Show QR code', Icons.qr_code_2, blocked ? null : showQr),
-        if (prefilled)
+        if (short)
+          TextButton(
+            onPressed: () => setState(() => otherWays = true),
+            child: const Text('Other ways to pay'),
+          )
+        else
+          _small('Show QR code', Icons.qr_code_2, blocked ? null : showQr),
+        if (prefilled && !short)
           _small(
             'Copy UPI ID',
             Icons.copy,
@@ -432,7 +474,7 @@ class _RentPayScreenState extends State<RentPayScreen> {
           ),
       ],
       if (!qr) ...[
-        _small(
+        if (!short) _small(
           'Copy the amount',
           Icons.currency_rupee,
           blocked
@@ -448,20 +490,24 @@ class _RentPayScreenState extends State<RentPayScreen> {
             label: 'I have paid',
             onPressed: busy ? null : ask,
           ),
-        ] else
+        ] else if (plan == null)
           _part(),
       ],
       const SizedBox(height: 10),
-      if (!bank && widget.dailyLimitPaise > 0 && left > widget.dailyLimitPaise)
+      if (plan == null && !bank && widget.dailyLimitPaise > 0 && left > widget.dailyLimitPaise)
         OnbBanner(
           'Most banks allow about ${rentMoney(widget.dailyLimitPaise)} a day by UPI, across all your UPI apps. Pay ${rentMoney(widget.dailyLimitPaise)} today and the rest tomorrow, or ask the owner for a bank account.',
           kind: 'info',
           icon: Icons.info_outline,
         ),
       const SizedBox(height: 10),
-      const Text(
-        'The money goes straight to the owner. TrustKeyper does not receive it and never asks for your PIN or a code.',
-        style: TextStyle(fontSize: 14, height: 20 / 14, color: AppColors.muted),
+      Text(
+        plan != null
+            ? 'Each payment goes straight to the right account. We never ask for your PIN or a code.'
+            : invoice.text('kind') == 'fee'
+            ? 'This part comes to TrustKeyper. We never ask for your PIN or a code.'
+            : 'The money goes straight to the owner. TrustKeyper does not receive it and never asks for your PIN or a code.',
+        style: const TextStyle(fontSize: 14, height: 20 / 14, color: AppColors.muted),
       ),
     ];
   }
@@ -530,17 +576,19 @@ class _RentPayScreenState extends State<RentPayScreen> {
       style: TextStyle(fontSize: 15.5, height: 22 / 15.5, color: AppColors.muted),
     ),
     const SizedBox(height: 16),
-    OnbTextField(
-      key: const ValueKey('rent-reference'),
-      label: bank ? 'Bank reference (UTR)' : 'UPI reference, 12 digits',
-      controller: reference,
-    ),
-    const SizedBox(height: 6),
-    const Text(
-      'You can leave this empty. It helps the owner find your money faster.',
-      style: TextStyle(fontSize: 14, color: AppColors.muted),
-    ),
-    const SizedBox(height: 16),
+    if (plan == null || addReference) ...[
+      OnbTextField(
+        key: const ValueKey('rent-reference'),
+        label: bank ? 'Bank reference (UTR)' : 'UPI reference, 12 digits',
+        controller: reference,
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'You can leave this empty. It helps to find your money faster.',
+        style: TextStyle(fontSize: 14, color: AppColors.muted),
+      ),
+      const SizedBox(height: 16),
+    ],
     PrimaryButton(
       label: 'Yes, it went through',
       loading: busy,
@@ -562,6 +610,13 @@ class _RentPayScreenState extends State<RentPayScreen> {
         child: const Text('Show the ways to pay again'),
       ),
     ),
+    if (plan != null && !addReference)
+      Center(
+        child: TextButton(
+          onPressed: () => setState(() => addReference = true),
+          child: const Text('Add the bank reference'),
+        ),
+      ),
     Center(
       child: Text(
         'Our reference: ${attempt!.text('reference')}',
@@ -609,5 +664,166 @@ class UpiLogo extends StatelessWidget {
       },
       excludeFromSemantics: true,
     ),
+  );
+}
+
+/// Blue top of every pay page: the amount, the month and the house.
+class RentPayHeader extends StatelessWidget {
+  const RentPayHeader({
+    required this.amount,
+    required this.text,
+    required this.onBack,
+    this.child,
+    super.key,
+  });
+  final int amount;
+  final String text;
+  final VoidCallback onBack;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    color: AppColors.primary,
+    padding: EdgeInsets.fromLTRB(
+      12,
+      MediaQuery.paddingOf(context).top + 8,
+      24,
+      22,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+            ),
+            const Expanded(
+              child: Text(
+                'Pay rent',
+                style: TextStyle(fontSize: 18, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                rentMoney(amount),
+                style: const TextStyle(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 23 / 16,
+                  color: Colors.white,
+                ),
+              ),
+              if (child != null) ...[const SizedBox(height: 16), child!],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// One circle for each payment: a tick when sent, then the one to do now.
+class RentSteps extends StatelessWidget {
+  const RentSteps(this.plan, {super.key});
+  final RentPlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = plan.parts, next = plan.next;
+    final caption = next < 0
+        ? '${plan.sent} of ${parts.length} sent'
+        : 'Payment ${next + 1} of ${parts.length}';
+    return Semantics(
+      container: true,
+      label: '$caption. ${plan.sent} already sent.',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (parts.length > 8)
+            LinearProgressIndicator(
+              value: plan.sent / parts.length,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(8),
+              color: Colors.white,
+              backgroundColor: Colors.white30,
+            )
+          else
+            Row(
+              children: [
+                for (final (index, part) in parts.indexed) ...[
+                  if (index > 0)
+                    Expanded(
+                      child: Container(
+                        height: 3,
+                        color: part.done || index == next
+                            ? Colors.white
+                            : Colors.white30,
+                      ),
+                    ),
+                  _circle(index, part, index == next),
+                ],
+              ],
+            ),
+          const SizedBox(height: 10),
+          Text(
+            caption,
+            style: const TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _circle(int index, RentPart part, bool now) => Container(
+    width: 30,
+    height: 30,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: part.done ? Colors.white : null,
+      border: Border.all(
+        color: part.done || now ? Colors.white : Colors.white54,
+        width: now ? 3 : 1.5,
+      ),
+    ),
+    child: part.done
+        ? Icon(
+            part.state == RentPartState.problem
+                ? Icons.priority_high
+                : Icons.check,
+            size: 19,
+            color: AppColors.primary,
+          )
+        : Text(
+            '${index + 1}',
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: now ? Colors.white : Colors.white70,
+            ),
+          ),
   );
 }

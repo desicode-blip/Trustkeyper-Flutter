@@ -15,6 +15,7 @@ const rentPreviewOn = bool.fromEnvironment('TK_RENT_PREVIEW');
 const _tenant = '+919000000009';
 const _owner = '+919000000001';
 const _testOwner = '+919000000002';
+const _secondOwner = '+919000000003';
 
 /// Direct rent on one phone, without a server, so it can be tried before it
 /// goes to staging. Sample people only. The real rules are on the server
@@ -28,7 +29,9 @@ class PreviewRent {
     final saved = (await SharedPreferences.getInstance()).getString(_key);
     if (saved != null) {
       try {
-        return PreviewRent(jsonDecode(saved) as Map<String, dynamic>);
+        final world = PreviewRent(jsonDecode(saved) as Map<String, dynamic>);
+        world._addSplitHouse();
+        return world;
       } catch (_) {}
     }
     return PreviewRent(fresh());
@@ -46,7 +49,65 @@ class PreviewRent {
 
   /// Through JSON, so new and saved samples have the same loose types.
   static Map<String, dynamic> fresh() =>
-      jsonDecode(jsonEncode(_samples())) as Map<String, dynamic>;
+      (PreviewRent(jsonDecode(jsonEncode(_samples())) as Map<String, dynamic>)
+            .._addSplitHouse())
+          .data;
+
+  /// One total for two owners and TrustKeyper. Added to older saved copies too.
+  void _addSplitHouse() {
+    final leases = data['leases'] as List;
+    if (leases.any((row) => (row as Map)['id'] == 'l3')) return;
+    Map<String, dynamic> payee(String id, String name, String phone, String upi) => {
+      'id': id,
+      'type': 'upi',
+      'name': name,
+      'ownerName': phone == rentUs ? 'TrustKeyper' : name,
+      'ownerPhone': phone,
+      'upiId': upi,
+      'upiKind': 'business',
+      'accountKind': 'resident',
+      'state': 'active',
+      'ownerAnswer': 'yes',
+      'summary': '${upi.substring(0, 2)}••••@example',
+      'check': {'byName': 'Sample office'},
+    };
+    final first = (leases.first as Map).cast<String, dynamic>();
+    final lease = jsonDecode(
+      jsonEncode({
+        ...first,
+        'id': 'l3',
+        'title': 'Sample Villa 7',
+        'state': 'active',
+        'owners': [
+          {'name': 'Sample Owner', 'phone': _owner},
+          {'name': 'Second Owner', 'phone': _secondOwner},
+        ],
+        'tenants': [
+          {'name': 'Sample Tenant', 'phone': _tenant},
+        ],
+        'shares': [
+          for (final (phone, name, paise, id) in [
+            (_owner, 'Sample Owner', 4500000, 'p31'),
+            (_secondOwner, 'Second Owner', 3500000, 'p32'),
+            (rentUs, 'TrustKeyper', 1000000, 'p33'),
+          ])
+            {
+              'ownerPhone': phone,
+              'ownerName': name,
+              'amountPaise': paise,
+              'payeeId': id,
+            },
+        ],
+      }),
+    ) as Map<String, dynamic>;
+    (data['payees'] as List).addAll([
+      payee('p31', 'Sample Owner', _owner, 'sample.villa@example'),
+      payee('p32', 'Second Owner', _secondOwner, 'second.owner@example'),
+      payee('p33', 'Sample TrustKeyper', rentUs, 'sample.trustkeyper@example'),
+    ]);
+    leases.insert(0, lease);
+    (data['invoices'] as List).insertAll(0, _months(lease));
+  }
 
   static Map<String, dynamic> _samples() {
     final day = DateTime.now();
@@ -133,6 +194,7 @@ class PreviewRent {
           'amountPaise': share['amountPaise'],
           'ownerPhone': share['ownerPhone'],
           'ownerName': share['ownerName'],
+          'kind': share['ownerPhone'] == rentUs ? 'fee' : 'rent',
           'tenantPhones': [for (final t in lease['tenants'] as List) t['phone']],
           'payeeId': share['payeeId'],
           'payeeChangedAtMs': 0,
@@ -224,6 +286,8 @@ class _PreviewGateway implements RentGateway {
           ? ''
           : all.any((row) => row['confirmedSource'] == 'owner_told_office')
           ? 'owner_told_office'
+          : invoice['kind'] == 'fee'
+          ? 'office_confirmed'
           : 'owner_confirmed',
       'openAttemptId': open?['id'] ?? '',
       'lastResult':
@@ -475,8 +539,16 @@ class _PreviewGateway implements RentGateway {
             attempt['state'] = 'awaiting';
           case 'not_paid':
             attempt['state'] = 'failed';
-          case 'undo':
+          case 'undo' || 'not_received':
             attempt['state'] = 'disputed';
+          case 'received':
+            _settle(
+              invoice,
+              attempt,
+              true,
+              attempt['amountPaise'] as int,
+              'office_confirmed',
+            );
           default:
             final value = '${data['bankReference']}';
             if (!RegExp(r'^\w{10,22}$').hasMatch(value)) {
@@ -580,7 +652,8 @@ class _PreviewGateway implements RentGateway {
         'mc': payee['merchantCode'],
       'am': '${amount ~/ 100}.${'${amount % 100}'.padLeft(2, '0')}',
       'cu': 'INR',
-      'tn': 'Rent ${rentMonth('${invoice['month']}')}',
+      'tn':
+          '${invoice['kind'] == 'fee' ? 'TrustKeyper fee' : 'Rent'} ${rentMonth('${invoice['month']}')}',
       'tr': attempt['reference'],
     };
     return {
@@ -621,6 +694,7 @@ class _PreviewGateway implements RentGateway {
 
   Map<String, dynamic> _saveHome(Map<String, dynamic> data) {
     String clean(Object? value) {
+      if (value == rentUs) return rentUs;
       final digits = '$value'.replaceAll(RegExp(r'\D'), '');
       if (digits.length < 10) _stop('Check the mobile number.');
       return '+91${digits.substring(digits.length - 10)}';
@@ -643,9 +717,11 @@ class _PreviewGateway implements RentGateway {
         for (final share in data['shares'] as List)
           {
             'ownerPhone': clean(share['ownerPhone']),
-            'ownerName': owners.firstWhere(
-              (o) => o['phone'] == clean(share['ownerPhone']),
-            )['name'],
+            'ownerName': share['ownerPhone'] == rentUs
+                ? 'TrustKeyper'
+                : owners.firstWhere(
+                    (o) => o['phone'] == clean(share['ownerPhone']),
+                  )['name'],
             'amountPaise': share['amountPaise'],
             'payeeId':
                 rows('payees')
@@ -732,14 +808,14 @@ class _RentPreviewScreenState extends State<RentPreviewScreen> {
                 OnbRow(
                   icon: Icons.person_outline,
                   title: 'I am the tenant',
-                  subtitle: 'Pay the rent of two houses',
+                  subtitle: 'One total to three places, or one owner',
                   onTap: () =>
                       open(RentScreen(gateway: data.as(_tenant, 'tenant'))),
                 ),
                 OnbRow(
                   icon: Icons.home_outlined,
                   title: 'I am the owner',
-                  subtitle: 'Sample Heights 101 · ₹75,000',
+                  subtitle: 'Sample Villa 7 and Sample Heights 101',
                   onTap: () =>
                       open(RentScreen(gateway: data.as(_owner, 'owner'))),
                 ),

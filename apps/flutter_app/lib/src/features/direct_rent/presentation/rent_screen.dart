@@ -4,9 +4,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../broker/presentation/onboarding_widgets.dart';
 import '../data/direct_rent.dart';
+import '../data/rent_plan.dart';
 import '../data/upi_launch.dart';
 import 'payee_form.dart';
-import 'rent_pay_screen.dart';
+import 'rent_flow.dart';
 
 /// Rent for one person: what a tenant has to pay, and what an owner gets.
 /// The same page in the owner/tenant web app and in the main app.
@@ -96,10 +97,10 @@ class _RentScreenState extends State<RentScreen> with WidgetsBindingObserver {
   Future<void> pay(RentData invoice) async {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => RentPayScreen(
+        builder: (_) => RentPayFlow(
           gateway: gateway,
-          invoice: invoice,
-          dailyLimitPaise: home!.amount('dailyLimitPaise'),
+          home: home!,
+          month: invoice,
           launcher: widget.launcher,
         ),
       ),
@@ -130,7 +131,7 @@ class _RentScreenState extends State<RentScreen> with WidgetsBindingObserver {
       title: 'Rent',
       subtitle: side == 'owner'
           ? 'Tenants pay you directly.'
-          : 'You pay the owner directly.',
+          : 'Your money goes straight to the right account.',
       showBack: Navigator.of(context).canPop(),
       onBack: () => Navigator.of(context).maybePop(),
       children: [
@@ -178,7 +179,8 @@ class _RentScreenState extends State<RentScreen> with WidgetsBindingObserver {
     ),
   );
 
-  List<Widget> _tenant(RentData data, List<RentData> rows) {
+  List<Widget> _tenant(RentData data, List<RentData> invoices) {
+    final rows = rentMonths(invoices);
     final open = rows.where((row) => row.text('state') != 'paid').toList()
       ..sort((a, b) => a.text('dueDate').compareTo(b.text('dueDate')));
     final paid = rows.where((row) => row.text('state') == 'paid').toList();
@@ -211,7 +213,11 @@ class _RentScreenState extends State<RentScreen> with WidgetsBindingObserver {
   Widget _due(RentData data, RentData row) {
     final (label, tone) = rentState(row);
     final to = row.child('payTo');
-    final started = row.text('state') == 'payment_initiated';
+    final parts = row.amount('together');
+    final started =
+        row.text('state') == 'payment_initiated' ||
+        parts > 1 &&
+            row.rows('attempts').any((a) => a.text('state') == 'initiated');
     final canPay =
         data.flag('enabled') &&
         row.flag('payeeReady') &&
@@ -247,6 +253,11 @@ class _RentScreenState extends State<RentScreen> with WidgetsBindingObserver {
               'Goes to ${to.text('name')} · ${to.text('summary')}',
               style: const TextStyle(fontSize: 15.5, height: 22 / 15.5),
             ),
+          if (parts > 1)
+            const Text(
+              'One total. We take you through each payment.',
+              style: TextStyle(fontSize: 15.5, height: 22 / 15.5),
+            ),
           if (row.amount('leftPaise') > 0 &&
               row.amount('leftPaise') != row.amount('amountPaise'))
             Text('${rentMoney(row.amount('leftPaise'))} left to pay'),
@@ -263,6 +274,8 @@ class _RentScreenState extends State<RentScreen> with WidgetsBindingObserver {
             PrimaryButton(
               label: started
                   ? 'Did the payment go through?'
+                  : parts > 1
+                  ? 'Pay ${rentMoney(row.amount('leftPaise'))}'
                   : to.text('type') == 'bank'
                   ? 'Pay by bank transfer'
                   : 'Pay Rent via UPI',
@@ -642,7 +655,7 @@ Future<void> showRentDetails(
             const SizedBox(height: 12),
           ],
           const Text(
-            'Payments are confirmed by the owner, not by a bank or by TrustKeyper.',
+            'Payments are confirmed by whoever gets the money, not by a bank.',
             style: TextStyle(fontSize: 14, color: AppColors.muted),
           ),
         ],
@@ -709,7 +722,7 @@ class _RentEntryState extends State<RentEntry> {
     }
 
     final next =
-        rows
+        rentMonths(rows.where((row) => row.text('role') == 'tenant'))
             .where(
               (row) =>
                   row.text('role') == 'tenant' &&
@@ -736,19 +749,21 @@ class _RentEntryState extends State<RentEntry> {
                 ),
               ),
               Text(
-                '${rentMonth(row.text('month'))} · due ${rentDay(row.text('dueDate'))}\n${row.text('title')}\nGoes to ${to.text('name')}',
+                '${rentMonth(row.text('month'))} · due ${rentDay(row.text('dueDate'))}\n${row.text('title')}${to.text('name').isEmpty ? '' : '\nGoes to ${to.text('name')}'}',
               ),
               const SizedBox(height: 12),
               PrimaryButton(
-                label: to.text('type') == 'bank'
+                label: row.amount('together') > 1
+                    ? 'Pay ${rentMoney(row.amount('leftPaise'))}'
+                    : to.text('type') == 'bank'
                     ? 'Pay by bank transfer'
                     : 'Pay Rent via UPI',
                 icon: Icons.chevron_right,
                 onPressed: () => open(
-                  RentPayScreen(
+                  RentPayFlow(
                     gateway: gateway!,
-                    invoice: row,
-                    dailyLimitPaise: data.amount('dailyLimitPaise'),
+                    home: data,
+                    month: row,
                     launcher: widget.launcher,
                   ),
                 ),

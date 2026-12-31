@@ -2124,3 +2124,6 @@ Behaviour
 - Practice copy on the phone with `--dart-define=TK_RENT_PREVIEW=true`.
 
 New: 14 `tkRent…` functions, 7 `tkRent…` collections with deny-all rules. No index, no migration. Razorpay is untouched.
+
+Update 31 Dec 2026 (same branch, still not on staging): one total can go to several owners and to TrustKeyper's own account, paid one after
+the other with a row of steps. The office confirms only TrustKeyper's own part. Details: "One total, several receivers" in `docs/DIRECT-RENT.md`.

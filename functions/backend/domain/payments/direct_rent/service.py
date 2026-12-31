@@ -70,6 +70,7 @@ def new_invoices(lease, month, payees, now):
             yield {"id": digest([lease["id"], month, share["shareId"]]), "leaseId": lease["id"], "shareId": share["shareId"],
                    "month": month, "from": bill["from"], "to": bill["to"], "dueDate": bill["dueDate"], "title": lease["title"],
                    "amountPaise": amount, "ownerPhone": share["ownerPhone"], "ownerName": share["ownerName"],
+                   "kind": "fee" if share["ownerPhone"] == model.US else "rent",
                    "tenantPhones": lease["tenantPhones"], "payee": model.payee_snapshot(payee) if payee else {},
                    "payeeChangedAtMs": 0, "confirmedPaise": 0, "awaitingPaise": 0, "disputedPaise": 0, "openAttemptId": "",
                    "state": "due", "lastResult": "", "verification": "", "sources": {}, "paidAtMs": 0,
@@ -77,7 +78,7 @@ def new_invoices(lease, month, payees, now):
 
 
 def month_note(invoice):
-    return f"Rent {model.month_name(invoice['month'])}"
+    return f"{'TrustKeyper fee' if invoice['ownerPhone'] == model.US else 'Rent'} {model.month_name(invoice['month'])}"
 
 
 class RentRecords:
@@ -152,7 +153,7 @@ class DirectRent(RentRecords):
     def invoice_view(self, row, attempts, payees, config, role):
         result = {key: row.get(key) for key in (
             "id", "leaseId", "month", "from", "to", "dueDate", "title", "amountPaise", "confirmedPaise", "awaitingPaise",
-            "disputedPaise", "state", "lastResult", "verification", "paidAtMs", "payeeChangedAtMs", "openAttemptId", "ownerName")}
+            "disputedPaise", "state", "lastResult", "verification", "paidAtMs", "payeeChangedAtMs", "openAttemptId", "ownerName", "kind")}
         payee = record(row.get("payee"))
         active = record(payees.get(payee.get("payeeId"))).get("state") == "active"
         result.update({"role": role, "leftPaise": left_to_pay(row), "payeeReady": bool(payee) and active,
