@@ -51,6 +51,15 @@ service cloud.firestore {
         && currentUser().get('paused', false) != true;
     }
 
+    // Everyday broker tools need only the phone sign-in that made the account.
+    // The bank is checked where money or a house owner is involved.
+    function brokerAccount() {
+      return signedIn()
+        && currentUser().roles.hasAny(['broker'])
+        && currentUser().get('approvalStatus', 'pending') != 'rejected'
+        && currentUser().get('paused', false) != true;
+    }
+
     function hasClientRoles(data) {
       return data.roles is list
         && data.roles.size() > 0
@@ -157,16 +166,16 @@ service cloud.firestore {
       allow delete: if false;
 
       match /updates/{updateId} {
-        allow read: if isBroker() && request.auth.uid == userId;
-        allow update: if isBroker() && request.auth.uid == userId
+        allow read: if brokerAccount() && request.auth.uid == userId;
+        allow update: if brokerAccount() && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
           && request.resource.data.readAt == request.time;
         allow create, delete: if false;
       }
 
       match /pushDevices/{deviceId} {
-        allow read: if isBroker() && request.auth.uid == userId;
-        allow create, update: if isBroker() && request.auth.uid == userId
+        allow read: if brokerAccount() && request.auth.uid == userId;
+        allow create, update: if brokerAccount() && request.auth.uid == userId
           && deviceId.matches('^[a-f0-9]{64}$')
           && request.resource.data.keys().hasOnly(['token', 'enabled', 'platform', 'updatedAt'])
           && request.resource.data.token is string && request.resource.data.token.size() >= 20
@@ -390,14 +399,19 @@ service cloud.firestore {
     }
 
     // ---- TrustKeeper 2 (broker app + owner/tenant web). docs/TRUSTKEEPER2-BACKEND.md ----
-    // Production broker operations also require the server-verified payout record.
+    // Broker records are open after the phone sign-in. Sending a house owner an
+    // invite, or editing a shared society list, also requires the server-verified payout record in production.
 
     function tk2Uid() {
       return request.auth.uid;
     }
 
     function brokerOwns(uid) {
-      return uid == tk2Uid() && (!usesLiveBank() || isBroker());
+      return uid == tk2Uid() && (!usesLiveBank() || brokerAccount());
+    }
+
+    function brokerVerified(uid) {
+      return brokerOwns(uid) && (!usesLiveBank() || hasPayoutBank());
     }
 
     function tk2Unchanged(fields) {
@@ -459,7 +473,7 @@ service cloud.firestore {
           && (resource.data.get('ownerUid', null) == tk2Uid()
             || resource.data.get('ownerUid', null) == null && tk2RecipientProof(resource.data.recipient)));
       allow list: if signedIn() && brokerOwns(resource.data.brokerUid);
-      allow create: if signedIn() && brokerOwns(request.resource.data.brokerUid)
+      allow create: if signedIn() && brokerVerified(request.resource.data.brokerUid)
         && request.resource.data.keys().hasOnly(['brokerUid', 'brokerName', 'brokerPhone', 'houseName', 'ownerName', 'recipient', 'createdAt'])
         && request.resource.data.recipient is string && request.resource.data.recipient.size() <= 254
         && (request.resource.data.recipient.matches('^[+][1-9][0-9]{7,14}$')
@@ -678,10 +692,10 @@ service cloud.firestore {
     // them (the team writes 'steps' and 'checked' from the console).
     match /tk2Playbooks/{slug} {
       allow get: if signedIn();
-      allow create: if signedIn() && brokerOwns(request.resource.data.brokerUid) && request.resource.data.checked == false
+      allow create: if signedIn() && brokerVerified(request.resource.data.brokerUid) && request.resource.data.checked == false
         && request.resource.data.steps is list && request.resource.data.steps.size() <= 30;
       allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['proposed', 'updatedAt'])
-        && brokerOwns(request.resource.data.proposed.brokerUid) && request.resource.data.proposed.steps.size() <= 30;
+        && brokerVerified(request.resource.data.proposed.brokerUid) && request.resource.data.proposed.steps.size() <= 30;
       allow delete, list: if false;
     }
 

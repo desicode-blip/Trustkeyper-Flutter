@@ -19,7 +19,7 @@ before(async () => {
 });
 after(async () => { await env?.cleanup(); });
 
-test('broker tools need both approvals and cannot use a forged or replaced bank', async () => {
+test('agreement tools need both approvals and cannot use a forged or replaced bank', async () => {
   const db = env.authenticatedContext(uid).firestore();
   const profile = { roles: ['broker'], approvalStatus: 'approved', bankAccountLast4: '0000' };
   const property = doc(db, 'properties/locked');
@@ -31,7 +31,6 @@ test('broker tools need both approvals and cannot use a forged or replaced bank'
   await assertSucceeds(getDoc(doc(db, 'users/' + uid)));
   await assertFails(setDoc(doc(db, path), bank));
   await assertFails(setDoc(property, draft));
-  await assertFails(setDoc(link, listing));
   for (const change of [{ uid: 'other' }, { mode: 'test' }, { approved: false }, { ownershipVerified: false }, { productId: '' }, { verificationSuspended: true }]) {
     await seed(path, { ...bank, ...change });
     await assertFails(setDoc(property, draft));
@@ -56,7 +55,37 @@ test('broker tools need both approvals and cannot use a forged or replaced bank'
   await assertFails(getDoc(doc(db, path)));
   await seed('tk2AdminBrokers/' + uid, { moneyPaused: true });
   await assertFails(updateDoc(property, { address: 'Blocked' }));
-  await assertFails(updateDoc(link, { fee: 200 }));
+});
+
+test('one phone sign-in opens everyday tools, but inviting a house owner needs a verified bank', async () => {
+  const id = 'new-broker';
+  const db = env.authenticatedContext(id, {phone_number: '+919000000124', firebase: {sign_in_provider: 'phone'}}).firestore();
+  const beneficiary = 'tkLiveBeneficiaries/' + id;
+  const home = doc(db, 'tk2Listings/new-home');
+  const tenant = doc(db, 'tk2Brokers/' + id + '/tenants/one');
+  const row = () => ({deleted: false, updatedAt: serverTimestamp(), data: {id: 'one', name: 'Tenant', phone: '9000000125'}});
+  const invite = doc(db, 'tk2Invites/Owner000000000000002');
+  const sent = {brokerUid: id, recipient: '+919000000126', brokerName: 'Broker', houseName: 'Flat', createdAt: serverTimestamp()};
+  const book = doc(db, 'tk2Playbooks/society');
+  await assertFails(setDoc(home, {id: 'new-home', brokerUid: id, active: true, fee: 100, t: 'Flat'}));
+  await seed('users/' + id, {roles: ['broker'], phone: '+919000000124'});
+  await assertSucceeds(setDoc(doc(db, 'tk2Brokers/' + id), {name: 'Broker'}));
+  await assertSucceeds(setDoc(home, {id: 'new-home', brokerUid: id, active: true, fee: 100, t: 'Flat'}));
+  await assertSucceeds(setDoc(tenant, row()));
+  await assertFails(setDoc(doc(db, 'tk2Listings/other'), {id: 'other', brokerUid: uid, active: true, fee: 100, t: 'Flat'}));
+  await assertFails(setDoc(invite, sent));
+  await assertFails(setDoc(book, {brokerUid: id, checked: false, steps: []}));
+  await assertFails(setDoc(doc(db, beneficiary), {...bank, uid: id}));
+  await seed(beneficiary, {...bank, uid: id, approved: false});
+  await assertFails(setDoc(invite, sent));
+  await seed(beneficiary, {...bank, uid: id});
+  await assertSucceeds(setDoc(invite, sent));
+  await assertSucceeds(setDoc(book, {brokerUid: id, checked: false, steps: []}));
+  for (const change of [{paused: true}, {approvalStatus: 'rejected'}, {roles: ['owner']}]) {
+    await seed('users/' + id, {roles: ['broker'], phone: '+919000000124', ...change});
+    await assertFails(setDoc(tenant, row()));
+    await assertFails(getDoc(doc(db, 'tk2Brokers/' + id)));
+  }
 });
 
 test('approved broker can onboard a tenant and share an owner property without exposing submitted data', async () => {

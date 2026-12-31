@@ -1039,6 +1039,9 @@ typedef OwnerMessageSender = Future<String?> Function(BuildContext context, Prop
 class OnbOwnerMessages {
   static OwnerMessageSender? send;
 
+  /// Asks for the broker's onboarding before anything goes to an owner.
+  static Future<bool> Function(BuildContext context)? ready;
+
   /// The owner link for a house, made again when it was not saved.
   static Future<String> Function(PropertyOnboarding item, int owner)? link;
 }
@@ -1066,6 +1069,7 @@ Future<bool> onbMessageOwner(BuildContext context, PropertyOnboarding item, int 
   final send = OnbOwnerMessages.send;
   String? how;
   if (send != null) {
+    if (!(await OnbOwnerMessages.ready?.call(context) ?? true) || !context.mounted) return false;
     final saved = owner == 0 ? item.inviteLink : '';
     final link = saved.isNotEmpty ? saved : await OnbOwnerMessages.link?.call(item, owner) ?? '';
     if (!context.mounted) return false;

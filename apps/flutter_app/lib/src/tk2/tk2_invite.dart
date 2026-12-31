@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_colors.dart';
 import '../features/broker/data/property_onboarding.dart';
+import '../features/broker/presentation/broker_onboarding.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
 import 'tk2_send.dart';
 import 'tk2_widgets.dart';
@@ -241,6 +242,10 @@ Widget tk2MessagePreview(String text) => Container(
   ),
 );
 
+/// A house owner gets messages only from a broker whose onboarding is done.
+Future<bool> tk2OwnerReady(BuildContext context) =>
+    brokerReady(context, reason: 'To send a property to a house owner, finish these steps.');
+
 /// "Send link to owner": ask how, then open that app with the message written.
 /// Returns how it was sent, or null when the sheet was closed without picking
 /// (nothing is sent, the broker stays put).
@@ -252,7 +257,9 @@ Future<String?> showTk2OwnerInvite(
   required Future<String> Function() message,
   String? title,
   String? current,
+  bool toOwner = true,
 }) async {
+  if (toOwner && !await tk2OwnerReady(context) || !context.mounted) return null;
   final first = ownerName.trim().split(' ').first;
   final how = await tk2PickVia(context, title: title ?? 'Send the invite to ${first.isEmpty ? 'the owner' : first}', phone: phone, email: email, current: current);
   if (how == null) return null;

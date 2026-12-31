@@ -10,6 +10,7 @@ class BrokerProfile {
     this.paused = false,
     this.bankName,
     this.bankAccountLast4,
+    this.roles,
   });
 
   final String displayName;
@@ -19,6 +20,7 @@ class BrokerProfile {
   final bool paused;
   final String? bankName;
   final String? bankAccountLast4;
+  final List<String>? roles;
 
   String get greetingName {
     final normalized = displayName.trim();
@@ -35,6 +37,13 @@ class BrokerProfile {
 
   bool get canCreateAgreements => approvalStatus == 'approved' && !paused;
 
+  /// The app opens after the phone code. Only the office closing an account
+  /// keeps a broker out.
+  bool get canUseApp =>
+      !paused &&
+      approvalStatus != 'rejected' &&
+      (roles == null || roles!.contains('broker'));
+
   factory BrokerProfile.fromMap(Map<String, dynamic> data, {User? authUser}) {
     return BrokerProfile(
       displayName: _string(data['displayName']) ?? authUser?.displayName ?? '',
@@ -46,6 +55,7 @@ class BrokerProfile {
       bankAccountLast4:
           _string(data['bankAccountLast4']) ??
           _string(data['payoutBankAccountLast4']),
+      roles: [...(data['roles'] as List? ?? const []).whereType<String>()],
     );
   }
 

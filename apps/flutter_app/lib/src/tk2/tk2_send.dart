@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
+import '../features/broker/presentation/broker_onboarding.dart';
 import 'tk2_cloud.dart';
 import 'tk2_invite.dart';
 import 'tk2_store.dart';
@@ -191,6 +192,10 @@ Future<bool> tk2ReadyToShare(BuildContext context, Tk2Store store, List<Tk2Listi
   if (off.isNotEmpty) {
     say(off.length == 1 ? 'This property is not active. Turn on Active at the top of its page to share it.' : 'Some of these properties are not active. Turn them on to share.');
     return false;
+  }
+  // Tenants book and pay on the link, so the money needs somewhere to go.
+  if (homes.any((l) => !l.sample)) {
+    if (!await brokerReady(context, reason: 'Tenants book and pay for visits on this link. To receive that money, finish these steps.')) return false;
   }
   final sync = store.sync;
   if (sync == null) return true;

@@ -505,18 +505,6 @@ class _LoginScreenState extends State<LoginScreen> {
             style: Theme.of(context).textTheme.displaySmall,
           ),
           const SizedBox(height: 18),
-          AuthMethodSelector(
-            selected: method,
-            enabled: !sending,
-            onChanged: (value) {
-              setState(() {
-                method = value;
-                identityController.clear();
-                errorMessage = null;
-              });
-            },
-          ),
-          const SizedBox(height: 18),
           AuthFieldSwitcher(
             child: method == LoginMethod.phone
                 ? ApprovedPhoneField(
@@ -534,12 +522,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     error: errorMessage,
                   ),
           ),
-          if (method == LoginMethod.email && !widget.emailOtpEnabled) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Email OTP is deferred for this test build. Choose Phone to log in.',
-            ),
-          ],
           const SizedBox(height: 18),
           Semantics(
             checked: keepLoggedIn,
@@ -586,6 +568,30 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
+          // Sign-up is phone only. Email stays for people who already use it.
+          if (widget.emailOtpEnabled)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+                onPressed: sending
+                    ? null
+                    : () => setState(() {
+                        method = method == LoginMethod.phone
+                            ? LoginMethod.email
+                            : LoginMethod.phone;
+                        identityController.clear();
+                        errorMessage = null;
+                      }),
+                child: Text(
+                  method == LoginMethod.phone
+                      ? 'Already use email? Log in with email'
+                      : 'Use phone number instead',
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1133,19 +1139,17 @@ class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({
     this.authService,
     this.initialName,
-    this.initialEmail,
     this.verifiedEmail,
     this.requiresPhoneVerification = false,
-    this.emailOtpEnabled = AuthCapabilities.emailOtpEnabled,
     super.key,
   });
 
   final FirebaseAuthService? authService;
   final String? initialName;
-  final String? initialEmail;
+
+  /// Only for people who logged in with an email they verified earlier.
   final String? verifiedEmail;
   final bool requiresPhoneVerification;
-  final bool emailOtpEnabled;
 
   @override
   State<ProfileSetupScreen> createState() => _ProfileSetupScreenState();
@@ -1154,7 +1158,6 @@ class ProfileSetupScreen extends StatefulWidget {
 class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final formKey = GlobalKey<FormState>();
   final nameController = TextEditingController();
-  final emailController = TextEditingController();
   final phoneController = TextEditingController();
   String? errorMessage;
   bool sending = false;
@@ -1165,7 +1168,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   void initState() {
     super.initState();
     nameController.text = widget.initialName ?? '';
-    emailController.text = widget.initialEmail ?? widget.verifiedEmail ?? '';
   }
 
   bool get needsPhone => widget.requiresPhoneVerification;
@@ -1177,9 +1179,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       errorMessage = null;
     });
     try {
-      final email = !widget.emailOtpEnabled && widget.verifiedEmail == null
-          ? ''
-          : emailController.text.trim().toLowerCase();
+      final email = widget.verifiedEmail ?? '';
       auth.savePendingProfile(name: nameController.text, email: email);
       final user = auth.currentUser;
       if (needsPhone) {
@@ -1212,39 +1212,17 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         );
         return;
       }
-      if (email.isEmpty && !widget.emailOtpEnabled) {
-        if (profileIdentityError(
-              email: '',
-              verifiedEmail: user?.email,
-              emailVerified: user?.emailVerified == true,
-              phone: user?.phoneNumber,
-            ) !=
-            null) {
-          throw const FirebaseAuthFailure(
-            'Log in with your verified phone again.',
-          );
-        }
-        if (mounted) context.go('/roles');
-        return;
+      if (profileIdentityError(
+            email: email,
+            verifiedEmail: user?.email,
+            emailVerified: user?.emailVerified == true,
+            phone: user?.phoneNumber,
+          ) !=
+          null) {
+        throw const FirebaseAuthFailure('Log in with your phone again.');
       }
-      if (user?.emailVerified == true && user?.email?.toLowerCase() == email) {
-        if (mounted) context.go('/roles');
-        return;
-      }
-      final challenge = await auth.requestProfileEmailOtp(email);
-      if (mounted) {
-        context.go(
-          Uri(
-            path: '/otp',
-            queryParameters: {
-              'method': 'email',
-              'purpose': 'profile-email',
-              'destination': email,
-              'challengeId': challenge,
-            },
-          ).toString(),
-        );
-      }
+      await auth.rememberName(nameController.text);
+      if (mounted) context.go('/roles');
     } on FirebaseAuthFailure catch (error) {
       if (mounted) {
         setState(() {
@@ -1257,7 +1235,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         setState(() {
           sending = false;
           errorMessage =
-              'Could not send your email code. Check your connection and try again.';
+              'Could not save your name. Check your connection and try again.';
         });
       }
     }
@@ -1266,7 +1244,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   @override
   void dispose() {
     nameController.dispose();
-    emailController.dispose();
     phoneController.dispose();
     super.dispose();
   }
@@ -1278,16 +1255,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       bodyPadding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
       footer: PrimaryButton(
         label: sending
-            ? 'Sending…'
+            ? 'Please wait…'
             : needsPhone
             ? 'Send OTP to phone'
-            : !widget.emailOtpEnabled
-            ? 'Continue'
-            : widget.verifiedEmail != null &&
-                  widget.verifiedEmail ==
-                      emailController.text.trim().toLowerCase()
-            ? 'Continue'
-            : 'Send OTP to email',
+            : 'Continue',
         onPressed: sending ? null : _continue,
       ),
       child: Form(
@@ -1345,31 +1316,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
               ),
               const SizedBox(height: 14),
             ],
-            TextFormField(
-              controller: emailController,
-              enabled: !sending && widget.emailOtpEnabled && !needsPhone,
-              onChanged: (_) => setState(() {}),
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              scrollPadding: const EdgeInsets.only(bottom: 180),
-              decoration: InputDecoration(
-                labelText: widget.emailOtpEnabled
-                    ? 'Email *'
-                    : 'Email · setup deferred',
-                helperText: widget.emailOtpEnabled
-                    ? null
-                    : 'Phone login stays available. Email is not marked verified.',
-                hintText: 'name@email.com',
-                prefixIcon: Icon(Icons.mail_outline, size: 20),
-              ),
-              validator: (value) => !widget.emailOtpEnabled
-                  ? null
-                  : !RegExp(
-                      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                    ).hasMatch(value?.trim() ?? '')
-                  ? 'Enter a valid email address'
-                  : null,
-            ),
             if (errorMessage != null) ...[
               const SizedBox(height: 12),
               Text(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../data/live_visit_gateway.dart';
 import 'broker_bank_summary.dart';
 
@@ -15,6 +16,8 @@ class BrokerPayoutCard extends StatefulWidget {
     required this.register,
     this.changeBank,
     this.startEditing = false,
+    this.legalName,
+    this.email,
   });
   final LiveRow? status;
   final bool busy;
@@ -23,6 +26,9 @@ class BrokerPayoutCard extends StatefulWidget {
   final ValueChanged<String> register;
   final ValueChanged<LiveRow>? changeBank;
   final bool startEditing;
+
+  /// Already known from sign-up, so the broker only checks them.
+  final String? legalName, email;
 
   @override
   State<BrokerPayoutCard> createState() => _PayoutState();
@@ -36,12 +42,24 @@ class _PayoutState extends State<BrokerPayoutCard>
       key: TextEditingController(),
   };
   late bool editing = widget.startEditing;
-  bool agreed = false;
+  bool agreed = false, upi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    fillKnown();
+  }
+
+  void fillKnown() {
+    fields['name']!.text = widget.legalName?.trim() ?? '';
+    fields['email']!.text = widget.email?.trim() ?? '';
+  }
 
   void toggleEdit(bool enabled) {
     for (final field in fields.values) {
       field.clear();
     }
+    fillKnown();
     setState(() {
       agreed = showConsent = false;
       editing = enabled;
@@ -120,21 +138,17 @@ class _PayoutState extends State<BrokerPayoutCard>
     final register = state == 'register' || state == 'addRole';
     final needsHelp = info.submitted && !editable && !bank;
     final explanation = changing
-        ? 'Enter your new account under the same legal name. Broker tools and payouts lock until Razorpay verifies the replacement. Submit within 15 minutes of phone sign-in.'
+        ? 'Enter your new account under the same legal name. Payouts and sending to house owners stop until Razorpay verifies the new account. For your safety, log in with your phone again just before changing it.'
         : switch (state) {
             'register' =>
-              'Enter your full name to request a broker profile. TrustKeyper reviews the profile before you can add a bank.',
+              'Enter your full name to set up your broker profile. Then add your bank.',
             'addRole' =>
               'Add the broker role to your current account. Your existing roles stay available.',
             'new' =>
-              'Use your own Indian bank account. Enter your full legal name exactly as it appears on your bank records. Submit within 15 minutes of signing in by phone.',
+              'Use your own bank account. The name must match your bank records.',
             _ => info.message,
           };
-    final stage = register || state == 'profile'
-        ? 1
-        : ready
-        ? 3
-        : 2;
+    final stage = register || state == 'profile' ? 1 : 2;
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -144,37 +158,80 @@ class _PayoutState extends State<BrokerPayoutCard>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    ready
-                        ? Icons.verified_outlined
-                        : Icons.account_balance_outlined,
-                    color: Theme.of(context).colorScheme.primary,
+              if (bank) ...[
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Icon(
+                    Icons.currency_rupee,
+                    size: 28,
+                    color: AppColors.primaryDark,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      changing
-                          ? 'Edit bank account'
-                          : stage == 1
-                          ? 'Broker approval'
-                          : ready
-                          ? 'Payouts verified'
-                          : info.title,
-                      style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  changing
+                      ? 'Where should we send your money now?'
+                      : 'Where should we send your money?',
+                  style: Theme.of(context).textTheme.displaySmall,
+                ),
+                const SizedBox(height: 18),
+                SegmentedButton<bool>(
+                  key: const ValueKey('payout-method'),
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    minimumSize: const Size(0, 54),
+                  ),
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Bank account')),
+                    ButtonSegment(value: true, label: Text('UPI')),
+                  ],
+                  selected: {upi},
+                  onSelectionChanged: widget.busy
+                      ? null
+                      : (value) => setState(() => upi = value.single),
+                ),
+                const SizedBox(height: 18),
+              ] else ...[
+                Row(
+                  children: [
+                    Icon(
+                      ready
+                          ? Icons.verified_outlined
+                          : Icons.account_balance_outlined,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              LinearProgressIndicator(value: state == null ? 0 : stage / 3),
-              const SizedBox(height: 8),
-              Text('Step $stage of 3   •   Profile → Bank → Paid visits'),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        stage == 1
+                            ? 'Broker profile'
+                            : ready
+                            ? 'Payouts verified'
+                            : info.title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               if (last is String && RegExp(r'^[0-9]{2}$').hasMatch(last))
                 Text('Bank account ending in $last'),
               const SizedBox(height: 12),
-              Semantics(liveRegion: true, child: Text(explanation)),
+              if (bank && upi)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.warningSoft,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Text(
+                    'UPI is coming soon. For now, add your bank account to get paid.',
+                    style: TextStyle(color: AppColors.warning),
+                  ),
+                )
+              else
+                Semantics(liveRegion: true, child: Text(explanation)),
               if (needsHelp && editing) ...[
                 const SizedBox(height: 10),
                 Text(
@@ -190,7 +247,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                   label: const Text('Call TrustKeyper'),
                 ),
               ],
-              if (bank || state == 'register')
+              if (bank && !upi || state == 'register')
                 input(
                   'name',
                   'Full legal name',
@@ -203,10 +260,10 @@ class _PayoutState extends State<BrokerPayoutCard>
                   onPressed: widget.busy ? null : () => toggleEdit(true),
                   child: const Text('Edit bank account'),
                 ),
-              if (bank && !changing) ...[
+              if (bank && !upi && !changing) ...[
                 input('email', 'Email', r'^[^\s@]+@[^\s@]+\.[A-Za-z]{2,24}$'),
               ],
-              if (bank) ...[
+              if (bank && !upi) ...[
                 input(
                   'number',
                   'Bank account number',
@@ -248,7 +305,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                     ),
                   ),
               ],
-              if (bank || register)
+              if (bank && !upi || register)
                 FilledButton(
                   onPressed: widget.busy
                       ? null
@@ -281,7 +338,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                     widget.busy
                         ? 'Submitting…'
                         : register
-                        ? 'Request broker approval'
+                        ? 'Continue'
                         : changing
                         ? 'Verify new bank account'
                         : 'Submit for verification',

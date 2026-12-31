@@ -66,8 +66,8 @@ void main() {
             path: '/broker',
             builder: (_, state) => BrokerAccess(
               bank: const {'state': 'verified'},
-              readBank: () {},
-              refresh: () {},
+              readBank: () async {},
+              refresh: () async {},
               child: TrustKeeper2App(
                 store: store,
                 authenticatedWorkspace: true,

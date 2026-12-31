@@ -185,7 +185,7 @@ class Tk2DealPage extends StatelessWidget {
       return;
     }
     try {
-      await showTk2OwnerInvite(context, ownerName: d.nameOf(to), phone: phone, message: () async => message, title: 'Remind $first');
+      await showTk2OwnerInvite(context, ownerName: d.nameOf(to), phone: phone, message: () async => message, title: 'Remind $first', toOwner: to != DealRole.tenant);
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the sharing app. Try Copy link.')));

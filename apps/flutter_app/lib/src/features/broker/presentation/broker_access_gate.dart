@@ -5,18 +5,16 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/approved_navigation.dart';
 import '../../../core/widgets/session_bound_screen.dart';
 import '../../auth/data/firebase_auth_service.dart';
 import '../../auth/presentation/auth_screens.dart';
 import '../../payments/data/live_visit_gateway.dart';
-import '../../payments/presentation/broker_bank_summary.dart';
 import '../../payments/presentation/live_visit_screen.dart';
+import '../data/broker_papers.dart';
 import '../data/broker_repository.dart';
 import '../data/bank_push.dart';
+import '../data/private_documents.dart';
 
 bool get liveBrokerAccessRequired =>
     const bool.fromEnvironment('TK2_LIVE_VISITS') ||
@@ -24,7 +22,8 @@ bool get liveBrokerAccessRequired =>
         Firebase.app().options.projectId == 'trustkeyper');
 
 /// One boundary around the entire mobile broker navigator, including deep links.
-/// A locked session never mounts the private routes or their stream listeners.
+/// Brokers get in with their phone code. Only a paused or closed account is
+/// kept out. The bank is asked for later, in [BrokerOnboardingScreen].
 List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
   if (kIsWeb) return routes;
   bool isBroker(RouteBase r) =>
@@ -51,6 +50,7 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
                   checkBank: LiveVisitGateway(uid).payoutStatus,
                   pendingSnapshot: () =>
                       LiveVisitGateway(uid).payoutStatus(savedOnly: true),
+                  papers: BrokerPapers.firebase(uid),
                   signOut: FirebaseAuthService.instance.signOut,
                   openBank: (context, edit) => Navigator.of(context).push<void>(
                     MaterialPageRoute(
@@ -61,6 +61,10 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
                           embedded: true,
                           bankOnly: true,
                           editBank: edit,
+                          legalName: BrokerAccess.read(
+                            context,
+                          )?.profile?.displayName,
+                          email: BrokerAccess.read(context)?.profile?.email,
                         ),
                       ),
                     ),
@@ -80,16 +84,41 @@ class BrokerAccess extends InheritedWidget {
     required this.bank,
     required this.refresh,
     required this.readBank,
+    this.papers,
+    this.savePaper,
+    this.openBank,
+    this.checking = false,
     required super.child,
   });
   final BrokerProfile? profile;
   final LiveRow bank;
-  final VoidCallback refresh, readBank;
+
+  /// Asks Razorpay again. [readBank] reads our last saved answer.
+  final Future<void> Function() refresh, readBank;
+
+  /// Onboarding photos already saved. Null while unknown.
+  final Set<BrokerPaper>? papers;
+  final Future<void> Function(BrokerPaper, DocumentFile)? savePaper;
+
+  /// The bank form, or with `true` the page to change a submitted bank.
+  final Future<void> Function(BuildContext, bool edit)? openBank;
+  final bool checking;
+
+  bool get bankVerified => bank['state'] == 'verified';
+
   static BrokerAccess? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BrokerAccess>();
+
+  /// The latest values, for button taps.
+  static BrokerAccess? read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<BrokerAccess>();
+
   @override
   bool updateShouldNotify(BrokerAccess oldWidget) =>
-      bank != oldWidget.bank || profile != oldWidget.profile;
+      bank != oldWidget.bank ||
+      profile != oldWidget.profile ||
+      papers != oldWidget.papers ||
+      checking != oldWidget.checking;
 }
 
 class BrokerAccessGate extends StatefulWidget {
@@ -100,6 +129,7 @@ class BrokerAccessGate extends StatefulWidget {
     this.readBank,
     this.pendingSnapshot,
     this.pushUid,
+    this.papers,
     required this.openBank,
     required this.signOut,
     required this.child,
@@ -108,6 +138,7 @@ class BrokerAccessGate extends StatefulWidget {
   final Future<LiveRow> Function() checkBank;
   final Future<LiveRow> Function()? readBank, pendingSnapshot;
   final String? pushUid;
+  final BrokerPapers? papers;
   final Future<void> Function(BuildContext, bool) openBank;
   final Future<void> Function() signOut;
   final Widget child;
@@ -121,6 +152,8 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
   BrokerProfile? profile;
   LiveRow bank = const {'state': 'loading'};
   bool checking = false, opening = false, profileError = false;
+  Set<BrokerPaper>? papers;
+  Future<void>? reading;
   int generation = 0;
   Timer? pendingTimer;
   BankPush? pendingPush;
@@ -158,7 +191,7 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
           return;
         }
       } catch (_) {
-        // Stay locked during temporary connectivity loss.
+        // Try again at the next minute.
       }
       if (mounted && request == generation) observePending(remaining - 1);
     });
@@ -171,45 +204,64 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     watch();
   }
 
+  bool get usable => profile?.canUseApp == true;
+
   void watch() {
     unawaited(subscription?.cancel());
     subscription = widget.profiles().listen(
       (value) {
         if (!mounted) return;
-        final wasApproved = profile?.canCreateAgreements == true;
+        final was = usable;
         setState(() {
           profile = value;
           profileError = false;
-          if (!value.canCreateAgreements) {
+          if (!value.canUseApp) {
             generation++;
             checking = false;
             bank = const {'state': 'profile'};
           }
         });
-        if (!value.canCreateAgreements) syncPendingPush();
-        if (!wasApproved && value.canCreateAgreements) unawaited(readBank());
+        if (!usable) syncPendingPush();
+        if (!was && usable) {
+          unawaited(readBank());
+          unawaited(readPapers());
+        }
       },
       onError: (Object _) {
-        if (!mounted) return;
-        setState(() {
-          generation++;
-          checking = false;
-          profileError = true;
-          profile = null;
-          bank = const {'state': 'error'};
-        });
+        // A dropped connection must not throw an open workspace away.
+        if (mounted && profile == null) setState(() => profileError = true);
       },
     );
   }
 
-  Future<void> readBank() => refresh(saved: true);
+  Future<void> readPapers() async {
+    final source = widget.papers;
+    if (source == null) return;
+    try {
+      final found = await source.saved().timeout(const Duration(seconds: 20));
+      if (mounted) setState(() => papers = found);
+    } catch (_) {
+      // Unknown. The onboarding page reads them again.
+    }
+  }
+
+  Future<void> savePaper(BrokerPaper paper, DocumentFile file) async {
+    await widget.papers!.save(paper, file).timeout(const Duration(seconds: 90));
+    if (mounted) setState(() => papers = {...?papers, paper});
+  }
+
+  Future<void> readBank() async {
+    if (papers == null) unawaited(readPapers());
+    await refresh(saved: true);
+  }
 
   Future<void> refresh({bool saved = false}) async {
-    if (checking || opening || !mounted) return;
-    if (profile?.canCreateAgreements != true) {
-      watch();
-      return;
-    }
+    if (opening || !mounted || !usable) return;
+    if (checking) return reading;
+    return reading = _read(saved);
+  }
+
+  Future<void> _read(bool saved) async {
     final request = ++generation;
     setState(() => checking = true);
     LiveRow next;
@@ -225,6 +277,8 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     } catch (_) {
       next = const {'state': 'error'};
     }
+    // A dropped connection does not undo a bank Razorpay already verified.
+    if (next['state'] == 'error' && bank['state'] == 'verified') next = bank;
     if (!mounted || request != generation) return;
     setState(() {
       bank = next;
@@ -234,14 +288,17 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     observePending();
   }
 
-  Future<void> openBank() async {
-    if (opening || checking || profile?.canCreateAgreements != true) return;
+  Future<void> openBank(BuildContext from, bool edit) async {
+    if (opening || !usable) return;
     opening = true;
     try {
-      await widget.openBank(context, BankStatus(bank).submitted);
+      await widget.openBank(from, edit);
     } finally {
       opening = false;
-      if (mounted) await readBank();
+      if (mounted) {
+        await reading;
+        await readBank();
+      }
     }
   }
 
@@ -280,139 +337,56 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
 
   @override
   Widget build(BuildContext context) {
-    if (profile?.paused == true) return const AccountPausedScreen();
-    final approved = profile?.canCreateAgreements == true;
-    if (approved && bank['state'] == 'verified') {
-      // Keep forms mounted while the broker requests a refresh or edits a bank.
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          BrokerAccess(
-            profile: profile,
-            bank: bank,
-            refresh: refresh,
-            readBank: readBank,
-            child: widget.child,
-          ),
-          if (checking)
-            const ModalBarrier(dismissible: false, color: Colors.white),
-          if (checking) const Center(child: CircularProgressIndicator()),
-        ],
+    final current = profile;
+    if (current != null && current.canUseApp) {
+      return BrokerAccess(
+        profile: current,
+        bank: bank,
+        refresh: refresh,
+        readBank: readBank,
+        papers: papers,
+        savePaper: widget.papers == null ? null : savePaper,
+        openBank: openBank,
+        checking: checking,
+        child: widget.child,
       );
     }
-    final rejected = profile?.approvalStatus == 'rejected';
-    final waiting = profile == null && !profileError;
+    if (current != null &&
+        (current.paused || current.approvalStatus == 'rejected')) {
+      return const AccountPausedScreen();
+    }
+    // No broker role on this login, or the profile could not be read.
+    final stopped = current != null || profileError;
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: const Text('Payments'),
-        actions: [
-          TextButton(onPressed: signOut, child: const Text('Sign out')),
-        ],
-      ),
-      bottomNavigationBar: ApprovedBrokerNavigation(
-        selectedIndex: 3,
-        locked: const {0, 1, 2, 4},
-        onSelected: (_) => refresh(),
-      ),
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.lock_outline,
-                        color: AppColors.primaryDark,
-                      ),
-                      Text(
-                        'Unlock your broker account',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Complete both checks here in Payments to unlock all broker tools.',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    approved
-                        ? Icons.check_circle
-                        : rejected || profileError
-                        ? Icons.error_outline
-                        : Icons.schedule,
-                    color: approved
-                        ? AppColors.success
-                        : rejected || profileError
-                        ? AppColors.error
-                        : AppColors.warning,
-                  ),
-                  title: const Text('1. TrustKeyper approval'),
-                  subtitle: Text(
-                    approved
-                        ? 'Approved'
-                        : profileError
-                        ? 'Could not check approval. Try again.'
-                        : waiting
-                        ? 'Checking approval…'
-                        : rejected
-                        ? 'Profile not approved. Contact TrustKeyper for help.'
-                        : 'Pending. We’ll update this page when the team approves your profile.',
-                  ),
-                ),
-                const Divider(),
-                const SizedBox(height: 10),
-                Text(
-                  '2. Razorpay bank verification',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 12),
-                if (approved)
-                  Semantics(
-                    liveRegion: true,
-                    child: BrokerBankSummary(
-                      bank: bank,
-                      refreshing: checking,
-                      open: openBank,
-                      refresh: refresh,
+        child: Center(
+          child: !stopped
+              ? const CircularProgressIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      current == null
+                          ? 'Could not open your account. Check your internet.'
+                          : 'This login is not set up as a broker.',
+                      textAlign: TextAlign.center,
                     ),
-                  )
-                else ...[
-                  const Text(
-                    'After approval, tap Add bank account here in Payments. Submit your own bank details and return here to check the status.',
-                  ),
-                  if (waiting || checking)
-                    const LinearProgressIndicator()
-                  else
-                    TextButton.icon(
-                      onPressed: refresh,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Refresh status'),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: current == null
+                          ? () {
+                              setState(() => profileError = false);
+                              watch();
+                            }
+                          : () => context.go('/'),
+                      child: Text(current == null ? 'Try again' : 'Continue'),
                     ),
-                ],
-                TextButton.icon(
-                  onPressed: () => launchUrl(Uri.parse('tel:+918088516875')),
-                  icon: const Icon(Icons.phone_outlined),
-                  label: const Text('Call TrustKeyper for help'),
+                    TextButton(
+                      onPressed: signOut,
+                      child: const Text('Sign out'),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );

@@ -5,6 +5,7 @@ import '../features/auth/data/firebase_auth_service.dart';
 import '../features/broker/data/broker_repository.dart';
 import '../features/broker/data/property_onboarding.dart';
 import '../features/broker/presentation/broker_access_gate.dart';
+import '../features/broker/presentation/broker_onboarding.dart';
 import '../features/payments/presentation/broker_bank_summary.dart';
 import '../features/payments/presentation/live_visit_screen.dart';
 import 'tk2_app.dart';
@@ -12,7 +13,7 @@ import 'tk2_cloud.dart';
 import 'tk2_store.dart';
 import 'tk2_sync.dart';
 
-/// Mounted inside the existing identity, approval and payout gate. Never use
+/// Mounted inside the existing identity gate. Never use
 /// demo records or the staging login as a fallback for a failed live session.
 class ProductionBroker extends StatefulWidget {
   const ProductionBroker({super.key});
@@ -34,9 +35,7 @@ class _ProductionBrokerState extends State<ProductionBroker> {
   Future<Tk2Store> _start(BrokerProfile profile) async {
     Tk2Cloud.useProduction(Firebase.app());
     final uid = Tk2Cloud.uid;
-    if (uid == null ||
-        !Tk2Cloud.hasPhoneSession ||
-        !profile.canCreateAgreements) {
+    if (uid == null || !Tk2Cloud.hasPhoneSession || !profile.canUseApp) {
       throw StateError('Broker session required.');
     }
     PropertyOnboardingStore.useProductionBroker(uid);
@@ -110,21 +109,6 @@ class _ProductionBrokerState extends State<ProductionBroker> {
   );
 }
 
-Future<void> openLiveBank(BuildContext context) async {
-  final access = BrokerAccess.of(context)!;
-  await Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => const LiveVisitScreen(
-        listingId: '',
-        embedded: true,
-        bankOnly: true,
-        editBank: true,
-      ),
-    ),
-  );
-  if (context.mounted) access.readBank();
-}
-
 class ProductionPayments extends StatelessWidget {
   const ProductionPayments({super.key});
 
@@ -136,10 +120,12 @@ class ProductionPayments extends StatelessWidget {
       children: [
         Text('Payments', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 16),
+        const OnboardingBanner(),
         BrokerBankSummary(
           bank: access.bank,
-          open: () => openLiveBank(context),
+          open: () => openBrokerBank(context),
           refresh: access.refresh,
+          refreshing: access.checking,
         ),
         const SizedBox(height: 16),
         ListTile(
