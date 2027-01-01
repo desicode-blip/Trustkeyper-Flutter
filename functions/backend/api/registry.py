@@ -8,6 +8,7 @@ from backend.api.tk2_environment import reminders_enabled, sandbox
 from backend.api import (
     accounts,
     admin_portal,
+    owner_links,
     agreements,
     direct_rent,
     documents,
@@ -31,6 +32,7 @@ from backend.api import (
 MODULES = (
     accounts,
     admin_portal,
+    owner_links,
     agreements,
     direct_rent,
     documents,

@@ -172,6 +172,17 @@ async def test_deletes_the_broker_and_keeps_shared_records_and_other_people(worl
     assert world.logins == {OTHER, "admin"}
 
 
+async def test_owner_papers_used_by_a_kept_deal_stay(world):
+    used, spare = "tk2/owners/invite/used.jpg", "tk2/owners/invite/spare.jpg"
+    world.files.names |= {used, spare, "tk2/owners/other/1"}
+    world.store.data["tk2Invites/invite"] = {"brokerUid": UID, "ownerUid": "owner", "recipient": "+910000000001"}
+    world.store.data["tk2Deals/t_done"]["o"] = {"docsAt": 1, "docs": {"Aadhaar front": used, "odd": 1}}
+    await world.service()["close"](CONSENT)
+    assert used in world.files.names and "tk2/owners/other/1" in world.files.names
+    assert spare not in world.files.names
+    assert world.store.data["tk2Invites/invite"] == {"brokerUid": UID, "ownerUid": "owner"}
+
+
 @pytest.mark.parametrize("field", ["brokerUid", "customerUid"])
 async def test_a_booked_visit_blocks_on_either_side(world, field):
     world.store.data["tk2Visits/next"] = {field: UID, "status": "booked", "at": NOW + 1}

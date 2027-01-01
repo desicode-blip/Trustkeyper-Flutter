@@ -97,7 +97,7 @@ void tk2WireOwnerMessages(Tk2Store store) {
     final current = onbDefaultVia(item, owner);
     final how = ask ? await tk2PickVia(context, title: 'Send to ${item.ownerFirstAt(owner)}', phone: c.phone, email: c.email, current: current) : current;
     if (how == null || !context.mounted) return null;
-    final opened = await tk2OpenVia(context, how, phone: c.phone, email: c.email, text: text, subject: 'Reminder: your house on TrustKeyper');
+    final opened = await tk2OpenVia(context, how, phone: c.phone, email: c.email, text: tk2OwnerEmail(how, text), subject: 'Reminder: your house on TrustKeyper');
     if (!opened) throw StateError('Could not open ${tk2ViaName(how)}');
     return how;
   };

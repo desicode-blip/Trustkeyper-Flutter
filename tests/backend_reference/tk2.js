@@ -63,12 +63,13 @@ export function createTk2FileFinalizer({ getRecord, bucket }) {
   return async (auth, path) => {
     const uid = auth?.uid;
     if (!uid) throw new Tk2Error('unauthenticated', 'Log in again.');
-    const match = typeof path === 'string' && /^tk2\/(visits|deals)\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,64}\.[A-Za-z0-9]{1,16})$/.exec(path);
+    const match = typeof path === 'string' && /^tk2\/(visits|deals|owners)\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,64}\.[A-Za-z0-9]{1,16})$/.exec(path);
     if (!match) throw new Tk2Error('invalid-argument', 'Unknown file.');
     const [, kind, id] = match;
     const visit = kind === 'visits';
-    const record = await getRecord(visit ? `tk2Visits/${id}` : `tk2Deals/${id}`);
-    if (!record || !(visit ? record.brokerUid === uid : [record.brokerUid, record.tenantUid, record.verifiedOwnerUid].includes(uid))) {
+    const owner = kind === 'owners';
+    const record = await getRecord(visit ? `tk2Visits/${id}` : owner ? `tk2Invites/${id}` : `tk2Deals/${id}`);
+    if (!record || !(visit ? record.brokerUid === uid : owner ? record.ownerUid === uid : [record.brokerUid, record.tenantUid, record.verifiedOwnerUid].includes(uid))) {
       throw new Tk2Error('permission-denied', 'You cannot add a file here.');
     }
     const source = bucket.file(`tk2Uploads/${uid}/${path}`);
@@ -85,7 +86,7 @@ export function createTk2FileFinalizer({ getRecord, bucket }) {
     const type = original.contentType;
     const document = /^image\/(jpeg|png)$|^application\/pdf$/.test(type);
     const dealImage = !visit && /^image\/(webp|heic)$/.test(type);
-    const video = !visit && /^video\/[A-Za-z0-9.+-]+$/.test(type);
+    const video = kind === 'deals' && /^video\/[A-Za-z0-9.+-]+$/.test(type);
     if (!Number.isSafeInteger(size) || size <= 0 || !(document || dealImage || video) || size > (video ? 200 : 10) * 1024 * 1024) {
       throw new Tk2Error('invalid-argument', 'The uploaded file type or size is not allowed.');
     }

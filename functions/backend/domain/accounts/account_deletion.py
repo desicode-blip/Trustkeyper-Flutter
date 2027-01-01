@@ -235,9 +235,22 @@ class AccountDeletion:
             await store.erase("tk2Listings/" + key)
         await store.each(list(dict([*homes, *private]).items()), home)
 
-        async def invite(key, _):
+        deals = dict([row for field in ("brokerUid", "tenantUid") for row in await rows("tk2Deals", field)])
+        # A deal can use the papers the owner sent from the sign-up link. Those stay with the deal.
+        in_deals = {path for deal in deals.values()
+                    for path in record(record(deal.get("o")).get("docs")).values() if isinstance(path, str)}
+
+        async def invite(key, row):
             await files.delete(f"tk2/ownerPhotos/{key}/")
-            await store.erase("tk2Invites/" + key)
+            folder = f"tk2/owners/{key}/"
+            used = sorted(path for path in in_deals if path.startswith(folder))
+            await files.delete(folder, keep=used)
+            if used:
+                # The storage rules read these two ids to let the owner open the papers.
+                await store.replace("tk2Invites/" + key, {
+                    "brokerUid": uid, "ownerUid": row.get("ownerUid") or ""})
+            else:
+                await store.erase("tk2Invites/" + key)
 
         async def drop(key, _):
             await files.delete(f"tk2/drops/{key}/")
@@ -247,7 +260,6 @@ class AccountDeletion:
         await store.each(await rows("tk2TenantLinks"), lambda key, _: store.erase("tk2TenantLinks/" + key))
 
         # A tenant's journey on a home belongs to the deal once there is one.
-        deals = {key for field in ("brokerUid", "tenantUid") for key, _ in await rows("tk2Deals", field)}
         for field in ("brokerUid", "customerUid"):
             await store.each([row for row in await rows("tk2Trips", field) if row[0] not in deals],
                              lambda key, _: store.erase("tk2Trips/" + key))

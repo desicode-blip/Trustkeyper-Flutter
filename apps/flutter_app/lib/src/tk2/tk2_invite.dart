@@ -242,6 +242,20 @@ Widget tk2MessagePreview(String text) => Container(
   ),
 );
 
+/// An email that carries an owner's sign-up link also says what to send back
+/// when the link does not open (Aman, 1 Jan 2027). Same list as the team's
+/// onboarding email. Papers are not asked here: they come with the agreement.
+String tk2OwnerEmail(String via, String text) => !const {'email', 'gmail'}.contains(via) || !text.contains(RegExp('#(i|owner)-'))
+    ? text
+    : '$text\n\nIf the link does not work, just reply to this email with:\n'
+          '- Complete property address\n'
+          '- Name, phone number and email of every owner\n'
+          '- Expected monthly rent and security deposit\n'
+          '- Date the house is available from\n'
+          '- Who has the keys, with their phone number\n'
+          '- Parking: how many spaces and where\n'
+          '- A few photos of the house';
+
 /// A house owner gets messages only from a broker whose onboarding is done.
 Future<bool> tk2OwnerReady(BuildContext context) =>
     brokerReady(context, reason: 'To send a property to a house owner, finish these steps.');
@@ -263,7 +277,7 @@ Future<String?> showTk2OwnerInvite(
   final first = ownerName.trim().split(' ').first;
   final how = await tk2PickVia(context, title: title ?? 'Send the invite to ${first.isEmpty ? 'the owner' : first}', phone: phone, email: email, current: current);
   if (how == null) return null;
-  final text = await message();
+  final text = tk2OwnerEmail(how, await message());
   if (!context.mounted) return null;
   final opened = await tk2OpenVia(context, how, phone: phone, email: email, text: text);
   if (!opened && how != 'copy') throw StateError('Could not open ${tk2ViaName(how)}');

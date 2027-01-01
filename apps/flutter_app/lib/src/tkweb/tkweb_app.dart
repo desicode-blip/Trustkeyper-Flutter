@@ -55,7 +55,7 @@ sealed class TkwStart {
       }
       if (sync != null && fragment.startsWith('i-')) {
         final id = server?.group(2) ?? '';
-        return RegExp(r'^[A-Za-z0-9]{20}$').hasMatch(id) ? TkwOpenOwner('', '', inviteId: id) : const TkwOpenHome(gone: true);
+        return RegExp(r'^[A-Za-z0-9]{20}$').hasMatch(id) ? TkwOpenOwner('', '', inviteId: id, papersOnly: server?.group(3) != null && tk2Unpack(server!.group(3)!)['ak'] == 'papers') : const TkwOpenHome(gone: true);
       }
       // Deal links from the broker's reminders: #d-ID (backend), #deal-… (demo).
       if (sync != null && fragment.startsWith('d-')) {
@@ -161,7 +161,10 @@ class TkwOpenProperty extends TkwStart {
 }
 
 class TkwOpenOwner extends TkwStart {
-  const TkwOpenOwner(this.brokerName, this.houseName, {this.inviteId});
+  const TkwOpenOwner(this.brokerName, this.houseName, {this.inviteId, this.papersOnly = false});
+
+  /// The link asks only for papers, for a house the team already knows.
+  final bool papersOnly;
   final String brokerName;
   final String houseName;
   final String? inviteId;
@@ -241,7 +244,7 @@ class _TkWebAppState extends State<TkWebApp> {
   static Widget _first(TkwStart start) => switch (start) {
     TkwOpenVisits() => const MyVisitsPage(),
     TkwOpenProperty(:final listingId) => TkwProperty(listingId: listingId),
-    TkwOpenOwner(:final brokerName, :final houseName, :final inviteId) => TkwOwnerInvite(brokerName: brokerName, houseName: houseName, inviteId: inviteId),
+    TkwOpenOwner(:final brokerName, :final houseName, :final inviteId, :final papersOnly) => TkwOwnerInvite(brokerName: brokerName, houseName: houseName, inviteId: inviteId, papersOnly: papersOnly),
     TkwOpenDeal(:final dealId, :final role, :final signedIn) =>
       signedIn && role != null ? TkwDeal(dealId: dealId, role: role) : TkwDealStart(dealId: dealId, role: role),
     TkwOpenPhotos(:final title, :final brokerName, :final dropId) => TkwPhotoUpload(title: title, brokerName: brokerName, dropId: dropId),

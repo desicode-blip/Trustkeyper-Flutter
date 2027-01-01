@@ -604,7 +604,7 @@ class Tk2Sync {
   String _inviteBrokerUid = '';
 
   /// Verify ownership before using any invite details in this session.
-  Future<({String brokerName, bool submitted})> claimInvite(String id, String ownerName) async {
+  Future<Tk2OwnerInvite> claimInvite(String id, String ownerName) async {
     if (_uid.isEmpty) throw StateError('Sign in to open this invite');
     final ref = _db.doc('tk2Invites/$id');
     final j = await _db.runTransaction((tx) async {
@@ -619,7 +619,47 @@ class Tk2Sync {
     _inviteBroker = j['brokerName'] as String? ?? '';
     _inviteBrokerPhone = j['brokerPhone'] as String? ?? '';
     _inviteBrokerUid = j['brokerUid'] as String? ?? '';
-    return (brokerName: _inviteBroker, submitted: j['listingId'] != null);
+    final listing = j['listingId'] as String?;
+    return (
+      brokerName: _inviteBroker,
+      listingId: listing ?? '',
+      papersOnly: j['ask'] == 'papers',
+      papers: _papers(id, j),
+      owners: listing == null ? 0 : await _ownersOf(listing),
+    );
+  }
+
+  static Map<String, String> _papers(String id, Map<String, dynamic>? invite) => {
+    for (final e in (invite?['papers'] as Map? ?? const {}).entries)
+      if ('${e.value}'.startsWith('tk2/owners/$id/')) '${e.key}': '${e.value}',
+  };
+
+  /// How many owners the person said the house has (0 = not known).
+  Future<int> _ownersOf(String listingId) async {
+    try {
+      final answers = (await _db.doc('tk2Private/$listingId').get()).data()?['ownerAnswers'];
+      return answers is Map && answers['owners'] is int ? answers['owners'] as int : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Web: saves what the owner sent (paper name → private file) on their invite.
+  Future<void> saveOwnerPapers(String inviteId, Map<String, String> papers) => _db.doc('tk2Invites/$inviteId').update({
+    'papers': papers,
+    'papersAt': FieldValue.serverTimestamp(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
+
+  /// Papers an owner already sent from the sign-up link of this house. The
+  /// broker and that owner can read them; empty for anyone else.
+  Future<Map<String, String>> ownerPapers(String listingId) async {
+    try {
+      final id = (await _db.doc('tk2Private/$listingId').get()).data()?['inviteId'] as String?;
+      return id == null ? const {} : _papers(id, (await _db.doc('tk2Invites/$id').get()).data());
+    } catch (_) {
+      return const {};
+    }
   }
 
   /// Web: follow own visits (with their codes) and own deals after signing in.
@@ -807,3 +847,6 @@ Tk2Listing tk2WithOwnerAnswers(Tk2Listing l, Map<String, dynamic> a) {
     note: l.note.isEmpty && note.isNotEmpty ? note : null,
   );
 }
+
+/// What an owner's sign-up link leads to, once its recipient has signed in.
+typedef Tk2OwnerInvite = ({String brokerName, String listingId, bool papersOnly, Map<String, String> papers, int owners});

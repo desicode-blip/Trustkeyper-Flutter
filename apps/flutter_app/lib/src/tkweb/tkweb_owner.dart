@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/auth/presentation/approved_auth_widgets.dart';
 import '../features/broker/data/broker_property_repository.dart';
+import '../features/broker/data/private_documents.dart';
 import '../features/broker/presentation/broker_property_screen.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import '../features/broker/presentation/private_documents_screen.dart';
 import '../tk2/tk2_cloud.dart';
 import '../tk2/tk2_listing.dart';
 import '../tk2/tk2_store.dart';
+import '../tk2/tk2_sync.dart';
 import 'tkweb_auth.dart';
 import 'tkweb_close.dart';
 import 'tkweb_session.dart';
@@ -19,7 +21,8 @@ Route<void> _route(Widget page) => MaterialPageRoute<void>(builder: (_) => page)
 
 /// Owner opens the broker's invite (WhatsApp link): what we ask, then sign up.
 class TkwOwnerInvite extends StatefulWidget {
-  const TkwOwnerInvite({required this.brokerName, required this.houseName, this.inviteId, super.key});
+  const TkwOwnerInvite({required this.brokerName, required this.houseName, this.inviteId, this.papersOnly = false, super.key});
+  final bool papersOnly;
   final String brokerName;
   final String houseName;
   final String? inviteId;
@@ -30,8 +33,10 @@ class TkwOwnerInvite extends StatefulWidget {
 
 class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
   bool busy = false;
-  bool submitted = false;
+  Tk2OwnerInvite? sent;
   String? error;
+
+  bool get submitted => sent != null;
 
   Future<void> _begin() async {
     final nav = Navigator.of(context);
@@ -45,13 +50,15 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
       try {
         final result = await Tk2Store.instance.sync!.claimInvite(id, TkwSession.instance.name);
         brokerName = result.brokerName;
-        if (result.submitted) {
+        // House already sent, or the broker only needs papers: no house form.
+        if (result.listingId.isNotEmpty || result.papersOnly) {
           if (!mounted) return;
           nav.popUntil((r) => r.isFirst);
           setState(() {
             busy = false;
-            submitted = true;
+            sent = result;
           });
+          if (result.papersOnly && result.papers.isEmpty) await _papers();
           return;
         }
       } catch (_) {
@@ -68,6 +75,24 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
     setState(() => busy = false);
     nav.popUntil((r) => r.isFirst);
     nav.push(_route(TkwOwnerCount(brokerName: brokerName)));
+  }
+
+  /// The papers page of this link; what was sent shows when they come back.
+  Future<void> _papers() async {
+    final link = sent!;
+    final house = link.listingId.isEmpty ? 'invite-${widget.inviteId}' : link.listingId;
+    final a = TkwSession.instance.owner(house);
+    if (link.owners > 0) a['owners'] = link.owners;
+    await Navigator.of(context).push(_route(TkwOwnerDocs(houseId: house, brokerName: link.brokerName, inviteId: widget.inviteId)));
+    final docs = a['docs'];
+    if (!mounted || docs is! Map || docs.isEmpty) return;
+    setState(() => sent = (
+      brokerName: link.brokerName,
+      listingId: link.listingId,
+      papersOnly: link.papersOnly,
+      papers: Map<String, String>.from(docs),
+      owners: link.owners,
+    ));
   }
 
   void _start() {
@@ -87,15 +112,23 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
     showBack: false,
     header: const ApprovedLoginHero(),
     footer: PrimaryButton(
-      label: 'Start',
+      label: !submitted
+          ? 'Start'
+          : sent!.papers.isEmpty
+          ? 'Upload documents'
+          : 'Send documents again',
       icon: Icons.chevron_right,
       loading: busy,
-      onPressed: busy || submitted ? null : _start,
+      onPressed: busy
+          ? null
+          : submitted
+          ? _papers
+          : _start,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Add your house', style: Theme.of(context).textTheme.displaySmall),
+        Text(widget.papersOnly ? 'Send your documents' : 'Add your house', style: Theme.of(context).textTheme.displaySmall),
         const SizedBox(height: 8),
         Text.rich(
           TextSpan(
@@ -105,7 +138,9 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
                 style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.heading),
               ),
               TextSpan(
-                text: widget.houseName.isEmpty
+                text: widget.papersOnly
+                    ? ' asked you for the documents of your house. We need them for the rent agreement.'
+                    : widget.houseName.isEmpty
                     ? ' asked you to add your house on TrustKeyper. It takes about 5 minutes.'
                     : ' asked you to add ${widget.houseName} on TrustKeyper. It takes about 5 minutes.',
               ),
@@ -114,16 +149,28 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
           style: const TextStyle(fontSize: 16, height: 23 / 16, color: AppColors.muted),
         ),
         if (error != null) ...[const SizedBox(height: 12), OnbBanner(error!, kind: 'need', icon: Icons.error_outline)],
-        if (submitted) ...[const SizedBox(height: 12), const OnbBanner('Your house details were already sent.', kind: 'ok', icon: Icons.check_circle_outline)],
+        if (submitted && sent!.listingId.isNotEmpty) ...[const SizedBox(height: 12), const OnbBanner('Your house details were already sent.', kind: 'ok', icon: Icons.check_circle_outline)],
+        if (submitted && sent!.papers.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const OnbBanner('Your documents were received.', kind: 'ok', icon: Icons.check_circle_outline),
+        ],
         const SizedBox(height: 18),
-        for (final (icon, title, sub) in const [
+        for (final (icon, title, sub) in widget.papersOnly ? const [
+          (Icons.badge_outlined, 'Aadhaar card', 'Front and back, for every owner'),
+          (Icons.home_work_outlined, 'Ownership proof', "First page with the owner's name"),
+          (Icons.account_balance_outlined, 'Bank details for the rent', 'A cancelled cheque or passbook page'),
+        ] : const [
           (Icons.home_work_outlined, 'About the house', 'Address, rooms, size, furnishing'),
           (Icons.currency_rupee, 'Rent and who can rent', 'Rent, deposit, tenants, pets'),
           (Icons.event_available_outlined, 'Visits and photos', 'When people can come and see it'),
           (Icons.key_outlined, 'Keys', 'Who has them, for visits'),
         ]) ...[OnbRow(icon: icon, title: title, subtitle: sub, chevron: false), const SizedBox(height: 10)],
         const SizedBox(height: 4),
-        const OnbBanner(
+        widget.papersOnly ? const OnbBanner(
+          'Only your property agent and TrustKeyper see these.',
+          kind: 'ok',
+          icon: Icons.lock_outline,
+        ) : const OnbBanner(
           'Your flat number, phone and key details are only for your property agent and TrustKeyper. Tenants never see them.',
           kind: 'ok',
           icon: Icons.lock_outline,
@@ -557,7 +604,8 @@ class _TkwOwnerDoneState extends State<TkwOwnerDone> {
 
   @override
   Widget build(BuildContext context) {
-    final docs = a['docsSent'] == true;
+    // On the server only files that really arrived count as sent.
+    final docs = a['docsSent'] == true && (!Tk2Cloud.on || a['docs'] is Map);
     return OnbPage(
       title: 'All done',
       showBack: false,
@@ -567,7 +615,7 @@ class _TkwOwnerDoneState extends State<TkwOwnerDone> {
           OnbSecondaryButton(
             label: 'Upload documents now',
             onPressed: () async {
-              await Navigator.of(context).push(_route(TkwOwnerDocs(houseId: widget.houseId, brokerName: widget.brokerName)));
+              await Navigator.of(context).push(_route(TkwOwnerDocs(houseId: widget.houseId, brokerName: widget.brokerName, inviteId: Tk2Store.instance.sync?.inviteId)));
               if (mounted) setState(() {});
             },
           ),
@@ -603,11 +651,20 @@ class _TkwOwnerDoneState extends State<TkwOwnerDone> {
   }
 }
 
-/// Documents for the rent agreement: Aadhaar of every owner, bank, old agreement.
+/// Documents for the rent agreement: Aadhaar of every owner, ownership proof,
+/// bank, old agreement. With the backend on, the files go to the owner's
+/// invite ([inviteId]) or to the deal ([dealId]); only the broker and this
+/// owner can open them. The demo build only remembers that they were added.
 class TkwOwnerDocs extends StatefulWidget {
-  const TkwOwnerDocs({required this.houseId, required this.brokerName, super.key});
+  const TkwOwnerDocs({required this.houseId, required this.brokerName, this.inviteId, this.dealId, super.key});
   final String houseId;
   final String brokerName;
+  final String? inviteId;
+  final String? dealId;
+
+  /// Tests pick a file without the phone's file window.
+  @visibleForTesting
+  static Future<DocumentFile?> Function() pick = pickPrivateDocument;
 
   @override
   State<TkwOwnerDocs> createState() => _TkwOwnerDocsState();
@@ -615,69 +672,133 @@ class TkwOwnerDocs extends StatefulWidget {
 
 class _TkwOwnerDocsState extends State<TkwOwnerDocs> {
   late final Map<String, dynamic> a = TkwSession.instance.owner(widget.houseId);
-  late final int owners = (a['owners'] as int? ?? 1).clamp(1, 9);
-  final Set<String> bad = {};
+  late int owners = (a['owners'] as int? ?? 1).clamp(1, 9);
 
-  Future<void> _upload(String k) async {
+  /// Picked in this visit, and those already on the server (kept for a retry).
+  final files = <String, DocumentFile>{};
+  final sentPaths = <String, String>{};
+  final Set<String> bad = {};
+  bool sending = false;
+  String? error;
+
+  String _of(int i) => owners == 1 ? '' : ' · owner ${i + 1}';
+
+  List<(String title, String sub, bool must)> get _papers => [
+    for (var i = 0; i < owners; i++) ...[
+      ('Aadhaar front${_of(i)}', 'The side with the photo', true),
+      // One PDF usually has both sides.
+      ('Aadhaar back${_of(i)}', 'The side with the address', files['Aadhaar front${_of(i)}']?.contentType != 'application/pdf'),
+    ],
+    ('Ownership proof', "First page with the owner's name", true),
+    ('Bank details for the rent', 'A cancelled cheque or passbook page', true),
+    ('Old rent agreement', 'Optional · only if it was rented before', false),
+  ];
+
+  Future<void> _pick(String title) async {
     try {
-      final f = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
-      if (f == null) return;
-      a[k] = true;
-      bad.remove(k);
-      await TkwSession.instance.save();
-      if (mounted) setState(() {});
-    } catch (_) {}
+      final file = await TkwOwnerDocs.pick();
+      if (file == null) return;
+      file.validate();
+      if (!mounted) return;
+      setState(() {
+        files[title] = file;
+        sentPaths.remove(title);
+        bad.remove(title);
+        error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'Choose a JPG, PNG or PDF up to 10 MB.');
+    }
   }
 
-  void _send() {
+  Future<String> _upload(DocumentFile file) async {
+    if (!Tk2Cloud.on) return 'Received';
+    if (widget.dealId != null) return Tk2Cloud.uploadDealBytes(widget.dealId!, file.bytes);
+    return Tk2Cloud.uploadOwnerPaper(widget.inviteId!, file.bytes);
+  }
+
+  Future<void> _send() async {
     bad
       ..clear()
-      ..addAll({
-        for (var i = 0; i < owners; i++)
-          if (a['aadhaar$i'] != true) 'aadhaar$i',
-        if (a['bank'] != true) 'bank',
-      });
+      ..addAll([for (final (title, _, must) in _papers) if (must && files[title] == null) title]);
     if (bad.isNotEmpty) return setState(() {});
-    a['docsSent'] = true;
-    a['docsSentAt'] = DateTime.now().millisecondsSinceEpoch;
-    TkwSession.instance.save();
-    Navigator.of(context).pop();
-  }
-
-  Widget _row(String k, String title, String sub) {
-    final has = a[k] == true;
-    final need = bad.contains(k);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: OnbRow(
-        icon: has ? Icons.check : Icons.upload_file_outlined,
-        title: title,
-        subtitle: has
-            ? 'Added · tap to change'
-            : need
-            ? 'Add this to continue'
-            : sub,
-        tone: has
-            ? 'ok'
-            : need
-            ? 'need'
-            : 'info',
-        onTap: () => _upload(k),
-      ),
-    );
+    setState(() {
+      sending = true;
+      error = null;
+    });
+    try {
+      for (final (title, _, _) in _papers) {
+        final file = files[title];
+        if (file != null && sentPaths[title] == null) sentPaths[title] = await _upload(file);
+      }
+      final papers = {for (final (title, _, _) in _papers) title: ?sentPaths[title]};
+      if (Tk2Cloud.on && widget.dealId == null) await Tk2Store.instance.sync!.saveOwnerPapers(widget.inviteId!, papers);
+      a
+        ..['docs'] = papers
+        ..['docsSent'] = true
+        ..['docsSentAt'] = DateTime.now().millisecondsSinceEpoch;
+      await TkwSession.instance.save();
+    } catch (_) {
+      if (!mounted) return;
+      return setState(() {
+        sending = false;
+        error = 'Your documents were not sent. Check your internet and tap Send again.';
+      });
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
-  Widget build(BuildContext context) => OnbPage(
-    title: 'Documents',
-    subtitle: 'For the rent agreement. Only your property agent and TrustKeyper see these.',
-    onBack: () => Navigator.of(context).maybePop(),
-    footer: [PrimaryButton(label: 'Send documents', icon: Icons.chevron_right, onPressed: _send)],
-    children: [
-      for (var i = 0; i < owners; i++) _row('aadhaar$i', owners == 1 ? 'Aadhaar card' : 'Aadhaar card · owner ${i + 1}', 'Front and back'),
-      _row('bank', 'Bank details for the rent', 'A cancelled cheque or passbook page'),
-      _row('oldAgreement', 'Old or current rent agreement', 'Optional · only if it was rented before'),
-    ],
+  Widget build(BuildContext context) => PopScope(
+    canPop: !sending,
+    child: OnbPage(
+      title: 'Documents',
+      subtitle: 'For the rent agreement. Only your property agent and TrustKeyper see these.',
+      onBack: () => Navigator.of(context).maybePop(),
+      footer: [
+        if (error != null) ...[OnbBanner(error!, kind: 'need', icon: Icons.error_outline), const SizedBox(height: 12)],
+        PrimaryButton(label: 'Send documents', icon: Icons.chevron_right, loading: sending, onPressed: sending ? null : _send),
+      ],
+      children: [
+        for (final (title, sub, _) in _papers)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: OnbRow(
+              icon: files[title] != null ? Icons.check : Icons.upload_file_outlined,
+              title: title,
+              subtitle: files[title] != null
+                  ? 'Added · tap to change'
+                  : bad.contains(title)
+                  ? 'Add this to continue'
+                  : sub,
+              tone: files[title] != null
+                  ? 'ok'
+                  : bad.contains(title)
+                  ? 'need'
+                  : 'info',
+              onTap: sending ? null : () => _pick(title),
+            ),
+          ),
+        // The count is asked with the house; a papers-only link never asked it.
+        if (a['owners'] == null && owners < 9)
+          TextButton.icon(
+            onPressed: sending
+                ? null
+                : () => setState(() {
+                    // "Aadhaar front" becomes "Aadhaar front · owner 1".
+                    for (final side in owners == 1 ? const ['Aadhaar front', 'Aadhaar back'] : const <String>[]) {
+                      final file = files.remove(side);
+                      if (file != null) files['$side · owner 1'] = file;
+                      sentPaths.remove(side);
+                    }
+                    bad.clear();
+                    owners++;
+                  }),
+            icon: const Icon(Icons.person_add_alt_outlined),
+            label: const Text('Add another owner'),
+          ),
+      ],
+    ),
   );
 }
 

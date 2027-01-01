@@ -501,7 +501,9 @@ service cloud.firestore {
         && (resource.data.get('listingId', null) == null || tk2Unchanged(['listingId']))
         && (request.resource.data.get('listingId', null) == null
           || tk2BoundListing(request.resource.data.listingId, id, resource.data.brokerUid, tk2Uid()))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid', 'ownerName', 'listingId', 'updatedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid', 'ownerName', 'listingId', 'papers', 'papersAt', 'updatedAt'])
+        // Papers the owner sent: name -> private file under tk2/owners/{id}.
+        && (tk2Unchanged(['papers']) || request.resource.data.papers is map && request.resource.data.papers.size() <= 24);
       allow delete: if signedIn() && brokerOwns(resource.data.brokerUid);
     }
 
