@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/media/guided_camera.dart';
 import '../../../core/media/photo_quality.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -724,13 +725,27 @@ class _AadhaarStepState extends State<AadhaarStepScreen> {
     if (camera == null || !mounted) return;
     Uint8List? bytes;
     try {
-      bytes = await takeOnboardingPhoto(camera: camera);
+      bytes = camera
+          ? await Navigator.of(context).push<Uint8List>(
+              MaterialPageRoute(
+                builder: (route) => GuidedCameraScreen(
+                  title: 'Aadhaar $word',
+                  hint: 'All 4 corners inside. No finger on the card.',
+                  shape: GuideShape.card,
+                  progress: const OnboardingBar(filled: 1),
+                  onPhoto: (shot) async {
+                    Navigator.of(route).pop(shot);
+                    return null;
+                  },
+                  phoneCamera: () => takeOnboardingPhoto(camera: true),
+                ),
+              ),
+            )
+          : await takeOnboardingPhoto(camera: false);
     } catch (_) {
       if (mounted) {
         setState(
-          () => error = camera
-              ? 'Allow Camera for TrustKeyper in your phone settings.'
-              : 'Allow Photos for TrustKeyper in your phone settings.',
+          () => error = 'Allow Photos for TrustKeyper in your phone settings.',
         );
       }
       return;
@@ -1096,171 +1111,36 @@ class SelfieStepScreen extends StatefulWidget {
 }
 
 class _SelfieStepState extends State<SelfieStepScreen> {
-  Uint8List? photo;
-  bool busy = false;
-  String? error;
-
-  Future<void> _shoot() async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    String? problem;
+  Future<String?> _save(Uint8List bytes) async {
+    final issue = await checkPhotoQuality(bytes);
+    if (!mounted) return null;
+    if (issue != null) {
+      return '${_issue(issue)}. Stand in light and take it again.';
+    }
     try {
-      final bytes = await takeOnboardingPhoto(camera: true, front: true);
-      if (!mounted || bytes == null) return;
-      setState(() => photo = bytes);
-      final issue = await checkPhotoQuality(bytes);
-      if (!mounted) return;
-      if (issue != null) {
-        problem = '${_issue(issue)}. Stand in light and take it again.';
-        return;
-      }
       await BrokerAccess.read(context)!.savePaper!(
         BrokerPaper.selfie,
         DocumentFile(name: 'selfie.jpg', bytes: bytes),
       );
-      if (mounted) Navigator.of(context).pop(true);
     } on DocumentFailure catch (e) {
-      problem = e.message;
+      return e.message;
     } catch (_) {
-      problem = photo == null
-          ? 'Allow Camera for TrustKeyper in your phone settings.'
-          : 'The photo was not saved. Check your internet and try again.';
-    } finally {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          error = problem;
-          if (problem != null) photo = null;
-        });
-      }
+      return 'The photo was not saved. Check your internet and try again.';
     }
+    if (mounted) Navigator.of(context).pop(true);
+    return null;
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
-    child: Scaffold(
-      backgroundColor: const Color(0xFF11181F),
-      appBar: AppBar(
-        title: const Text('Your photo'),
-        centerTitle: true,
-        backgroundColor: const Color(0xFF11181F),
-        foregroundColor: Colors.white,
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-          child: Column(
-            children: [
-              const OnboardingBar(filled: 2),
-              Expanded(
-                child: Center(
-                  child: FittedBox(
-                    child: SizedBox(
-                      width: 226,
-                      height: 296,
-                      child: CustomPaint(
-                        foregroundPainter: _Oval(),
-                        child: photo == null
-                            ? const Icon(
-                                Icons.face_outlined,
-                                size: 72,
-                                color: Colors.white70,
-                              )
-                            : ClipOval(
-                                child: Image.memory(photo!, fit: BoxFit.cover),
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  error ??
-                      (busy && photo != null
-                          ? 'Saving your photo…'
-                          : 'Face inside the oval. No cap, no mask.'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 17,
-                    height: 24 / 17,
-                    color: error == null
-                        ? Colors.white
-                        : const Color(0xFFFFB4AB),
-                  ),
-                ),
-              ),
-              if (busy && photo != null) ...[
-                const SizedBox(height: 14),
-                const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 22),
-              Semantics(
-                button: true,
-                label: 'Take photo',
-                child: InkResponse(
-                  key: const ValueKey('take-selfie'),
-                  onTap: busy ? null : _shoot,
-                  radius: 48,
-                  child: Container(
-                    width: 84,
-                    height: 84,
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 5),
-                    ),
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: busy
-                          ? const Padding(
-                              padding: EdgeInsets.all(18),
-                              child: CircularProgressIndicator(strokeWidth: 3),
-                            )
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => GuidedCameraScreen(
+    title: 'Your photo',
+    hint: 'Face inside the oval. No cap, no mask.',
+    shape: GuideShape.face,
+    front: true,
+    progress: const OnboardingBar(filled: 2),
+    onPhoto: _save,
+    phoneCamera: () => takeOnboardingPhoto(camera: true, front: true),
   );
-}
-
-class _Oval extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()..addOval(Offset.zero & size);
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-    for (final m in path.computeMetrics()) {
-      for (double d = 0; d < m.length; d += 13) {
-        canvas.drawPath(m.extractPath(d, d + 7), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Oval oldDelegate) => false;
 }
 
 Future<void> _showDone(BuildContext context) => showDialog<void>(

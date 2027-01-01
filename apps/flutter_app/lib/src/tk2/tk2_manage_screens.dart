@@ -32,8 +32,16 @@ void openTk2ManagedForm(BuildContext context, Tk2Store store, {String? id, Strin
 
 /// The standard "Confidential · only for you" panel (Add property step 5).
 class Tk2ConfidentialPanel extends StatelessWidget {
-  const Tk2ConfidentialPanel({required this.children, this.others = 'tenants', super.key});
+  const Tk2ConfidentialPanel({required this.children, this.others = 'tenants', super.key}) : safe = false;
+
+  /// The same look for details that payers do see, such as a UPI ID: it says
+  /// how they are kept, not that nobody sees them.
+  const Tk2ConfidentialPanel.safe({required this.children, super.key}) : safe = true, others = '';
   final List<Widget> children;
+  final bool safe;
+
+  static const safeTitle = 'Your details are safe';
+  static const safeNote = 'Encrypted, and used only to pay you. We never ask for your UPI PIN or bank password.';
 
   /// Who never sees it: "tenants", "customers", "owners".
   final String others;
@@ -58,13 +66,13 @@ class Tk2ConfidentialPanel extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Confidential · only for you',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.success),
+                  Text(
+                    safe ? safeTitle : 'Confidential · only for you',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.success),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'This is never shared with $others – not in the message, not on the link.',
+                    safe ? safeNote : 'This is never shared with $others – not in the message, not on the link.',
                     style: const TextStyle(fontSize: 14, height: 20 / 14, color: AppColors.success),
                   ),
                 ],

@@ -2271,3 +2271,21 @@ Asked by Aman: "Checking…" had a tick beside it, which reads as already checke
 - `PrimaryButton`: a button that can't be pressed and whose label ends in "…" shows a moving loader instead of its tick or arrow. This covers every screen that uses it, including OTP, login, name, role and Aadhaar.
 - The same loader (`WaitingLabel`) on "Send again", "Resend verification email", bank submission and reading a cheque; a loader also while the IFSC is looked up and the selfie is saved.
 - Test: `test/waiting_button_test.dart`.
+
+## Change 125 – The onboarding photo screens show the live camera
+Date: 2027-01-01 · Branch: `claude/project-thread-v8pvab`, not on staging yet
+
+Asked by Aman: the same style as Washkrew's vehicle photos. Before, "Your photo" was a dark page and the phone's camera opened only after the button.
+
+- `core/media/guided_camera.dart`: the live picture fills the screen, with a 10% black shade, a grey dashed guide and short grey text on top. Oval for the selfie, card shape for Aadhaar ("Take photo"). Choosing from the gallery is unchanged.
+- Camera refused: says so, with "Open Settings". No live camera: the button opens the phone's own camera. The camera is let go while the app is in the background.
+- New package: `camera` 0.12.0+2, the version Washkrew uses. It needs a new pod install. No sound is recorded.
+- Not tried on a real phone yet. Test: `test/guided_camera_test.dart`.
+
+## Change 126 – UPI and bank pages say "Your details are safe"
+Date: 2027-01-01 · Branch: `claude/project-thread-v8pvab`, not on staging yet
+
+Asked by Aman: people who pay the broker get to see the UPI ID, so "Confidential · only for you" was wrong there.
+
+- The UPI, bank and saved-accounts pages keep the green lock panel, now with "Your details are safe. Encrypted, and used only to pay you. We never ask for your UPI PIN or bank password." The live bank form has the same line.
+- "Confidential · only for you" stays where details are never shared. Keep the new text true: no other use of these details, and never ask for a PIN.

@@ -88,6 +88,8 @@ class PhoneAuth extends Fake implements FirebaseAuthService {
   }
 }
 
+const shutterKey = ValueKey('shutter');
+
 void main() {
   late MemoryStore store;
   late Map<String, dynamic> bank;
@@ -198,12 +200,28 @@ void main() {
     expect(until, findsOneWidget);
   }
 
+  // No camera here, so the shutter opens the phone's own one.
+  Future<void> shoot(WidgetTester tester) async {
+    final shutter = find.byKey(shutterKey);
+    await settle(tester, shutter);
+    await settle(
+      tester,
+      find.byWidgetPredicate(
+        (w) => w is InkResponse && w.key == shutterKey && w.onTap != null,
+      ),
+    );
+    await tester.tap(shutter);
+    await tester.pump();
+  }
+
   Future<void> addCard(WidgetTester tester, String side, Finder until) async {
     await tester.tap(find.text(side));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take photo'));
-    await tester.pump();
+    await shoot(tester);
     await settle(tester, until);
+    // The camera page has closed.
+    await tester.pumpAndSettle();
   }
 
   testWidgets('Aadhaar, photo and bank follow one another from the banner', (
@@ -230,9 +248,7 @@ void main() {
     await addCard(tester, 'Add photo of the back', find.text('Photo is clear'));
     await tester.tap(find.text('Continue'));
     await tester.pump();
-    await settle(tester, find.byKey(const ValueKey('take-selfie')));
-    await tester.tap(find.byKey(const ValueKey('take-selfie')));
-    await tester.pump();
+    await shoot(tester);
     await settle(tester, find.text('Where should we send your money?'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('UPI'));

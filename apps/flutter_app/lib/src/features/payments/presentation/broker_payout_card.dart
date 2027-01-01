@@ -16,6 +16,7 @@ import '../../../tk2/tk2_payout.dart'
         tk2IfscError,
         tk2LookupIfsc,
         tk2SameName;
+import '../../../tk2/tk2_manage_screens.dart' show Tk2ConfidentialPanel;
 import '../../../tk2/tk2_store.dart' show Tk2Store;
 import '../../broker/presentation/broker_onboarding.dart'
     show takeOnboardingPhoto;
@@ -709,6 +710,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                 input('email', 'Email', r'^[^\s@]+@[^\s@]+\.[A-Za-z]{2,24}$'),
               ],
               if (typed) ...[
+                const _SafeLine(),
                 input(
                   'number',
                   'Bank account number',
@@ -837,4 +839,27 @@ class _PayoutState extends State<BrokerPayoutCard>
       ),
     );
   }
+}
+
+/// The same promise as on the UPI page, in one line.
+class _SafeLine extends StatelessWidget {
+  const _SafeLine();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.only(bottom: 16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.lock_outline, size: 20, color: AppColors.success),
+        SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            '${Tk2ConfidentialPanel.safeTitle}. ${Tk2ConfidentialPanel.safeNote}',
+            style: TextStyle(color: AppColors.success),
+          ),
+        ),
+      ],
+    ),
+  );
 }

@@ -362,8 +362,7 @@ class Tk2PayoutScreen extends StatelessWidget {
                       style: _body,
                     ),
                     const SizedBox(height: 18),
-                    Tk2ConfidentialPanel(
-                      others: 'tenants or owners',
+                    Tk2ConfidentialPanel.safe(
                       children: [
                         if (p.methods.isEmpty)
                           _Choices(onPick: (how) => _add(context, how))
@@ -882,8 +881,7 @@ class _Tk2BankFormState extends State<Tk2BankForm> {
                   children: [
                     const Text('Copy these from your cheque book, passbook or bank app.', style: _body),
                     const SizedBox(height: 18),
-                    Tk2ConfidentialPanel(
-                      others: 'tenants or owners',
+                    Tk2ConfidentialPanel.safe(
                       children: [
                         Row(
                           children: [
@@ -1245,8 +1243,7 @@ class _Tk2UpiFormState extends State<Tk2UpiForm> {
                       const _Note(Icons.info_outline, 'That QR asked for a fixed amount. We only keep your UPI ID, so any amount can come to you.'),
                     ],
                     const SizedBox(height: 18),
-                    Tk2ConfidentialPanel(
-                      others: 'tenants or owners',
+                    Tk2ConfidentialPanel.safe(
                       children: [
                         TextField(
                           key: const ValueKey('upi-id'),

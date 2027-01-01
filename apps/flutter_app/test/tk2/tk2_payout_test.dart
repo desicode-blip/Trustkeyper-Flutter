@@ -147,9 +147,10 @@ void main() {
       return store;
     }
 
-    testWidgets('empty page offers bank, UPI ID and QR inside the confidential panel', (tester) async {
+    testWidgets('empty page offers bank, UPI ID and QR inside the safe panel', (tester) async {
       await open(tester);
-      expect(find.text('Confidential · only for you'), findsOneWidget);
+      expect(find.text('Your details are safe'), findsOneWidget);
+      expect(find.textContaining('only for you'), findsNothing);
       expect(find.byKey(const ValueKey('payout-bank')), findsOneWidget);
       expect(find.byKey(const ValueKey('payout-upi')), findsOneWidget);
       expect(find.byKey(const ValueKey('payout-qr')), findsOneWidget);
