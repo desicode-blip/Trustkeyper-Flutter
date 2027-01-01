@@ -110,8 +110,9 @@ Future<bool> brokerReady(BuildContext context, {required String reason}) async {
 
 /// Before a home goes to a tenant: the onboarding, then the bank saved there is
 /// passed on to Razorpay. Tenants can only book visits once Razorpay has
-/// checked it, so the broker is told when that is still open. [sendAnyway] is
-/// false where the link itself cannot be made without it.
+/// checked it, so the broker is told when that is still open, once after each
+/// app start and again when something changed. [sendAnyway] is false where the
+/// link itself cannot be made without it.
 Future<bool> tenantLinkReady(
   BuildContext context, {
   required String reason,
@@ -130,39 +131,63 @@ Future<bool> tenantLinkReady(
   final bank = BankStatus(access.bank);
   final open = ['new', 'correction'].contains(bank.state);
   final hasBank = _savedBank != null;
+  // TrustKeyper's approval can come first, but a UPI ID alone is never enough.
+  final addFirst = bank.state == 'profile' && !hasBank;
+  final store = Tk2Payout.live;
+  if (sendAnyway && store != null) {
+    final told = _toldAbout[store] ??= {};
+    if (!told.add('${bank.state} $hasBank')) return true;
+  }
   final choice = await showDialog<bool>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: const Text('Tenants can’t book visits yet'),
-      content: Text(switch (bank.state) {
-        'new' when !hasBank =>
-          'They can see the home. To let them book visits, add a bank account too.',
-        'new' || 'correction' =>
-          'They can see the home. They can book visits after Razorpay checks your bank.',
-        'profile' =>
-          'They can see the home. They can book visits after TrustKeyper approves your account and Razorpay checks your bank.',
-        _ =>
-          'They can see the home. They can’t book visits until your bank is checked. Status now: ${bank.title}.',
-      }),
+      title: Text(
+        sendAnyway
+            ? 'You can send this home now'
+            : 'Tenants can’t book visits yet',
+      ),
+      content: Text(
+        (sendAnyway
+                ? 'Tenants will see it, but can’t book a visit yet. '
+                : '') +
+            switch (bank.state) {
+              'new' when !hasBank => 'To turn on booking, add a bank account.',
+              'new' ||
+              'correction' => 'Booking starts after Razorpay checks your bank.',
+              'profile' when !hasBank =>
+                'To turn on booking, add a bank account. TrustKeyper also has to approve your account.',
+              'profile' =>
+                'Booking starts after TrustKeyper approves your account and Razorpay checks your bank.',
+              _ =>
+                'Booking starts when your bank is checked. Status now: ${bank.title}.',
+            },
+      ),
       actions: [
-        if (open)
+        if (open || addFirst)
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
             child: Text(hasBank ? 'Finish bank check' : 'Add bank'),
           ),
         FilledButton(
           onPressed: () => Navigator.pop(dialog, sendAnyway),
-          child: Text(sendAnyway ? 'Send anyway' : 'OK'),
+          child: Text(sendAnyway ? 'Send now' : 'OK'),
         ),
       ],
     ),
   );
   if (choice == true) return true;
-  if (choice == null || !open || !context.mounted) return false;
+  if (choice == null || !(open || addFirst) || !context.mounted) return false;
+  if (addFirst) {
+    await openBrokerBank(context);
+    return false;
+  }
   await access.openBank?.call(context, false);
   if (!context.mounted) return false;
   return (await _latest(context))?.bankVerified == true;
 }
+
+/// What each signed-in broker was already told.
+final _toldAbout = Expando<Set<String>>();
 
 Tk2PayoutMethod? get _savedBank => Tk2Payout.live == null
     ? null

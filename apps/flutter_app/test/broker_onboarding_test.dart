@@ -279,8 +279,11 @@ void main() {
     // Only UPI: the home can go out, but the broker is told what is missing.
     await tester.tap(find.text('Send to tenant'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('add a bank account too'), findsOneWidget);
-    await tester.tap(find.text('Send anyway'));
+    expect(
+      find.textContaining('turn on booking, add a bank account'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Send now'));
     await tester.pumpAndSettle();
     expect(result, isTrue);
     expect(passedOn, isEmpty);
@@ -317,9 +320,13 @@ void main() {
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('Send to tenant'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('until your bank is checked'), findsOneWidget);
-      await tester.tap(find.text('Send anyway'));
-      await tester.pumpAndSettle();
+      // Told once, not on every share.
+      final notice = find.textContaining('starts when your bank is checked');
+      expect(notice, i == 0 ? findsOneWidget : findsNothing);
+      if (i == 0) {
+        await tester.tap(find.text('Send now'));
+        await tester.pumpAndSettle();
+      }
       expect(result, isTrue);
     }
     expect(passedOn, [
@@ -333,6 +340,26 @@ void main() {
       },
     ]);
     expect(opened, isEmpty);
+  });
+
+  testWidgets('waiting for approval with only a UPI ID asks for a bank too', (
+    tester,
+  ) async {
+    savePapers();
+    await tk2SavePayout(
+      records,
+      Tk2Payout.of(records.account).put(
+        const Tk2PayoutMethod({'id': 'u', 'type': 'upi', 'upiId': 'asha@ybl'}),
+      ),
+    );
+    bank = {'state': 'profile'};
+    await start(tester);
+    await tester.tap(find.text('Send to tenant'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('has to approve your account'), findsOneWidget);
+    await tester.tap(find.text('Add bank'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Tk2DirectPayoutScreen), findsOneWidget);
   });
 
   testWidgets('an email login adds the phone once, in the onboarding', (

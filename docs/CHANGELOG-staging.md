@@ -2343,3 +2343,11 @@ Asked by Aman: when we ask an owner for details, send a link to our app where th
 - Deleting the property agent's account also deletes these files, except papers a kept deal uses (`o.docs`). For those the invite keeps only `brokerUid` and `ownerUid`, which the storage rules need.
 - Release needs Firestore rules, Storage rules, functions (`tk2AdminOwnerLink`, `tk2FinalizeFile`, account deletion) and the web page. Order: functions, rules, web.
 - Tests: `tests/backend/unit/test_owner_links.py`, `test/tk2/tk2_owner_link_test.dart`, `rules-test/tk2.test.mjs`, and one run in a browser against local emulators.
+## Change 130 – A calmer, correct notice when tenants can't book visits yet
+Date: 2027-01-01 · Branch: `claude/project-thread-v8pvab`, not on staging yet
+
+Aman met "Tenants can't book visits yet" on every share and read it as an error.
+
+- It now opens with "You can send this home now", says what is missing, and shows once after each app start, and again if the reason changes. The older visit link, which can't be made without a checked bank, still stops every time.
+- A broker waiting for approval with only a UPI ID was never told that a bank account is needed too. Now told, with "Add bank".
+- Unchanged: the server lets tenants book only after `approvalStatus` is `approved` and Razorpay has checked the bank, also for a free visit.
