@@ -28,7 +28,7 @@ const implementedExperiences = <String, List<ExperienceEntry>>{
     (label: 'See actual signing-only progress', route: '/broker/signing-requests'),
   ],
   'broker-records-payments-profile': [
-    (label: 'Open broker workspace', route: '/broker'),
+    (label: 'Open agent workspace', route: '/broker'),
   ],
   'owner-home-money-issues': [(label: 'Open owner workspace', route: '/owner')],
   'owner-self-onboarding': [
@@ -42,12 +42,12 @@ const implementedExperiences = <String, List<ExperienceEntry>>{
     (label: 'Tenant agreements and signed copies', route: '/tenant/agreement'),
   ],
   'move-out': [
-    (label: 'Broker move-out', route: '/broker/move-out'),
+    (label: 'Agent move-out', route: '/broker/move-out'),
     (label: 'Owner move-out', route: '/owner/move-out'),
     (label: 'Tenant move-out', route: '/tenant/move-out'),
   ],
   'late-rent': [
-    (label: 'Broker rent follow-up', route: '/broker/late-rent'),
+    (label: 'Agent rent follow-up', route: '/broker/late-rent'),
     (label: 'Owner rent follow-up', route: '/owner/late-rent'),
     (label: 'Tenant rent follow-up', route: '/tenant/late-rent'),
   ],

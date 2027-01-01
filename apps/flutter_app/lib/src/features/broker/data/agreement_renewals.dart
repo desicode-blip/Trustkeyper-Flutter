@@ -84,7 +84,7 @@ class FirebaseAgreementRenewalGateway implements AgreementRenewalGateway {
         StateError(
           user == null
               ? 'Log in to renew an agreement.'
-              : 'Checking your broker account.',
+              : 'Checking your agent account.',
         ),
       );
       if (user == null) return;
@@ -101,13 +101,13 @@ class FirebaseAgreementRenewalGateway implements AgreementRenewalGateway {
                   queryRequest != queryGeneration) {
                 return;
               }
-              controller.addError(StateError('Checking your broker account.'));
+              controller.addError(StateError('Checking your agent account.'));
               final account = snapshot.data();
               if (account?['paused'] == true ||
                   account?['approvalStatus'] != 'approved' ||
                   !(account?['roles'] as List? ?? []).contains('broker')) {
                 controller.addError(
-                  StateError('An approved broker account is required.'),
+                  StateError('An approved property agent account is required.'),
                 );
                 return;
               }

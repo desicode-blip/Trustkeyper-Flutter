@@ -80,7 +80,7 @@ void tkwStartBooking(BuildContext context, String listingId) {
             _route(
               TkwSignUp(
                 allowEmail: false,
-                subtitle: 'Your name and phone, so the broker can call you about the visit.',
+                subtitle: 'Your name and phone, so the property agent can call you about the visit.',
                 onDone: () {
                   // Back from paying goes to the time screen, not to the code.
                   nav.popUntil((r) => r.settings.name == 'book');
@@ -214,12 +214,12 @@ class _TkwPayState extends State<TkwPay> {
         const SizedBox(height: 6),
         ...[
           _rule(Icons.verified_user_outlined, Tk2Cloud.on ? 'Secure Razorpay test checkout. Your visit is booked only after the server confirms capture.' : 'Your payment is safe with us.'),
-          _rule(Icons.replay, 'If the broker cancels, the full visit fee is requested back. A refund is complete only when the provider confirms it.'),
+          _rule(Icons.replay, 'If the property agent cancels, the full visit fee is requested back. A refund is complete only when the provider confirms it.'),
           _rule(Icons.timer_outlined, 'Changed your mind? Cancel within 5 minutes for a full refund, minus a 2% platform fee.'),
         ],
         _rule(Icons.directions_walk, 'Please be on time. The agent waits 15 minutes, then the visit counts as cancelled.'),
         const SizedBox(height: 12),
-        OnbBanner(Tk2Cloud.on ? 'RAZORPAY TEST MODE · Use test payment details. No real money or broker payout moves.' : 'Demo build: test payment. No money moves.', kind: 'wait', icon: Icons.science_outlined),
+        OnbBanner(Tk2Cloud.on ? 'RAZORPAY TEST MODE · Use test payment details. No real money or property agent payout moves.' : 'Demo build: test payment. No money moves.', kind: 'wait', icon: Icons.science_outlined),
         if (error != null) OnbBanner(error!, kind: 'need', icon: Icons.error_outline),
       ],
     );
@@ -529,7 +529,7 @@ class _TkwStepState extends State<TkwStep> {
                       style: const TextStyle(fontSize: 17, height: 23 / 17, fontWeight: FontWeight.w600, color: AppColors.heading),
                     ),
                     const SizedBox(height: 4),
-                    const Text('The broker meets you at the gate.', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+                    const Text('The property agent meets you at the gate.', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
                   ],
                 ),
               ),
@@ -543,14 +543,14 @@ class _TkwStepState extends State<TkwStep> {
         ),
         // 4. Who
         _block(
-          'Your broker',
+          'Your agent',
           Row(
             children: [
               CircleAvatar(
                 radius: 22,
                 backgroundColor: AppColors.primarySoft,
                 child: Text(
-                  tk2Initials(store.brokerName.isEmpty ? 'Broker' : store.brokerName),
+                  tk2Initials(store.brokerName.isEmpty ? 'Agent' : store.brokerName),
                   style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryDark),
                 ),
               ),
@@ -560,7 +560,7 @@ class _TkwStepState extends State<TkwStep> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      store.brokerName.isEmpty ? 'Your broker' : store.brokerName,
+                      store.brokerName.isEmpty ? 'Your agent' : store.brokerName,
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading),
                     ),
                     Text(store.brokerPhone.isEmpty ? 'Shows you the house' : store.brokerPhone, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
@@ -572,7 +572,7 @@ class _TkwStepState extends State<TkwStep> {
           action: store.brokerPhone.isEmpty
               ? null
               : (
-                  'Call ${store.brokerName.isEmpty ? 'broker' : store.brokerName.split(' ').first}',
+                  'Call ${store.brokerName.isEmpty ? 'agent' : store.brokerName.split(' ').first}',
                   Icons.call_outlined,
                   () => launchUrl(Uri.parse('tel:${store.brokerPhone.replaceAll(RegExp(r'[^0-9+]'), '')}')),
                 ),
@@ -591,7 +591,7 @@ class _TkwStepState extends State<TkwStep> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Tell this to the broker after you see the house.',
+                'Tell this to the property agent after you see the house.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: AppColors.primaryDark),
               ),
@@ -615,8 +615,8 @@ class _TkwStepState extends State<TkwStep> {
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading),
         ),
         const SizedBox(height: 4),
-        if (!Tk2Cloud.on) _rule(Icons.phone_in_talk_outlined, 'We call you and the broker 1 hour before the visit.'),
-        _rule(Icons.badge_outlined, Tk2Cloud.on ? 'If the broker adds a gate pass, it appears here.' : 'Gated society? The broker sends your gate pass on WhatsApp before the visit.'),
+        if (!Tk2Cloud.on) _rule(Icons.phone_in_talk_outlined, 'We call you and the property agent 1 hour before the visit.'),
+        _rule(Icons.badge_outlined, Tk2Cloud.on ? 'If the property agent adds a gate pass, it appears here.' : 'Gated society? The property agent sends your gate pass on WhatsApp before the visit.'),
         _rule(Icons.directions_walk, 'Please be on time. We wait 15 minutes.'),
         if (!done && v.upcoming) ...[
           const SizedBox(height: 8),
@@ -638,7 +638,7 @@ class _TkwStepState extends State<TkwStep> {
             ),
           ),
           const SizedBox(height: 10),
-          const OnbBanner('Demo build: after the visit the broker types your code. Tap below to move ahead.', kind: 'wait', icon: Icons.science_outlined),
+          const OnbBanner('Demo build: after the visit the property agent types your code. Tap below to move ahead.', kind: 'wait', icon: Icons.science_outlined),
         ],
       ],
     );
@@ -835,7 +835,7 @@ class _TkwLikedState extends State<TkwLiked> {
       footer: [PrimaryButton(label: 'Continue', icon: Icons.chevron_right, onPressed: _next)],
       children: [
         _option(true, Icons.thumb_up_alt_outlined, 'Yes, I like it', 'Block it with a token so no one else takes it.'),
-        _option(false, Icons.thumb_down_alt_outlined, 'No, not for me', 'We will ask the broker to show you other houses.'),
+        _option(false, Icons.thumb_down_alt_outlined, 'No, not for me', 'We will ask the property agent to show you other houses.'),
         if (showError) const Text('Pick one', style: TextStyle(fontSize: 14, color: AppColors.error)),
       ],
     );
@@ -850,7 +850,7 @@ class TkwNotLiked extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = Tk2Store.instance;
-    final name = store.brokerName.isEmpty ? 'The broker' : store.brokerName;
+    final name = store.brokerName.isEmpty ? 'The agent' : store.brokerName;
     return OnbPage(
       title: 'Thanks for telling us',
       onBack: () => Navigator.of(context).maybePop(),
@@ -910,7 +910,7 @@ class _TkwTenantDocsState extends State<TkwTenantDocs> {
       'status': 'requested',
       'phone': session.contact,
       'partyName': session.name,
-      'brokerName': store.brokerName.isEmpty ? 'Your broker' : store.brokerName,
+      'brokerName': store.brokerName.isEmpty ? 'Your agent' : store.brokerName,
       'address': widget.listing.publicTitle,
       'role': 'tenant',
       'verified': true,

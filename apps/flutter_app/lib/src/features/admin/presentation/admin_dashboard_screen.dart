@@ -43,7 +43,7 @@ const _purpleSoft = Color(0xFFF1EAFF);
 enum AdminSection {
   dashboard('Dashboard', Icons.dashboard_outlined),
   signups('Sign-ups & logins', Icons.group_add_outlined),
-  brokers('Brokers', Icons.badge_outlined),
+  brokers('Agents', Icons.badge_outlined),
   owners('Owners', Icons.real_estate_agent_outlined),
   tenants('Tenants', Icons.people_outline),
   properties('Properties', Icons.apartment_outlined),
@@ -496,7 +496,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final actions = <_DashboardAction>[
       if (data.waitingBrokers > 0)
         _DashboardAction(
-          '${data.waitingBrokers} broker approvals',
+          '${data.waitingBrokers} agent approvals',
           'Check identity and business details',
           Icons.badge_outlined,
           AdminSection.brokers,
@@ -625,7 +625,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         const SizedBox(height: 18),
         _chips([
           'All',
-          'Brokers',
+          'Agents',
           'Owners',
           'Tenants',
           'Not finished',
@@ -679,15 +679,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _heading(
-          'Brokers',
-          'New brokers can look around, but cannot make agreements until you approve',
+          'Agents',
+          'New agents can look around, but cannot make agreements until you approve',
         ),
         const SizedBox(height: 18),
         _chips(['Waiting · ${data.waitingBrokers}', 'Approved', 'Rejected']),
         const SizedBox(height: 14),
         _recordTable(
           headers: const [
-            'Broker',
+            'Agent',
             'City',
             'RERA no.',
             'Checks',
@@ -721,7 +721,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ],
             ),
           ],
-          emptyTitle: 'No brokers found',
+          emptyTitle: 'No agents found',
         ),
       ],
     );
@@ -1334,7 +1334,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               }),
             ),
             _tab(
-              'Payouts to owners & brokers',
+              'Payouts to owners & agents',
               _showPayouts,
               () => setState(() {
                 _showPayouts = true;
@@ -1667,7 +1667,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 const SizedBox(height: 14),
                 _settingRow(
                   'Document link works for',
-                  'Then broker must send again',
+                  'Then agent must send again',
                   'documentLinkDays',
                   linkDays,
                   'days',
@@ -2545,7 +2545,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       subtitle: 'They will get a WhatsApp and email with the reason.',
       choices: const [
         'Fake details',
-        'Not a broker',
+        'Not an agent',
         'Duplicate account',
         'Other',
       ],
@@ -2554,7 +2554,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (reason == null) return;
     await _perform(
       () => _repository.rejectBroker(broker.id, reason, ''),
-      success: 'Broker rejected and notification queued.',
+      success: 'Agent rejected and notification queued.',
     );
   }
 
@@ -2677,7 +2677,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         title:
             '${agreement.text(const ['propertyAddress', 'propertyName'], fallback: 'Agreement')} · agreement',
         subtitle:
-            'ID ${agreement.id} · broker ${agreement.text(const ['brokerName'], fallback: agreement.text(const ['brokerUid']))}',
+            'ID ${agreement.id} · agent ${agreement.text(const ['brokerName'], fallback: agreement.text(const ['brokerUid']))}',
         width: 660,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2763,10 +2763,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               'under_review',
               'reviewed',
             ].contains(agreement.status))
-              _smallButton('Return to broker for corrections', () async {
+              _smallButton('Return to agent for corrections', () async {
                 Navigator.pop(dialogContext);
                 final reason = await _choiceDialog(
-                  title: 'What should the broker correct?',
+                  title: 'What should the agent correct?',
                   subtitle:
                       'The saved terms return to a private draft. A new saved revision is required for another review.',
                   choices: const [
@@ -2807,7 +2807,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
-                        'This record is incomplete. Ask the broker to save a complete draft.',
+                        'This record is incomplete. Ask the agent to save a complete draft.',
                       ),
                     ),
                   );

@@ -297,7 +297,7 @@ class _VisitSheetState extends State<_VisitSheet> {
             ),
             if (v.paymentMode == 'test' || v.paymentMode == 'pilot') Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Text(v.paymentMode == 'test' ? 'Razorpay test payment. Broker allocations are test records; no bank payout has been sent.' : 'Pilot booking: no gateway payment is verified.', style: const TextStyle(color: AppColors.muted)),
+              child: Text(v.paymentMode == 'test' ? 'Razorpay test payment. Property agent allocations are test records; no bank payout has been sent.' : 'Pilot booking: no gateway payment is verified.', style: const TextStyle(color: AppColors.muted)),
             ),
             if (v.refundStatus == 'pending') TextButton.icon(
               icon: const Icon(Icons.refresh),

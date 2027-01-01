@@ -59,7 +59,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
         nav.popUntil((r) => r.isFirst);
         setState(() {
           busy = false;
-          error = 'Use the phone number or email your broker sent this link to.';
+          error = 'Use the phone number or email your property agent sent this link to.';
         });
         return;
       }
@@ -101,7 +101,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
           TextSpan(
             children: [
               TextSpan(
-                text: widget.brokerName.isEmpty ? 'Your broker' : widget.brokerName,
+                text: widget.brokerName.isEmpty ? 'Your agent' : widget.brokerName,
                 style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.heading),
               ),
               TextSpan(
@@ -124,7 +124,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
         ]) ...[OnbRow(icon: icon, title: title, subtitle: sub, chevron: false), const SizedBox(height: 10)],
         const SizedBox(height: 4),
         const OnbBanner(
-          'Your flat number, phone and key details are only for your broker and TrustKeyper. Tenants never see them.',
+          'Your flat number, phone and key details are only for your property agent and TrustKeyper. Tenants never see them.',
           kind: 'ok',
           icon: Icons.lock_outline,
         ),
@@ -328,13 +328,13 @@ class TkwOwnerKeys extends StatefulWidget {
 class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
   static const choices = [
     ('Me', 'tk2-key-me'),
-    ('Another property broker', 'tk2-key-broker'),
+    ('Another property agent', 'tk2-key-broker'),
     ('Security', 'tk2-key-security'),
     ('Someone else', 'tk2-key-other'),
   ];
   late final Map<String, dynamic> a = TkwSession.instance.owner(widget.houseId);
   late String? who = switch (a['keys'] as String?) {
-    'Another broker' => 'Another property broker',
+    'Another broker' || 'Another property broker' => 'Another property agent',
     final v => v,
   };
   late final name = TextEditingController(text: a['keyName'] as String? ?? '');
@@ -415,7 +415,7 @@ class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
     _ => [
       OnbTextField(
         label: switch (c) {
-          'Another property broker' => "Broker's name",
+          'Another property agent' => "Agent's name",
           'Security' => "Security guard's name",
           _ => 'Their name',
         },
@@ -579,7 +579,7 @@ class _TkwOwnerDoneState extends State<TkwOwnerDone> {
           icon: Icons.check,
           kind: 'ok',
           title: 'Thank you, ${TkwSession.instance.name.split(' ').first}!',
-          message: '${widget.brokerName.isEmpty ? 'Your broker' : widget.brokerName} can now share your house with tenants.'
+          message: '${widget.brokerName.isEmpty ? 'Your agent' : widget.brokerName} can now share your house with tenants.'
               '${Tk2Cloud.on ? '' : ' We message you on WhatsApp when someone books a visit.'}',
         ),
         const SizedBox(height: 24),
@@ -670,7 +670,7 @@ class _TkwOwnerDocsState extends State<TkwOwnerDocs> {
   @override
   Widget build(BuildContext context) => OnbPage(
     title: 'Documents',
-    subtitle: 'For the rent agreement. Only your broker and TrustKeyper see these.',
+    subtitle: 'For the rent agreement. Only your property agent and TrustKeyper see these.',
     onBack: () => Navigator.of(context).maybePop(),
     footer: [PrimaryButton(label: 'Send documents', icon: Icons.chevron_right, onPressed: _send)],
     children: [
@@ -703,7 +703,7 @@ String tkwOwnerDetailsText(Tk2Listing? l, Map<String, dynamic> a, String name, S
 /// Plain words for a failed owner submit, with what to do next.
 String tkwSubmitError(Object e) {
   final t = e.toString();
-  if (t.contains('owner invite is required')) return 'This page was reloaded, so we lost the link. Open the link from your broker again; your answers are kept.';
+  if (t.contains('owner invite is required')) return 'This page was reloaded, so we lost the link. Open the link from your property agent again; your answers are kept.';
   if (t.contains('network') || t.contains('unavailable') || t.contains('offline')) return 'No internet right now. Check your connection and tap Save and submit again.';
   if (t.contains('storage/') || t.contains('unauthorized')) return 'One of the photos could not be uploaded. Remove it, or use a JPG or PNG photo, and try again.';
   return 'We could not save the house details. Tap Save and submit again. (${t.length > 80 ? t.substring(0, 80) : t})';

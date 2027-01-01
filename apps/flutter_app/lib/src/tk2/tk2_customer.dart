@@ -45,7 +45,7 @@ class Tk2NextSteps extends StatelessWidget {
 
   static const steps = [
     ('Book a visit', 'Pick a day and time that suits you.'),
-    ('Visit the house', 'See it with the broker.'),
+    ('Visit the house', 'See it with the property agent.'),
     ('Pay a token to block it', 'Liked it? Once the token is paid, we stop showing the house to others.'),
     ('Rent agreement is made', 'We draft it for you and the owner.'),
     ('Sign the agreement', 'Online, from your phone.'),
@@ -168,7 +168,7 @@ class Tk2CustomerPage extends StatelessWidget {
                         store.brokerName,
                         style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppColors.heading),
                       ),
-                      const Text('Broker · shows you the house', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+                      const Text('Property agent · shows you the house', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
                     ],
                   ),
                 ),
@@ -475,7 +475,7 @@ class _Tk2BookVisitState extends State<Tk2BookVisit> {
                         keyboardType: TextInputType.phone,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
                         onChanged: (_) => setState(() => error = null),
-                        decoration: const InputDecoration(labelText: 'Your phone', prefixText: '+91 ', helperText: 'The broker calls you on this number.'),
+                        decoration: const InputDecoration(labelText: 'Your phone', prefixText: '+91 ', helperText: 'The property agent calls you on this number.'),
                       ),
                     ],
                     if (error != null) ...[const SizedBox(height: 12), Text(error!, style: const TextStyle(color: AppColors.error, fontSize: 15))],
@@ -598,7 +598,7 @@ class Tk2Booked extends StatelessWidget {
                       style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.primaryDark),
                     ),
                     const SizedBox(height: 6),
-                    const Text('Tell this to the broker after you see the house.', style: TextStyle(fontSize: 14, color: AppColors.primaryDark)),
+                    const Text('Tell this to the property agent after you see the house.', style: TextStyle(fontSize: 14, color: AppColors.primaryDark)),
                   ],
                 ),
               ),
@@ -607,11 +607,11 @@ class Tk2Booked extends StatelessWidget {
             Tk2Appear(
               index: 3,
               child: v.fee == 0
-                  ? _step(Icons.call_outlined, 'The broker will call you before the visit.')
+                  ? _step(Icons.call_outlined, 'The property agent will call you before the visit.')
                   : Column(
                       children: [
                         _step(Icons.lock_outline, '${Tk2Store.money(v.fee)} is kept safe with TrustKeyper.'),
-                        _step(Icons.handshake_outlined, 'After the visit, the broker gets it.'),
+                        _step(Icons.handshake_outlined, 'After the visit, the property agent gets it.'),
                         _step(Icons.replay, 'If the visit does not happen, you get it back.'),
                       ],
                     ),

@@ -96,8 +96,11 @@ class Tk2Deal {
     DealRole.owner => 'owner',
   };
 
+  /// The word people read for a role. [who] is the saved code; never show it.
+  static String whoLabel(DealRole r) => r == DealRole.broker ? 'agent' : who(r);
+
   String nameOf(DealRole r) => switch (r) {
-    DealRole.broker => brokerName.isEmpty ? 'Broker' : brokerName,
+    DealRole.broker => brokerName.isEmpty ? 'Agent' : brokerName,
     DealRole.tenant => tenantName.isEmpty ? 'Tenant' : tenantName,
     DealRole.owner => ownerName.isEmpty ? 'Owner' : ownerName,
   };
@@ -589,7 +592,7 @@ class Tk2Repair {
     if (withdrawn) return 'Taken back by the tenant';
     if (cancelled) return 'Cancelled by the owner';
     if (paid) return 'Fixed';
-    if (!quoted) return reader == DealRole.broker ? 'Add cost and time' : 'The broker is checking';
+    if (!quoted) return reader == DealRole.broker ? 'Add cost and time' : 'The agent is checking';
     if (!approved) return reader == DealRole.owner ? 'Needs your yes' : 'Waiting for the owner';
     if (!fixed) return reader == DealRole.broker ? 'Get it fixed' : 'Being fixed · about $days ${days == 1 ? 'day' : 'days'}';
     return reader == DealRole.owner ? 'Fixed · pay ${Tk2Store.money(amount)}' : 'Fixed';
@@ -614,7 +617,7 @@ class Tk2SocietyStep {
 
   /// kind → (name, what the app does, who does it by default)
   static const kinds = {
-    'email': ('Send email', 'An email to the society office, with broker, owner and tenant in CC.', 'broker'),
+    'email': ('Send email', 'An email to the society office, with property agent, owner and tenant in CC.', 'broker'),
     'approval': ('Wait for approval', 'Ask a person and wait for their yes.', 'owner'),
     'reply': ('Reply to a request', 'A ready-made reply you can send in one tap.', 'broker'),
     'visit': ('Visit in person', 'Tell the tenant where to go and what to carry.', 'tenant'),

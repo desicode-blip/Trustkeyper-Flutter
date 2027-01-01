@@ -70,7 +70,7 @@ class _ParticipantRecordsScreenState extends State<ParticipantRecordsScreen> {
           const Center(child: CircularProgressIndicator())
         else if (snapshot.data!.isEmpty)
           const Text(
-            'No linked records yet. Ask your broker or team to check your verified account and agreement access.',
+            'No linked records yet. Ask your property agent or team to check your verified account and agreement access.',
           )
         else
           for (final record in snapshot.data!)

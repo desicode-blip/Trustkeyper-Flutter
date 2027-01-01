@@ -33,7 +33,7 @@ class BrokerPortalScreen extends StatefulWidget {
   State<BrokerPortalScreen> createState() => _Portal();
 }
 
-const _menu = ['Home', 'Brokers', 'Money', 'Problems'];
+const _menu = ['Home', 'Agents', 'Money', 'Problems'];
 const _icons = [
   Icons.home_outlined,
   Icons.people_outline,
@@ -157,7 +157,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
           uid = null;
           page = null;
           receipt = null;
-          tell('Broker no longer listed');
+          tell('Agent no longer listed');
         }
         if (receipt != null && paymentRow == null) {
           receipt = null;
@@ -169,7 +169,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
       if (uid != null &&
           e is FirebaseFunctionsException &&
           e.code == 'not-found') {
-        tell('Broker no longer listed');
+        tell('Agent no longer listed');
         go(1);
         return;
       }
@@ -460,7 +460,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
         AppColors.warning,
       ),
       (
-        'Brokers waiting for money',
+        'Agents waiting for money',
         d.brokers.where((b) => b.waitingPaise > 0).length,
         1,
         'Waiting',
@@ -517,7 +517,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
           for (final pair in [
             ('Customers paid', d.totals.paidPaise),
             ('Bank fee', d.totals.feePaise),
-            ('Brokers get', d.totals.brokersGetPaise),
+            ('Agents get', d.totals.brokersGetPaise),
             ('Already sent', d.totals.sentPaise),
           ])
             SizedBox(

@@ -304,7 +304,7 @@ class TkwHome extends StatelessWidget {
         Text('Welcome to TrustKeyper', style: Theme.of(context).textTheme.displaySmall),
         const SizedBox(height: 8),
         Text(
-          gone ? 'This link is no longer active. Ask your broker for a new one.' : 'Tenants and house owners open these pages from a WhatsApp link.',
+          gone ? 'This link is no longer active. Ask your property agent for a new one.' : 'Tenants and house owners open these pages from a WhatsApp link.',
           style: const TextStyle(fontSize: 16, height: 23 / 16, color: AppColors.muted),
         ),
         // Back on the plain address: this person's houses in progress.
@@ -348,7 +348,7 @@ class TkwHome extends StatelessWidget {
         OnbRow(
           icon: Icons.home_outlined,
           title: 'See a property',
-          subtitle: 'What a tenant sees from the broker\'s link',
+          subtitle: 'What a tenant sees from the property agent\'s link',
           onTap: () {
             _sampleBroker();
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TkwProperty(listingId: 'sample')));
@@ -358,7 +358,7 @@ class TkwHome extends StatelessWidget {
         OnbRow(
           icon: Icons.add_home_outlined,
           title: 'Add a house as the owner',
-          subtitle: 'What an owner sees from the broker\'s invite',
+          subtitle: 'What an owner sees from the property agent\'s invite',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const TkwOwnerInvite(brokerName: 'Suresh Kumar', houseName: ''),

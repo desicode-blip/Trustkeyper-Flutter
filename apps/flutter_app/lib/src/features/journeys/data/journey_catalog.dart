@@ -192,7 +192,7 @@ abstract final class JourneyCatalog {
         'Bedroom 2 · 14 photos',
         'Bathrooms and fixtures · 14 photos',
       ],
-      note: 'Every photo carries date, time, Rahul Sharma and Broker.',
+      note: 'Every photo carries date, time, Rahul Sharma and Property agent.',
       action: 'Add meter readings',
     ),
     JourneyStep(
@@ -225,9 +225,9 @@ abstract final class JourneyCatalog {
   static const tenantSetup = [
     JourneyStep(
       title: 'Welcome home, Priya',
-      subtitle: 'Your broker added Phoenix Towers 402.',
+      subtitle: 'Your property agent added Phoenix Towers 402.',
       icon: Icons.home_outlined,
-      items: ['Owner · Rajesh Kumar and Sunita Devi', 'Broker · Rahul Sharma'],
+      items: ['Owner · Rajesh Kumar and Sunita Devi', 'Agent · Rahul Sharma'],
       action: 'Yes, this is my home',
     ),
     JourneyStep(
@@ -337,7 +337,7 @@ abstract final class JourneyCatalog {
     ),
     JourneyStep(
       title: 'Notice sent',
-      subtitle: 'The owner, broker and TrustKeyper team have been told.',
+      subtitle: 'The owner, property agent and TrustKeyper team have been told.',
       icon: Icons.mark_email_read_outlined,
       items: [
         'Pay the last rent and bills',
@@ -436,7 +436,7 @@ abstract final class JourneyCatalog {
       icon: Icons.logout_rounded,
       items: [
         'The 1-month notice is valid',
-        'Broker and TrustKeyper team are informed',
+        'Property agent and TrustKeyper team are informed',
       ],
       action: 'See move-out check',
     ),

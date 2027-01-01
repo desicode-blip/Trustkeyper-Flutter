@@ -114,9 +114,9 @@ class _RecipientDocumentScreenState extends State<RecipientDocumentScreen> {
     if (failure is FirebaseFunctionsException) {
       return switch (failure.code) {
         'failed-precondition' =>
-          'This link is old, expired, or changed. Ask the broker for a new link.',
+          'This link is old, expired, or changed. Ask the property agent for a new link.',
         'permission-denied' =>
-          'Verify the phone number on this request. Contact the broker if it is incorrect.',
+          'Verify the phone number on this request. Contact the property agent if it is incorrect.',
         'invalid-argument' =>
           failure.message ?? 'Add every requested page before sending.',
         _ => 'Could not confirm this request. Check your connection and retry.',
@@ -136,7 +136,7 @@ class _RecipientDocumentScreenState extends State<RecipientDocumentScreen> {
     try {
       if (!RegExp(r'^[a-f0-9]{64}\.[\w-]{43}$').hasMatch(widget.token)) {
         throw const DocumentFailure(
-          'This link is incomplete or unavailable. Ask the broker for a new link.',
+          'This link is incomplete or unavailable. Ask the property agent for a new link.',
         );
       }
       final service =

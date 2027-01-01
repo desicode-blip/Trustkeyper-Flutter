@@ -406,7 +406,7 @@ class AccountProfilePanel extends StatelessWidget {
             onManagerSupport,
           ),
         if (onSwitchRole != null)
-          row('person', 'Switch role', 'Broker, owner or tenant', onSwitchRole),
+          row('person', 'Switch role', 'Agent, owner or tenant', onSwitchRole),
         row(
           'person',
           'My details',

@@ -144,7 +144,7 @@ extension _Money on _Portal {
         else
           Text('− TrustKeyper keeps ${_cash(r.keptPaise)}'),
         const Divider(),
-        _title('Broker gets ${_cash(r.brokerGetsPaise)}'),
+        _title('Agent gets ${_cash(r.brokerGetsPaise)}'),
       ]),
       () => _card([
         _wrap([
@@ -164,7 +164,7 @@ extension _Money on _Portal {
       for (final line in r.payouts)
         () => _card([
           _wrap([
-            Text(line.role == 'owner' ? 'Owner' : 'Broker'),
+            Text(line.role == 'owner' ? 'Owner' : 'Agent'),
             if (line.role == 'broker')
               _badge(
                 _find(line.toUid.isEmpty ? r.brokerUid : line.toUid)?.kind,

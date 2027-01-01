@@ -108,7 +108,7 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
       'Shared bank account',
       'Bank changed',
       'Shared phone',
-      'Broker owns this home',
+      'Agent owns this home',
       'Repeat customer',
       'Repeat home',
       'Many cancellations',
@@ -138,7 +138,7 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
         'title': titles[i],
         'text': i < 15
             ? 'Check the payment before taking action.'
-            : 'Check the details with the broker.',
+            : 'Check the details with the agent.',
         'amountPaise': i < 15 ? 30000 : null,
         'moneyId': 'm$index',
         'invoiceId': 'inv$index',
@@ -263,7 +263,7 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
         }
       }
     }
-    _log(uid, 'Updated broker details');
+    _log(uid, 'Updated agent details');
   }
 
   @override

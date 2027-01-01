@@ -64,8 +64,8 @@ extension _Problems on _Portal {
     final label = const {
       'retry_payout': 'Try sending again',
       'check_again': 'Check again',
-      'call_broker': 'Call broker',
-      'open_broker': 'Open broker',
+      'call_broker': 'Call agent',
+      'open_broker': 'Open agent',
       'open_money': 'Open payment',
       'check_bank': 'Check bank',
     }[p.action];

@@ -52,7 +52,7 @@ class OfflineApprovalFixture implements AgreementRecipientGateway {
     'invitationId': 'offline-approval',
     'role': role,
     'phoneMasked': role == 'owner' ? '+91 ••••••1111' : '+91 ••••••2222',
-    'brokerName': 'Offline Test Broker',
+    'brokerName': 'Offline Test Agent',
     if (verified) ...{
       'agreementId': draft.id,
       'revision': draft.revision,

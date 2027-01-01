@@ -192,7 +192,7 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
       (pilot ? 'Unverified pilot amount' : 'Test capture', amount),
       if (!pilot && v.gatewayFeePaise != null && v.status == VisitStatus.done)
         ('Razorpay fee including tax', v.gatewayFeePaise!),
-      if (allocation > 0) ('Broker test allocation · not a payout', allocation),
+      if (allocation > 0) ('Property agent test allocation · not a payout', allocation),
       if (v.refundAmountPaise > 0) ('Refund ${v.refundStatus}', v.refundAmountPaise),
       if (v.refundAmountPaise > 0 && amount != v.refundAmountPaise) ('Platform retention · test', amount - v.refundAmountPaise),
     ],

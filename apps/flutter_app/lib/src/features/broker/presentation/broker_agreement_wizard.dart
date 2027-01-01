@@ -1862,7 +1862,7 @@ class _BrokerAgreementWizardState extends State<BrokerAgreementWizard> {
         setState(() {
           saving = false;
           error = failure.code == 'permission-denied'
-              ? 'Draft creation requires an approved broker account.'
+              ? 'Draft creation requires an approved property agent account.'
               : 'Could not save. Your details are still here; try again.';
         });
       }
