@@ -40,11 +40,11 @@ class _VisitPayoutStatusState extends State<VisitPayoutStatus> {
           'refund_failed' =>
             'Refund failed. Contact support before trying again.',
           'fee_pending' => 'Waiting for Razorpay to confirm charges.',
-          'no_share' => 'No broker payment is due for this visit.',
+          'no_share' => 'No property agent payment is due for this visit.',
           'below_minimum' =>
             'Your share is below the ₹1 Route minimum. No transfer sent. Use a ₹10 Test booking to test transfers.',
           'not_linked' =>
-            'No Test account linked. Ask a Test finance operator to set up the broker on this visit invoice.',
+            'No Test account linked. Ask a Test finance operator to set up the property agent on this visit invoice.',
           'route_access_denied' =>
             'Razorpay denied Test account setup. Support must check Route access.',
           'onboarding_pending' =>

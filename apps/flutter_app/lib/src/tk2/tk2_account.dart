@@ -52,13 +52,13 @@ class Tk2AccountGateway implements AccountGateway, AccountReloginGateway {
 
   @override
   Future<String> requestEmail(String email) async {
-    if (store.sync != null) throw StateError('Broker email verification is unavailable during the staging pilot.');
+    if (store.sync != null) throw StateError('Property agent email verification is unavailable during the staging pilot.');
     return 'tk2-email';
   }
 
   @override
   Future<void> verifyEmail(String email, String challenge, String code) async {
-    if (store.sync != null) throw StateError('Broker email verification is unavailable during the staging pilot.');
+    if (store.sync != null) throw StateError('Property agent email verification is unavailable during the staging pilot.');
     if (challenge != 'tk2-email' || code != demoCode) {
       throw StateError('That code is not right. Demo code: $demoCode.');
     }

@@ -16,7 +16,7 @@ def destination(document, broker):
     require(row.get("mode") == "live" and row.get("approved") is True
             and row.get("uid") == broker and row.get("role") == "broker"
             and row.get("ownershipVerified") is True and not row.get("verificationSuspended"),
-            "The broker must finish verified Route onboarding before taking payments.")
+            "The property agent must finish verified Route onboarding before taking payments.")
     require(valid_bank_reference(row), "Check bank verification before accepting a booking.")
     target = {k: row.get(k) for k in ("role", "uid", "accountId", "productId")}
     validate_destination(target)
@@ -178,7 +178,7 @@ class LiveVisits(VisitPaymentService):
 
         async def save(tx):
             old = record(await tx.get(path))
-            require(not old or old.get("brokerUid") == uid, "This listing belongs to another broker.",
+            require(not old or old.get("brokerUid") == uid, "This listing belongs to another property agent.",
                     "permission-denied")
             require(not old.get("id"), "Manage this listing from Properties.")
             await live_onboarding.eligible(tx, uid)
@@ -219,7 +219,7 @@ class LiveVisits(VisitPaymentService):
             check_fee(expected)
             target = await self.broker_tools(broker)
             require(await check_destination(self.provider, target) == "verified_provider_destination",
-                    "The broker payment destination is not ready.")
+                    "The property agent payment destination is not ready.")
         return await super().begin(auth, {**data, "_verified": target, "_payer": uid})
 
     async def reservation_fields(self, tx, listing, data, payment_id):
@@ -239,7 +239,7 @@ class LiveVisits(VisitPaymentService):
         await live_onboarding.eligible(tx, broker)
         check_fee(amount)
         require(target == data["_verified"] and not await money_paused(tx, broker),
-                "This broker cannot receive payments right now.")
+                "This property agent cannot receive payments right now.")
         tx.set(slot_path, {"paymentId": payment_id})
         snapshot = {"listingTitle": listing.get("t") or listing.get("title", "")}
         if not amount:

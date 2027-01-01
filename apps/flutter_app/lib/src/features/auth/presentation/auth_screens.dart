@@ -212,7 +212,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       color: Color(0xFF7A4DFF),
       background: Color(0xFFF1EAFF),
       title: 'Everyone on the same page',
-      body: 'Brokers, owners and tenants. Trust, finally.',
+      body: 'Property agents, owners and tenants. Trust, finally.',
     ),
   ];
 
@@ -1424,7 +1424,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         const SizedBox(height: 20),
         _RoleCard(
           icon: 'broker',
-          title: 'Broker',
+          title: 'Property agent',
           subtitle: 'I make rent agreements for others',
           background: AppColors.primarySoft,
           color: AppColors.primaryDark,
@@ -1529,7 +1529,7 @@ class BrokerApprovalScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Brokers are checked by our team. Usually within 24 hours.',
+            'Property agents are checked by our team. Usually within 24 hours.',
             style: Theme.of(
               context,
             ).textTheme.bodyLarge?.copyWith(color: AppColors.muted),
@@ -1787,7 +1787,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
           ].where((role) => !account!.roles.contains(role)).toList()
         : account?.roles ?? <String>[];
     const names = {
-      'broker': 'Broker',
+      'broker': 'Property agent',
       'owner': 'Property owner',
       'tenant': 'Tenant',
     };
@@ -1828,7 +1828,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
           const SizedBox(height: 6),
           Text(
             adding
-                ? 'This does not link new homes or approve a broker.'
+                ? 'This does not link new homes or approve a property agent.'
                 : account == null
                 ? 'Loading your roles…'
                 : 'You have ${account!.roles.length} roles. Which one now?',

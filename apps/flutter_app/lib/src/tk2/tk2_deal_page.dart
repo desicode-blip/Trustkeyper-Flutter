@@ -35,7 +35,7 @@ class Tk2DealPage extends StatelessWidget {
         return OnbPage(
           title: 'Not found',
           onBack: () => Navigator.of(context).maybePop(),
-          children: const [OnbCentered(icon: Icons.search_off, title: 'This is no longer here', message: 'Ask your broker for a new link.')],
+          children: const [OnbCentered(icon: Icons.search_off, title: 'This is no longer here', message: 'Ask your property agent for a new link.')],
         );
       }
       final now = DateTime.now();
@@ -106,7 +106,7 @@ class Tk2DealPage extends StatelessWidget {
     if (role != DealRole.broker && d.redo(role).isNotEmpty)
       Padding(
         padding: const EdgeInsets.only(top: 10),
-        child: OnbBanner('The broker asked: ${d.redo(role)}', kind: 'need', icon: Icons.edit_note),
+        child: OnbBanner('The agent asked: ${d.redo(role)}', kind: 'need', icon: Icons.edit_note),
       ),
     // More than one thing to do: the rest sit under the main button's step.
     for (final x in main.skip(1))
@@ -162,7 +162,7 @@ class Tk2DealPage extends StatelessWidget {
               await store.saveDeal(d, r);
             },
             icon: const Icon(Icons.science_outlined, size: 18),
-            label: Text("Demo: do the ${Tk2Deal.who(r)}'s step"),
+            label: Text("Demo: do the ${Tk2Deal.whoLabel(r)}'s step"),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.warning,
               side: const BorderSide(color: AppColors.border),
@@ -173,7 +173,7 @@ class Tk2DealPage extends StatelessWidget {
         ),
   ];
 
-  static String _names(Tk2Deal d, List<DealRole> who) => who.map((r) => 'the ${Tk2Deal.who(r)}').join(' and ');
+  static String _names(Tk2Deal d, List<DealRole> who) => who.map((r) => 'the ${Tk2Deal.whoLabel(r)}').join(' and ');
 
   Future<void> _nudge(BuildContext context, Tk2Deal d, DealRole to, String what) async {
     final phone = to == DealRole.tenant ? d.tenantPhone : d.ownerPhone;
@@ -221,7 +221,7 @@ class _Ended extends StatelessWidget {
                 OnbKeyValue('Token paid', Tk2Store.money(d.token)),
                 if (split.tenant > 0) OnbKeyValue('Back to the tenant', Tk2Store.money(split.tenant), last: true),
                 if (split.owner > 0) OnbKeyValue('To the owner', Tk2Store.money(split.owner)),
-                if (split.broker > 0) OnbKeyValue('To the broker', Tk2Store.money(split.broker), last: true),
+                if (split.broker > 0) OnbKeyValue('To the agent', Tk2Store.money(split.broker), last: true),
               ],
             ),
           ),
@@ -263,7 +263,7 @@ class _StageRow extends StatelessWidget {
     if (state == 'later') return '';
     final who = [
       for (final r in DealRole.values)
-        if (deal.tasks(r, now).any((x) => x.stage == stage && !Tk2Deal.optional.contains(x.key))) r == role ? 'you' : 'the ${Tk2Deal.who(r)}',
+        if (deal.tasks(r, now).any((x) => x.stage == stage && !Tk2Deal.optional.contains(x.key))) r == role ? 'you' : 'the ${Tk2Deal.whoLabel(r)}',
     ];
     if (stage == DealStage.repairs && who.isEmpty) return '${deal.repairDaysLeft(now)} days left';
     return who.isEmpty ? 'In progress' : 'Waiting for ${who.join(' and ')}';
@@ -352,7 +352,7 @@ class Tk2DealCard extends StatelessWidget {
             : mine.isNotEmpty
             ? mine.first.label
             : others.isNotEmpty
-            ? '${dealStageNames[stage]} · waiting for ${others.map((r) => 'the ${Tk2Deal.who(r)}').join(' and ')}'
+            ? '${dealStageNames[stage]} · waiting for ${others.map((r) => 'the ${Tk2Deal.whoLabel(r)}').join(' and ')}'
             : 'Step ${stage.index + 1} of 10 · ${dealStageNames[stage]}',
         onTap: onTap,
       ),

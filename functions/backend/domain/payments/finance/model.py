@@ -160,7 +160,7 @@ def invoice_lines(agreement, payer, purpose, periods, first):
 
 
 def checked_rate(value):
-    require(type(value) is int and 0 <= value <= 10000, "Review the broker commission rate.")
+    require(type(value) is int and 0 <= value <= 10000, "Review the property agent commission rate.")
     return value
 
 

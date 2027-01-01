@@ -795,7 +795,7 @@ class Tk2Store extends ChangeNotifier {
   Tk2Store._([this._brokerUid]);
   final String? _brokerUid;
   factory Tk2Store.brokerSession(String uid) {
-    if (uid.isEmpty) throw StateError('Broker session required.');
+    if (uid.isEmpty) throw StateError('Agent session required.');
     return Tk2Store._(uid);
   }
   static final instance = Tk2Store._();

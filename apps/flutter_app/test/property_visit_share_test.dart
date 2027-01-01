@@ -72,7 +72,7 @@ void main() {
     }
   });
 
-  test('public preview omits private address and broker label', () {
+  test('public preview omits private address and property agent label', () {
     final button = PropertyVisitButton.saved(
       BrokerProperty(
         id: 'p',

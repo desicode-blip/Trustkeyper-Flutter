@@ -2299,3 +2299,32 @@ Asked by Aman: "Add house", "+ Add" and "Add a managed house" all did the same j
 - The repeated "My Properties" heading and its long text are gone; the count is on the switch. The empty page is one card with three short lines and icons (`_NoManagedHouses`).
 - Managed house cards are white; before, their own shadow made them look grey. The switch uses the app's blue, on both tabs. "Properties" stays on one line on small phones with large letters.
 - No data, server or payment change. Test: `test/tk2/tk2_manage_test.dart`.
+
+---
+
+## Change 128 – "Broker" is now "property agent" everywhere people read it
+
+What & why: Aman finds "broker" disrespectful. Every screen, message, error, share text and server text now says "property agent", or "agent" where space is tight.
+
+Behaviour
+- Only displayed text changed. Role `broker`, `brokerUid`, collections, callable names, problem codes, filter codes and web addresses are the same, so accounts and links keep working.
+- "Brokerage" stays as the name of the fee.
+- `Tk2Deal.who` is the saved code. `Tk2Deal.whoLabel` is the word to show.
+- The owner page's key choice is now saved as "Another property agent". The two older saved values still open and show the new words.
+- The property management agreement preview names the party "PROPERTY AGENT".
+
+Files: text in `apps/flutter_app/lib`, `functions/backend`, and the tests that check it.
+
+Test: `flutter test`, `python -m pytest`.
+
+```
+AGENT RECORD – Change 128
+id: CHG-128
+date: 2027-01-01
+repo: desicode-blip/Trustkeyper-Flutter
+branch: staging   (never main)
+app_dir: apps/flutter_app
+new_callables: none
+rules_change: none
+functions_deploy: needed for the server texts
+```

@@ -414,7 +414,7 @@ def history_rows(snapshot, uid, money, documents, audits):
         add(visit.get("doneAt"), f"Visit done: {home}", "broker", broker)
         status = visit.get("status")
         if status in (*CANCELLED, "noShow"):
-            words = {"cancelled": "Broker cancelled the visit", "noShow": "Customer did not come"}.get(status, "Customer cancelled the visit")
+            words = {"cancelled": "Agent cancelled the visit", "noShow": "Customer did not come"}.get(status, "Customer cancelled the visit")
             by_customer = status.startswith("customer")
             add(visit.get("changedAtMs"), f"{words}: {home}", "customer" if by_customer else "broker", who if by_customer else broker)
     for invite in snapshot.invites:

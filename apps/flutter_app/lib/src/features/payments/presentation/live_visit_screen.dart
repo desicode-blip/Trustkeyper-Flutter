@@ -571,7 +571,7 @@ class _LiveVisitState extends State<LiveVisitScreen>
       Text('Visit · ${row['status']}   Payment · ${row['paymentStatus']}'),
       if (row['status'] == 'cancelled')
         const Text(
-          'This visit is cancelled. There is no visit code or broker payout.',
+          'This visit is cancelled. There is no visit code or property agent payout.',
         ),
       if (row['refundStatus'] != 'not_required')
         Text('Refund · $refund · ${row['refundStatus']}'),
@@ -580,7 +580,7 @@ class _LiveVisitState extends State<LiveVisitScreen>
       if (owner && row['penaltyVisitOwed'] == true)
         const Text('Your next completed paid visit earns ₹0.'),
       if (row['brokerAbsence'] == 'reported')
-        const Text('Broker absence is under review.'),
+        const Text('Property agent absence is under review.'),
       if (row['status'] == 'booked' && row['brokerAbsence'] != 'reported') ...[
         if (owner) ...[
           const Text(
@@ -591,12 +591,12 @@ class _LiveVisitState extends State<LiveVisitScreen>
             'Confirm visit',
             () => change(
               'complete',
-              'Confirm only after the visit. This releases any eligible broker share and ends cancellations.',
+              'Confirm only after the visit. This releases any eligible property agent share and ends cancellations.',
             ),
             primary: true,
           ),
           button(
-            'Cancel as broker',
+            'Cancel as agent',
             () => change(
               'cancelled',
               amount == 0
@@ -618,7 +618,7 @@ class _LiveVisitState extends State<LiveVisitScreen>
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const Text(
-              'Share this code with your broker only after the visit.',
+              'Share this code with your property agent only after the visit.',
             ),
           ] else
             const Text(
@@ -635,10 +635,10 @@ class _LiveVisitState extends State<LiveVisitScreen>
           ),
           if (amount > 0)
             button(
-              'Report missing broker',
+              'Report missing agent',
               () => change(
                 'reportBrokerAbsent',
-                'Report after 15 minutes. A confirmed broker absence qualifies for a full refund.',
+                'Report after 15 minutes. A confirmed property agent absence qualifies for a full refund.',
               ),
             ),
         ],
@@ -750,7 +750,7 @@ class _LiveVisitState extends State<LiveVisitScreen>
         if (widget.listingId.isEmpty && !widget.embedded)
           SegmentedButton<bool>(
             segments: const [
-              ButtonSegment(value: true, label: Text('Broker')),
+              ButtonSegment(value: true, label: Text('Agent')),
               ButtonSegment(value: false, label: Text('My bookings')),
             ],
             selected: {broker},
@@ -840,7 +840,7 @@ class _LiveVisitState extends State<LiveVisitScreen>
           ),
           if (price > 0)
             Text(
-              'Real payment. If you cancel or miss the visit, you get ${Tk2Store.moneyPaise(price * 10)} back. The broker earns 50% and TrustKeyper retains 40%. A broker cancellation returns the full fee.',
+              'Real payment. If you cancel or miss the visit, you get ${Tk2Store.moneyPaise(price * 10)} back. The property agent earns 50% and TrustKeyper retains 40%. An agent cancellation returns the full fee.',
             ),
           if (!pending)
             button(

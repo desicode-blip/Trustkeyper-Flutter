@@ -51,7 +51,7 @@ class Problems:
         })
 
     def who(self, uid):
-        return self.data.name(uid) or "this broker"
+        return self.data.name(uid) or "this agent"
 
     def all(self):
         for row in self.money:
@@ -83,12 +83,12 @@ class Problems:
         stuck = row["stage"] in ("ready", "checking") and issue and issue != MONEY_PAUSED and not review
         if stuck:
             self.add("payout_blocked", row["id"], "urgent", "Money is stuck",
-                     f"The app could not send money to {row['brokerName'] or 'the broker'}. Reason for Ajay: {issue}",
+                     f"The app could not send money to {row['brokerName'] or 'the agent'}. Reason for Ajay: {issue}",
                      amount=row["brokerGetsPaise"], action="check_again" if row["invoiceId"] else "open_money", facts=[issue], **common)
         waited = self.now - self.visit_ended(row["id"])
         if (row["purpose"] == "visit" and row["stage"] == "ready" and not row["invoiceId"] and not visit
                 and waited > 15 * MINUTE and self.data.complete("invoices", "queue")):
-            self.add("not_queued", row["id"], "urgent", "Broker money was never started",
+            self.add("not_queued", row["id"], "urgent", "Agent money was never started",
                      "The visit is done but the money is not in the sending list. Tell Ajay.",
                      amount=row["brokerGetsPaise"], action="open_money", **common)
         if row["stage"] == "return_failed":
@@ -98,7 +98,7 @@ class Problems:
             self.add("return_slow", row["id"], "check", "Refund is taking long", "The refund started more than one day ago.",
                      amount=row["returnedPaise"], action="open_money", **common)
         if row["returnedPaise"] and row["sentPaise"]:
-            self.add("returned_after_sent", row["id"], "urgent", "Refunded after broker was paid",
+            self.add("returned_after_sent", row["id"], "urgent", "Refunded after agent was paid",
                      f"Customer got money back, but {self.who(row['brokerUid'])} also got money.",
                      amount=min(row["returnedPaise"], row["sentPaise"]), action="call_broker", **common)
 
@@ -151,7 +151,7 @@ class Problems:
                     if line.get("role") == "broker" and line.get("state") not in (*DEAD, "reserved", "failed")]
             gone = sum(whole(line.get("amountPaise")) - whole(line.get("reversedPaise")) for line in live)
             if row["purpose"] == "visit" and gone > row["brokerGetsPaise"]:
-                self.add("paid_twice", row["id"], "urgent", "Broker got too much money",
+                self.add("paid_twice", row["id"], "urgent", "Agent got too much money",
                          f"{self.who(row['brokerUid'])} should get {rupees(row['brokerGetsPaise'])}, but {rupees(gone)} went.",
                          broker=row["brokerUid"], since=row["atMs"], amount=gone - row["brokerGetsPaise"],
                          action="call_broker", money=row["id"], invoice=row["invoiceId"], facts=[gone])
@@ -203,7 +203,7 @@ class Problems:
                      amount=sum(kept), can_sort=True, facts=[len(kept), sum(kept)])
         if spent:
             self.add("paid_fee_ourselves", "all", "check", "TrustKeyper paid the bank fee",
-                     f"In {len(spent)} payments the broker got the full amount and we paid the bank fee.",
+                     f"In {len(spent)} payments the agent got the full amount and we paid the bank fee.",
                      amount=sum(spent), can_sort=True, facts=[len(spent), sum(spent)])
 
     # ---------------------------------------------------------------- visits
@@ -215,7 +215,7 @@ class Problems:
         paid = whole(visit.get("amountPaise")) if visit.get("paymentStatus") == "captured" else None
         booked = visit.get("status") == "booked"
         if booked and visit.get("brokerAbsence") == "reported":
-            self.add("broker_absence", id, "check", "Review broker no-show",
+            self.add("broker_absence", id, "check", "Review agent no-show",
                      "Check with both parties. Open the payment receipt to confirm or dismiss the report.",
                      since=ms(visit.get("brokerReportedAtMs")), amount=paid, **common)
         elif booked and at and self.now > at + 3 * HOUR:
@@ -240,7 +240,7 @@ class Problems:
                      f"{customer} has a visit, but the home is closed: {home}.", since=at, action="call_broker", can_sort=True, **common)
         phone = last_ten(self.data.profiles.get(uid, {}).get("phone"))
         if visit.get("customerUid") == uid or phone and last_ten(visit.get("customerPhone")) == phone:
-            self.add("own_home", id, "check", "Broker booked own home", f"{self.who(uid)} is also the customer for {home}.",
+            self.add("own_home", id, "check", "Agent booked own home", f"{self.who(uid)} is also the customer for {home}.",
                      since=ms(visit.get("createdAtMs")), amount=paid, action="call_broker", can_sort=True, **common)
 
     # --------------------------------------------------------------- brokers
@@ -252,13 +252,13 @@ class Problems:
         waiting = sum(max(0, row["brokerGetsPaise"] - row["sentPaise"]) for row in self.money
                       if row["brokerUid"] == uid and row["stage"] in WAITING_STAGES)
         if profile is None and self.data.complete("brokers"):
-            self.add("broker_missing", uid, "urgent" if waiting or upcoming else "check", "Broker account is gone",
+            self.add("broker_missing", uid, "urgent" if waiting or upcoming else "check", "Agent account is gone",
                      "The profile was deleted, but homes, visits or money are still here.",
                      broker=uid, amount=waiting or None, action="open_broker", can_sort=not waiting, facts=[len(upcoming)])
         elif profile is not None:
             self.bank(uid, name, profile, control, waiting, upcoming)
         if control.get("bookingsStopped") is True and upcoming:
-            self.add("stopped_with_visits", uid, "check", "Stopped broker still has visits",
+            self.add("stopped_with_visits", uid, "check", "Stopped agent still has visits",
                      f"{name} has {len(upcoming)} visits coming. Call the customers or let them finish.",
                      broker=uid, since=ms(control.get("bookingsStoppedAtMs")), action="open_broker", can_sort=True,
                      facts=sorted(row["id"] for row in upcoming))
@@ -281,17 +281,17 @@ class Problems:
             paid_soon = any(whole(row.get("amountPaise")) for row in upcoming)
             if waiting or paid_soon:
                 self.add("no_bank", uid, "urgent" if waiting else "check", f"{name} has no bank saved",
-                         "Ask the broker to add a bank or UPI in the app.", broker=uid, amount=waiting or None, action="call_broker")
+                         "Ask the agent to add a bank or UPI in the app.", broker=uid, amount=waiting or None, action="call_broker")
             return
         main = payout_methods(profile)[0]
         if state["state"] == "changed":
             self.add("bank_changed", uid, "urgent", f"{name} changed the bank",
-                     "Call the broker and confirm before more money goes.", broker=uid, since=ms(profile.get("updatedAt")),
+                     "Call the agent and confirm before more money goes.", broker=uid, since=ms(profile.get("updatedAt")),
                      action="check_bank", facts=[state["mark"]])
         holder = text(main.get("holder")) or text(main.get("name"))
         words = [{word for word in re.findall(r"\w+", value.lower()) if len(word) > 2} for value in (holder, text(profile.get("name")))]
         if all(words) and not words[0] & words[1] and state["state"] != "checked":
-            self.add("bank_name", uid, "check", "Bank name is different", f"Bank is in the name of {holder}. Broker is {name}.",
+            self.add("bank_name", uid, "check", "Bank name is different", f"Bank is in the name of {holder}. Agent is {name}.",
                      broker=uid, action="check_bank", can_sort=True, facts=[state["mark"], holder])
 
     def shared_details(self):
@@ -301,8 +301,8 @@ class Problems:
                 banks.setdefault(target, []).append(uid)
             if last_ten(profile.get("phone")):
                 phones.setdefault(last_ten(profile["phone"]), []).append(uid)
-        for kind, shared, title, level in (("bank_shared", banks, "Two brokers use one bank", "urgent"),
-                                           ("phone_shared", phones, "Two brokers use one phone", "check")):
+        for kind, shared, title, level in (("bank_shared", banks, "Two agents use one bank", "urgent"),
+                                           ("phone_shared", phones, "Two agents use one phone", "check")):
             for uids in {tuple(sorted(value)) for value in shared.values() if len(value) > 1}:
                 names = ", ".join(self.who(uid) for uid in uids[:3])
                 self.add(kind, list(uids), level, title, f"{names} have the same {'bank' if kind == 'bank_shared' else 'phone number'}.",
@@ -317,7 +317,7 @@ class Problems:
         for key, brokers in seen.items():
             if len(brokers) > 1:
                 uids = sorted(brokers)
-                self.add("same_home", list(key), "check", "Two brokers added the same home",
+                self.add("same_home", list(key), "check", "Two agents added the same home",
                          f"{self.data.home(brokers[uids[0]])}: {', '.join(self.who(uid) for uid in uids[:3])}.",
                          broker=uids[0], action="open_broker", can_sort=True, facts=uids)
 

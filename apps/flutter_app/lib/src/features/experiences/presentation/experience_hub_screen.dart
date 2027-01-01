@@ -44,7 +44,7 @@ class _ExperienceHubScreenState extends State<ExperienceHubScreen> {
               children: [
                 for (final value in [
                   'All',
-                  'Broker',
+                  'Agent',
                   'Owner',
                   'Tenant',
                   'Admin',
@@ -116,7 +116,7 @@ class ExperienceFlowScreen extends StatelessWidget {
             context.canPop() ? context.pop() : context.go('/experiences'),
         title: experience.title,
         subtitle:
-            'Open a real account and choose your saved home. Each operation still checks your verified role and access. Secure approval or document uploads start from the broker’s personal link.',
+            'Open a real account and choose your saved home. Each operation still checks your verified role and access. Secure approval or document uploads start from the property agent’s personal link.',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

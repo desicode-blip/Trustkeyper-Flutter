@@ -63,7 +63,7 @@ void main() {
       expect(tk2UpiError('ravi.kumar-1@okhdfcbank'), isNull);
     });
 
-    test('name looks like the broker', () {
+    test('name looks like the property agent', () {
       expect(tk2SameName('RAVI KUMAR', 'Ravi Kumar'), isTrue);
       expect(tk2SameName('Kumar Realty', 'Ravi Kumar'), isTrue);
       expect(tk2SameName('Suresh Reddy', 'Ravi Kumar'), isFalse);

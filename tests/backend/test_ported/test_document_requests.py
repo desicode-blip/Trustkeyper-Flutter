@@ -16,7 +16,7 @@ def fixture(*_extra):
                         obj(
                             {"roles": array(["broker"])},
                             {"approvalStatus": "approved"},
-                            {"displayName": "Test Broker"},
+                            {"displayName": "Test Agent"},
                         ),
                     ]
                 ),
@@ -376,7 +376,7 @@ async def _fn24(*_extra):
 
 call(
     test,
-    "broker takeover closes one bundle paper, cancels racing uploads and preserves other requests",
+    "property agent takeover closes one bundle paper, cancels racing uploads and preserves other requests",
     _fn24,
 )
 
@@ -617,7 +617,7 @@ async def _fn29(*_extra):
 
 call(
     test,
-    "paper closure rejects wrong brokers, unrelated scopes and changed request versions",
+    "paper closure rejects wrong property agents, unrelated scopes and changed request versions",
     _fn29,
 )
 
@@ -834,7 +834,7 @@ async def _fn32(*_extra):
 
 call(
     test,
-    "optional tenant LinkedIn is phone-protected, URL-normalized and sends a broker update",
+    "optional tenant LinkedIn is phone-protected, URL-normalized and sends a property agent update",
     _fn32,
 )
 
@@ -964,7 +964,7 @@ async def _fn33(*_extra):
 
 call(
     test,
-    "broker can save or skip LinkedIn but other users cannot impersonate the broker",
+    "property agent can save or skip LinkedIn but other users cannot impersonate the agent",
     _fn33,
 )
 
@@ -1990,7 +1990,7 @@ async def _fn52(*_extra):
 
 call(
     test,
-    "identity edits, broker pause, removed people, new revisions and closed agreements invalidate links",
+    "identity edits, property agent pause, removed people, new revisions and closed agreements invalidate links",
     _fn52,
 )
 

@@ -53,7 +53,7 @@ def validate_review(request):
     expected = {("broker", reference(contract["brokerUid"])), *(("owner", uid) for uid in owners)}
     recipients = request.get("recipients")
     require(isinstance(recipients, list) and len(recipients) == len(expected),
-            "Review every broker and owner on the contract.")
+            "Review every property agent and owner on the contract.")
     accounts = set()
     for item in recipients:
         row = record(item)

@@ -37,7 +37,7 @@ class _ProductionBrokerState extends State<ProductionBroker> {
     Tk2Cloud.useProduction(Firebase.app());
     final uid = Tk2Cloud.uid;
     if (uid == null || !Tk2Cloud.hasBrokerSession || !profile.canUseApp) {
-      throw StateError('Broker session required.');
+      throw StateError('Agent session required.');
     }
     PropertyOnboardingStore.useProductionBroker(uid);
     final store = Tk2Store.brokerSession(uid);
@@ -89,7 +89,7 @@ class _ProductionBrokerState extends State<ProductionBroker> {
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Could not load your broker workspace.'),
+                    const Text('Could not load your property agent workspace.'),
                     FilledButton(
                       onPressed: () {
                         sync?.stop();
@@ -133,7 +133,7 @@ class ProductionPayments extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.receipt_long_outlined),
           title: const Text('Visit payments'),
-          subtitle: const Text('Check bookings, refunds and broker transfers'),
+          subtitle: const Text('Check bookings, refunds and property agent transfers'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push<void>(
             MaterialPageRoute(

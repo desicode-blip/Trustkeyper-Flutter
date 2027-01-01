@@ -77,7 +77,7 @@ void main() {
   );
 
   testWidgets(
-    'Only approved brokers without an active application see bank fields',
+    'Only approved property agents without an active application see bank fields',
     (tester) async {
       for (final state in [
         'register',
@@ -203,7 +203,7 @@ void main() {
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(4));
     const values = [
-      'Example Broker',
+      'Example Agent',
       '000000000099',
       '000000000099',
       'zzzz0000000',
@@ -246,7 +246,7 @@ void main() {
     );
     final fields = find.byType(TextFormField);
     const values = [
-      'Example Broker',
+      'Example Agent',
       'broker@example.org',
       '000000000099',
       '000000000098',

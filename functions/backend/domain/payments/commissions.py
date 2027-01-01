@@ -16,7 +16,7 @@ def effective(policy, control):
     custom = (control.get("commissionEpoch") == policy.get("epoch", 0)
               and control.get("commissionRates") is not None)
     rates = control["commissionRates"] if custom else policy.get("defaultRates")
-    require(rates is None or valid_rates(rates), "Review the broker commission settings.")
+    require(rates is None or valid_rates(rates), "Review the property agent commission settings.")
     return {"commissionRates": rates, "commissionCustom": custom}
 
 

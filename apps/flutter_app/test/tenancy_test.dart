@@ -165,7 +165,7 @@ void main() {
   );
 
   testWidgets(
-    'broker edits key counts and wrong code cannot finish even the isolated offline fixture',
+    'property agent edits key counts and wrong code cannot finish even the isolated offline fixture',
     (tester) async {
       final fixture = OfflineTenancyFixture(ready: true);
       await open(tester, fixture, page: 'keys');
@@ -338,7 +338,7 @@ void main() {
   );
 
   testWidgets(
-    'broker follow-up needs a conversation and saves notes without recording money',
+    'property agent follow-up needs a conversation and saves notes without recording money',
     (tester) async {
       final fixture = OfflineTenancyFixture(ready: true, active: true);
       fixture.data['today'] = '2026-11-08';
@@ -362,7 +362,7 @@ void main() {
   );
 
   testWidgets(
-    'broker extension requires owner informed and owner screen remains calm',
+    'property agent extension requires owner informed and owner screen remains calm',
     (tester) async {
       final fixture = OfflineTenancyFixture(ready: true, active: true);
       fixture.data['today'] = '2026-11-08';

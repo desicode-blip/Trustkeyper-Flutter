@@ -63,13 +63,13 @@ void main() {
     expect(find.byType(BrokerPortalScreen), findsNothing);
   });
 
-  testWidgets('An admin gets the brokers, the old tools and back, then logs out', (t) async {
+  testWidgets('An admin gets the agents, the old tools and back, then logs out', (t) async {
     await _open(t, _Auth(true));
     expect(find.byType(BrokerPortalScreen), findsOneWidget);
     await t.tap(find.text('Old app tools'));
     await t.pumpAndSettle();
     expect(find.text('Old panel'), findsOneWidget);
-    await t.tap(find.text('Back to brokers'));
+    await t.tap(find.text('Back to agents'));
     await t.pumpAndSettle();
     expect(find.byType(BrokerPortalScreen), findsOneWidget);
     await t.tap(find.text('Log out'));

@@ -797,7 +797,8 @@ Tk2Listing tk2WithOwnerAnswers(Tk2Listing l, Map<String, dynamic> a) {
     'Security' => 'With security',
     _ => '',
   };
-  final who = [t('keys'), t('keyName'), t('keyPhone')].where((x) => x.isNotEmpty && x != 'Me').join(' · ');
+  final holder = const {'Another broker', 'Another property broker'}.contains(t('keys')) ? 'Another property agent' : t('keys');
+  final who = [holder, t('keyName'), t('keyPhone')].where((x) => x.isNotEmpty && x != 'Me').join(' · ');
   final note = [if (who.isNotEmpty) 'Keys: $who', if (t('keyNote').isNotEmpty) t('keyNote')].join('\n');
   return l.copyWith(
     ownerName: l.ownerName.isEmpty ? t('ownerName') : null,

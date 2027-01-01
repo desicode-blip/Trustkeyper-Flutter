@@ -294,7 +294,7 @@ class OfflineTenancyFixture implements InspectionGateway {
     'checkId': 'offline-photo-${++captured}',
     'startedAtMs': DateTime(2026, 10, 10, 12, 20).millisecondsSinceEpoch,
     'actorName': 'TEST Rahul Sharma',
-    'actorRole': 'Broker',
+    'actorRole': 'Agent',
     'request': input,
   };
   @override

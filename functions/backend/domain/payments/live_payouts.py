@@ -70,7 +70,7 @@ async def payout(service, ref):
             recipient = destination(await tx.get("tkLiveBeneficiaries/" + uid), uid)
             require(allocation(ref, order, latest) == (amount, refund)
                     and order["gatewayPaymentId"] == pid and order["route"] == target == recipient
-                    and not await money_paused(tx, uid), "Broker destination or visit changed.")
+                    and not await money_paused(tx, uid), "Property agent destination or visit changed.")
             tx.set(op_path, {**plan, "state": "sending", "startedAtMs": service.now()})
             return True
 

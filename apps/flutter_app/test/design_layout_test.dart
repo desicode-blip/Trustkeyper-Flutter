@@ -142,7 +142,7 @@ void main() {
             widget.properties.label == label &&
             widget.properties.selected == true,
       );
-      expect(selectedRole('Broker'), findsOneWidget);
+      expect(selectedRole('Property agent'), findsOneWidget);
       expect(
         tester.getTopLeft(find.widgetWithText(FilledButton, 'Continue')).dy,
         greaterThan(800),
@@ -150,7 +150,7 @@ void main() {
       await tester.tap(find.text('Property owner'));
       await tester.pumpAndSettle();
       expect(selectedRole('Property owner'), findsOneWidget);
-      expect(selectedRole('Broker'), findsNothing);
+      expect(selectedRole('Property agent'), findsNothing);
       await tester.tap(find.text('Tenant'));
       await tester.pumpAndSettle();
       expect(selectedRole('Tenant'), findsOneWidget);
@@ -158,7 +158,7 @@ void main() {
     },
   );
 
-  testWidgets('broker choices navigate to separate entry points', (
+  testWidgets('property agent choices navigate to separate entry points', (
     tester,
   ) async {
     final router = GoRouter(
@@ -202,7 +202,7 @@ void main() {
 
   for (final width in [440.0, 363.0, 320.0]) {
     testWidgets(
-      'broker navigation keeps complete labels on one line at ${width.toInt()}px',
+      'property agent navigation keeps complete labels on one line at ${width.toInt()}px',
       (tester) async {
         tester.view.physicalSize = Size(width, 800);
         tester.view.devicePixelRatio = 1;

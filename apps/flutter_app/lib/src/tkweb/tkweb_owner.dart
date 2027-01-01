@@ -59,7 +59,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
         nav.popUntil((r) => r.isFirst);
         setState(() {
           busy = false;
-          error = 'Use the phone number or email your broker sent this link to.';
+          error = 'Use the phone number or email your property agent sent this link to.';
         });
         return;
       }
@@ -101,7 +101,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
           TextSpan(
             children: [
               TextSpan(
-                text: widget.brokerName.isEmpty ? 'Your broker' : widget.brokerName,
+                text: widget.brokerName.isEmpty ? 'Your agent' : widget.brokerName,
                 style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.heading),
               ),
               TextSpan(
@@ -124,7 +124,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
         ]) ...[OnbRow(icon: icon, title: title, subtitle: sub, chevron: false), const SizedBox(height: 10)],
         const SizedBox(height: 4),
         const OnbBanner(
-          'Your flat number, phone and key details are only for your broker and TrustKeyper. Tenants never see them.',
+          'Your flat number, phone and key details are only for your property agent and TrustKeyper. Tenants never see them.',
           kind: 'ok',
           icon: Icons.lock_outline,
         ),
@@ -328,13 +328,14 @@ class TkwOwnerKeys extends StatefulWidget {
 class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
   static const choices = [
     ('Me', 'tk2-key-me'),
-    ('Another property broker', 'tk2-key-broker'),
+    ('Another property agent', 'tk2-key-broker'),
     ('Security', 'tk2-key-security'),
     ('Someone else', 'tk2-key-other'),
   ];
   late final Map<String, dynamic> a = TkwSession.instance.owner(widget.houseId);
   late String? who = switch (a['keys'] as String?) {
-    'Another broker' => 'Another property broker',
+    // Saved by older versions of this page.
+    'Another broker' || 'Another property broker' => 'Another property agent',
     final v => v,
   };
   late final name = TextEditingController(text: a['keyName'] as String? ?? '');
@@ -414,7 +415,7 @@ class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
     _ => [
       OnbTextField(
         label: switch (c) {
-          'Another property broker' => "Broker's name",
+          'Another property agent' => "Agent's name",
           'Security' => "Security guard's name",
           _ => 'Their name',
         },
@@ -578,7 +579,7 @@ class _TkwOwnerDoneState extends State<TkwOwnerDone> {
           icon: Icons.check,
           kind: 'ok',
           title: 'Thank you, ${TkwSession.instance.name.split(' ').first}!',
-          message: '${widget.brokerName.isEmpty ? 'Your broker' : widget.brokerName} can now share your house with tenants.'
+          message: '${widget.brokerName.isEmpty ? 'Your agent' : widget.brokerName} can now share your house with tenants.'
               '${Tk2Cloud.on ? '' : ' We message you on WhatsApp when someone books a visit.'}',
         ),
         const SizedBox(height: 24),
@@ -669,7 +670,7 @@ class _TkwOwnerDocsState extends State<TkwOwnerDocs> {
   @override
   Widget build(BuildContext context) => OnbPage(
     title: 'Documents',
-    subtitle: 'For the rent agreement. Only your broker and TrustKeyper see these.',
+    subtitle: 'For the rent agreement. Only your property agent and TrustKeyper see these.',
     onBack: () => Navigator.of(context).maybePop(),
     footer: [PrimaryButton(label: 'Send documents', icon: Icons.chevron_right, onPressed: _send)],
     children: [
@@ -705,13 +706,13 @@ String tkwSubmitError(Object e) {
   if (t.contains('photo-too-large')) return 'Each photo must be 10 MB or smaller. Go back to Photos and choose a smaller file.';
   if (t.contains('invalid-photo') || t.contains('invalid-format')) return 'Go back to Photos and choose a valid photo, such as a JPG or PNG.';
   if (t.contains('owner invite is required') || t.contains('unauthenticated')) {
-    return 'Open the original link and sign in with the phone number or email your broker invited.';
+    return 'Open the original link and sign in with the phone number or email your property agent invited.';
   }
   if (t.contains('network') || t.contains('unavailable') || t.contains('offline') || t.contains('retry-limit-exceeded')) {
     return 'Check your connection and tap Save and submit again.';
   }
   if (t.contains('unauthorized') || t.contains('permission-denied')) {
-    return 'We could not verify access. Open the original link with the invited account. If this continues, ask your broker to check the invitation.';
+    return 'We could not verify access. Open the original link with the invited account. If this continues, ask your property agent to check the invitation.';
   }
   if (t.contains('storage/')) return 'The photo upload failed. Tap Save and submit again. If this continues, contact TrustKeyper support.';
   return 'We could not save the house details. Tap Save and submit again.';

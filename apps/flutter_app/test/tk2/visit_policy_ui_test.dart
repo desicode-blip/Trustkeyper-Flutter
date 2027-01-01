@@ -62,7 +62,7 @@ void main() {
   );
 
   testWidgets(
-    'broker confirms the penalty and sees zero before entering the next code',
+    'property agent confirms the penalty and sees zero before entering the next code',
     (t) async {
       await t.binding.setSurfaceSize(const Size(360, 680));
       addTearDown(() => t.binding.setSurfaceSize(null));

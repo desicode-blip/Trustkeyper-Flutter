@@ -539,9 +539,9 @@ class _PayoutState extends State<BrokerPayoutCard>
         ? 'Enter your new account under the same legal name. Payouts and sending to house owners stop until Razorpay verifies the new account. For your safety, log in with your phone again just before changing it.'
         : switch (state) {
             'register' =>
-              'Enter your full name to set up your broker profile. Then add your bank.',
+              'Enter your full name to set up your property agent profile. Then add your bank.',
             'addRole' =>
-              'Add the broker role to your current account. Your existing roles stay available.',
+              'Add the property agent role to your current account. Your existing roles stay available.',
             'new' =>
               'Use your own bank account. The name must match your bank records.',
             _ => info.message,
@@ -645,7 +645,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                     Expanded(
                       child: Text(
                         stage == 1
-                            ? 'Broker profile'
+                            ? 'Agent profile'
                             : ready
                             ? 'Payouts verified'
                             : info.title,

@@ -277,7 +277,7 @@ async def test_individual_registration_without_pan_and_legacy_input_filtering(ap
 @pytest.mark.parametrize("status,field,reason,tip", [
     (400, "settlement_accounts[0].bank_account.code", "", "IFSC"),
     (400, "legal_info.pan", "", "individual registration"),
-    (400, "business_type", "", "individual broker"),
+    (400, "business_type", "", "individual property agent"),
     (400, "email", "", "email"),
     (422, "settlement_accounts[0].bank_account.beneficiary_name", "", "holder name"),
     (400, "other", "feature_not_enabled", "Route access"),

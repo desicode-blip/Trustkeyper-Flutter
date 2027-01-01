@@ -223,3 +223,7 @@ class FirebaseInspectionGateway implements InspectionGateway {
     updates.add(null);
   }
 }
+
+/// The word people read for a saved role code.
+String inspectionRoleLabel(Object? role) =>
+    role == 'broker' ? 'property agent' : '${role ?? ''}';

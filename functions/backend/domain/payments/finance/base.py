@@ -110,7 +110,7 @@ class FinanceBase:
             visit = record(await tx.get(f"tk2Visits/{visit_id}"))
             require(visit.get("brokerUid") == uid and visit.get("paymentMode") == "test"
                     and visit.get("paymentVersion") == 1 and visit.get("paymentStatus") == "captured",
-                    "Only the assigned broker can check this Test visit.", "permission-denied")
+                    "Only the assigned property agent can check this Test visit.", "permission-denied")
             amount = visit.get("brokerEntitlementPaise", 0)
 
             def result(state):

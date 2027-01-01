@@ -98,7 +98,7 @@ Future<AgreementDraft?> loadBrokerCompletedDocumentDraft(String id) async {
   final data = snapshot.data();
   if (data == null) return null;
   if (data['brokerUid'] != uid) {
-    throw const DocumentFailure('This agreement belongs to another broker.');
+    throw const DocumentFailure('This agreement belongs to another property agent.');
   }
   if (![
     'draft',

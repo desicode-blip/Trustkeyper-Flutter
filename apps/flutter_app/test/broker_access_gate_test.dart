@@ -31,7 +31,7 @@ void main() {
 
   void profile(String approval) => profiles.add(
     BrokerProfile(
-      displayName: 'Broker',
+      displayName: 'Agent',
       email: '',
       phone: '',
       approvalStatus: approval,
@@ -63,7 +63,7 @@ void main() {
           Builder(
             builder: (context) {
               mounted++;
-              return const Text('Broker desk');
+              return const Text('Agent desk');
             },
           ),
         ),
@@ -73,7 +73,7 @@ void main() {
   }
 
   String bankOf(WidgetTester tester) =>
-      BrokerAccess.of(tester.element(find.text('Broker desk')))!.bank['state']
+      BrokerAccess.of(tester.element(find.text('Agent desk')))!.bank['state']
           as String;
 
   testWidgets('the paused screen waits while this phone deletes the account', (
@@ -97,13 +97,13 @@ void main() {
     pause();
     await tester.pump();
     await tester.pump();
-    expect(find.text('Broker desk'), findsOneWidget);
+    expect(find.text('Agent desk'), findsOneWidget);
     // Anyone else's pause still closes the desk.
     deletingAccountUid = 'someone else';
     pause();
     await tester.pump();
     await tester.pump();
-    expect(find.text('Broker desk'), findsNothing);
+    expect(find.text('Agent desk'), findsNothing);
   });
 
   testWidgets('a pending bank is watched until Razorpay verifies it', (
@@ -124,7 +124,7 @@ void main() {
           },
           signOut: () async {},
           openBank: (_, _) async {},
-          child: const Text('Broker desk'),
+          child: const Text('Agent desk'),
         ),
       ),
     );
@@ -139,7 +139,7 @@ void main() {
     expect(checks, 1);
   });
 
-  test('every mobile broker path is inside the protected navigator', () {
+  test('every mobile property agent path is inside the protected navigator', () {
     final routes = appRouter.configuration.routes;
     final shell = routes.whereType<ShellRoute>().single;
     expect(
@@ -173,34 +173,34 @@ void main() {
         status = () async => {'state': bank};
         profile(approval);
         await tester.pumpAndSettle();
-        expect(find.text('Broker desk'), findsOneWidget);
+        expect(find.text('Agent desk'), findsOneWidget);
         await BrokerAccess.of(
-          tester.element(find.text('Broker desk')),
+          tester.element(find.text('Agent desk')),
         )!.refresh();
         await tester.pumpAndSettle();
         expect(bankOf(tester), bank);
-        expect(find.text('Unlock your broker account'), findsNothing);
+        expect(find.text('Unlock your agent account'), findsNothing);
       }
     }
     expect(mounted, 1, reason: 'the workspace is never torn down');
   });
 
-  testWidgets('a rejected or paused broker is kept out and can sign out', (
+  testWidgets('a rejected or paused property agent is kept out and can sign out', (
     tester,
   ) async {
     await start(tester);
     profile('approved');
     await tester.pumpAndSettle();
-    expect(find.text('Broker desk'), findsOneWidget);
+    expect(find.text('Agent desk'), findsOneWidget);
     profile('rejected');
     await tester.pumpAndSettle();
-    expect(find.text('Broker desk'), findsNothing);
+    expect(find.text('Agent desk'), findsNothing);
     expect(find.byType(AccountPausedScreen), findsOneWidget);
     profile('approved');
     await tester.pumpAndSettle();
     profiles.add(
       const BrokerProfile(
-        displayName: 'Broker',
+        displayName: 'Agent',
         email: '',
         phone: '',
         approvalStatus: 'approved',
@@ -211,7 +211,7 @@ void main() {
     expect(find.byType(AccountPausedScreen), findsOneWidget);
   });
 
-  testWidgets('a tenant login does not reach broker screens', (tester) async {
+  testWidgets('a tenant login does not reach property agent screens', (tester) async {
     await start(tester);
     profiles.add(
       const BrokerProfile(
@@ -242,7 +242,7 @@ void main() {
     await tester.pump();
     reply.complete({'state': 'verified'});
     await tester.pumpAndSettle();
-    expect(find.text('Broker desk'), findsNothing);
+    expect(find.text('Agent desk'), findsNothing);
   });
 
   testWidgets('a lost connection keeps a verified bank and the open desk', (
@@ -255,7 +255,7 @@ void main() {
     status = () async => throw Exception('offline');
     profiles.addError(Exception('offline'));
     await tester.pumpAndSettle();
-    await BrokerAccess.of(tester.element(find.text('Broker desk')))!.refresh();
+    await BrokerAccess.of(tester.element(find.text('Agent desk')))!.refresh();
     await tester.pumpAndSettle();
     expect(checks, 2);
     expect(bankOf(tester), 'verified');
@@ -269,6 +269,6 @@ void main() {
     await tester.pump();
     profile('pending');
     await tester.pumpAndSettle();
-    expect(find.text('Broker desk'), findsOneWidget);
+    expect(find.text('Agent desk'), findsOneWidget);
   });
 }

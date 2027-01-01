@@ -45,7 +45,7 @@ void main() {
     return opened;
   }
 
-  testWidgets('authorised broker is sent to the Rental Desk', (tester) async {
+  testWidgets('authorised property agent is sent to the Rental Desk', (tester) async {
     final opened = await pump(tester, _Gateway(true));
     expect(opened.single.toString(), rentalDeskUrl);
     expect(find.text('Taking you to the Rental Desk...'), findsOneWidget);
@@ -57,7 +57,7 @@ void main() {
       final opened = await pump(tester, _Gateway(false));
       expect(opened, isEmpty);
       expect(
-        find.text('You are not authorised as a broker yet'),
+        find.text('You are not authorised as a property agent yet'),
         findsOneWidget,
       );
       expect(find.textContaining('+91 8088516875'), findsWidgets);

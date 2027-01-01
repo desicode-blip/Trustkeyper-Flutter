@@ -578,7 +578,7 @@ def createInspectionService(_arg7=UNDEFINED, *_extra):
                     )
                     else _v41
                 ),
-                "Only the linked broker can add official evidence before the report is frozen.",
+                "Only the linked property agent can add official evidence before the report is frozen.",
                 "permission-denied",
             )
             call(
@@ -1024,7 +1024,7 @@ def createInspectionService(_arg7=UNDEFINED, *_extra):
                         )
                         else _v68
                     ),
-                    "Only the linked broker can take official move-in evidence.",
+                    "Only the linked property agent can take official move-in evidence.",
                     "permission-denied",
                 )
                 tenancy = await resolve(

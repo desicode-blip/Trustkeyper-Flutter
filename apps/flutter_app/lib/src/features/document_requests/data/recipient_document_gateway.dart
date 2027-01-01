@@ -201,7 +201,7 @@ class FirebaseRecipientDocumentGateway
     });
     if (auth.currentUser?.uid != uid || result['status'] != 'added') {
       throw const DocumentFailure(
-        'The broker has not received a confirmed submission. Retry sending.',
+        'The property agent has not received a confirmed submission. Retry sending.',
       );
     }
     progress(1);

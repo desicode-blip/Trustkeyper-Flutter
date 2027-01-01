@@ -1769,7 +1769,7 @@ def createMoveOutService(_arg27=UNDEFINED, *_extra):
                 call(
                     requireValue,
                     get(current, "broker", False),
-                    "Only the approved linked broker can record the physical handover.",
+                    "Only the approved linked property agent can record the physical handover.",
                     "permission-denied",
                 )
                 call(

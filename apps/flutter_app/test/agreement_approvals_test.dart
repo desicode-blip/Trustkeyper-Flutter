@@ -304,7 +304,7 @@ void main() {
     },
   );
   testWidgets(
-    'broker status list reflects actual replies and keeps incomplete review blocked',
+    'property agent status list reflects actual replies and keeps incomplete review blocked',
     (tester) async {
       final repository = TestBrokerApprovals();
       addTearDown(repository.controller.close);

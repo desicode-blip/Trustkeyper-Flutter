@@ -203,7 +203,7 @@ def createAgreementRenewalService(_arg4=UNDEFINED, *_extra):
                     )
                     else _v20
                 ),
-                "Only this home's approved broker can renew it.",
+                "Only this home's approved property agent can renew it.",
                 "permission-denied",
             )
             call(
@@ -350,7 +350,7 @@ def createAgreementRenewalService(_arg4=UNDEFINED, *_extra):
                     )
                     else _v29
                 ),
-                "This broker no longer manages the home.",
+                "This property agent no longer manages the home.",
                 "permission-denied",
             )
             call(

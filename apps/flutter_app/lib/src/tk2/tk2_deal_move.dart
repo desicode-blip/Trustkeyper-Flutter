@@ -306,7 +306,7 @@ class _DealCheckState extends State<DealCheck> {
     final keys = d.handover['keys'] as int? ?? 0;
     return OnbPage(
       title: 'Check the house',
-      subtitle: 'Look at each thing with the broker',
+      subtitle: 'Look at each thing with the property agent',
       onBack: () => Navigator.of(context).maybePop(),
       footer: [PrimaryButton(label: 'All checked', icon: Icons.check, onPressed: _done)],
       children: [
@@ -392,7 +392,7 @@ class DealRecord extends StatelessWidget {
             OnbBanner(
               'Change waiting for approval: ${edit['text']} '
               '(${[
-                for (final r in [DealRole.tenant, DealRole.owner]) '${Tk2Deal.who(r)} ${deal.editOk(r) ? 'said yes' : 'has not replied'}',
+                for (final r in [DealRole.tenant, DealRole.owner]) '${Tk2Deal.whoLabel(r)} ${deal.editOk(r) ? 'said yes' : 'has not replied'}',
               ].join(', ')})',
               kind: 'wait',
               icon: Icons.hourglass_top,
@@ -469,7 +469,7 @@ class DealEditApprove extends StatelessWidget {
     final meters = Map<String, dynamic>.from(e['meters'] as Map? ?? const {});
     return OnbPage(
       title: 'Approve a change',
-      subtitle: 'The broker changed the handover record',
+      subtitle: 'The property agent changed the handover record',
       onBack: () => Navigator.of(context).maybePop(),
       footer: [
         PrimaryButton(
@@ -491,7 +491,7 @@ class DealEditApprove extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        dealText('The record changes only when both the owner and the tenant say yes. If this is not right, call the broker.'),
+        dealText('The record changes only when both the owner and the tenant say yes. If this is not right, call the property agent.'),
       ],
     );
   }
@@ -540,7 +540,7 @@ class _DealRaiseState extends State<DealRaise> {
     title: 'Report something broken',
     subtitle: '${widget.deal.repairDaysLeft(DateTime.now())} days left in your 7 days',
     onBack: () => Navigator.of(context).maybePop(),
-    footer: [PrimaryButton(label: 'Send to the broker', icon: Icons.chevron_right, onPressed: _send)],
+    footer: [PrimaryButton(label: 'Send to the agent', icon: Icons.chevron_right, onPressed: _send)],
     children: [
       OnbTextField(
         label: 'What is broken?',
@@ -566,7 +566,7 @@ class _DealRaiseState extends State<DealRaise> {
         },
       ),
       const SizedBox(height: 6),
-      const OnbBanner('The broker checks it and tells you how long the fix takes. The owner pays for old problems.', kind: 'info', icon: Icons.info_outline),
+      const OnbBanner('The property agent checks it and tells you how long the fix takes. The owner pays for old problems.', kind: 'info', icon: Icons.info_outline),
     ],
   );
 }
@@ -691,7 +691,7 @@ class _DealRepairState extends State<DealRepair> {
         !await onbConfirm(
           context,
           title: 'Do not fix this?',
-          message: 'The request is closed. The tenant and the broker are told.',
+          message: 'The request is closed. The tenant and the property agent are told.',
           yes: 'Close the request',
           danger: true,
         )) {
@@ -752,7 +752,7 @@ class _DealRepairState extends State<DealRepair> {
                   context,
                   DealPay(
                     title: 'Pay for the repair',
-                    intro: 'The broker got this fixed and paid for it. This pays them back the exact amount.',
+                    intro: 'The property agent got this fixed and paid for it. This pays them back the exact amount.',
                     lines: [(r.text, r.amount)],
                     onPaid: () {
                       d.o['rep'] = _sub(d.o, 'rep')..[id] = {...r.answer, 'paid': true, 'at': DateTime.now().millisecondsSinceEpoch};
@@ -829,7 +829,7 @@ class _DealRepairState extends State<DealRepair> {
           OnbBanner(
             role == DealRole.broker
                 ? 'You marked this as not the owner\'s to fix. The owner and the tenant talk here to agree.'
-                : 'The broker says this may not be the owner\'s to fix. Talk here to agree who pays.',
+                : 'The property agent says this may not be the owner\'s to fix. Talk here to agree who pays.',
             kind: 'need',
             icon: Icons.forum_outlined,
           ),
@@ -850,7 +850,7 @@ class _DealRepairState extends State<DealRepair> {
         ],
         if (mine && r.taskKey == 'approve') ...[
           const SizedBox(height: 12),
-          dealText('Old problems and things that came with the house are yours to fix. The broker gets it done and you pay the exact amount after.'),
+          dealText('Old problems and things that came with the house are yours to fix. The property agent gets it done and you pay the exact amount after.'),
         ],
         if (mine && r.taskKey == 'fixed') ...[
           dealHeading('Finished work'),
@@ -906,7 +906,7 @@ class _DealRepairState extends State<DealRepair> {
           if (role != DealRole.broker)
             const Padding(
               padding: EdgeInsets.only(top: 6),
-              child: Text('The broker can read this.', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+              child: Text('The property agent can read this.', style: TextStyle(fontSize: 13, color: AppColors.muted)),
             ),
         ],
       ],
@@ -1157,7 +1157,7 @@ class _StepEditState extends State<_StepEdit> {
         children: [
           for (final w in ['broker', 'tenant', 'owner'])
             ChoiceChip(
-              label: Text(w == 'broker' ? 'Me (broker)' : 'The $w'),
+              label: Text(w == 'broker' ? 'Me (agent)' : 'The $w'),
               selected: who == w,
               showCheckmark: false,
               selectedColor: AppColors.primarySoft,
@@ -1169,7 +1169,7 @@ class _StepEditState extends State<_StepEdit> {
       if (widget.kind == 'email') ...[
         const SizedBox(height: 12),
         const OnbBanner(
-          'We add the tenant names, the flat and the move-in date. The broker, owner and tenant are in CC.',
+          'We add the tenant names, the flat and the move-in date. The property agent, owner and tenant are in CC.',
           kind: 'info',
           icon: Icons.info_outline,
         ),
@@ -1210,7 +1210,7 @@ class DealSociety extends StatelessWidget {
                 icon: s.done ? Icons.check : _kindIcon(s.kind),
                 tone: s.done ? 'ok' : (s == next ? (s.who == role ? 'need' : 'wait') : 'mute'),
                 title: '${s.index + 1}. ${s.title}',
-                subtitle: s.done ? 'Done' : (s == next ? (s.who == role ? 'Your turn' : 'Waiting for the ${Tk2Deal.who(s.who)}') : 'After the step before it'),
+                subtitle: s.done ? 'Done' : (s == next ? (s.who == role ? 'Your turn' : 'Waiting for the ${Tk2Deal.whoLabel(s.who)}') : 'After the step before it'),
                 onTap: () => dealPush(context, DealSocietyStep(store: store, deal: deal, role: role, index: s.index)),
               ),
             ),
@@ -1309,13 +1309,13 @@ class _DealSocietyStepState extends State<DealSocietyStep> {
           const OnbBanner('Done', kind: 'ok', icon: Icons.check_circle_outline)
         else if (!myTurn)
           OnbBanner(
-            s.who == widget.role ? 'This opens after the step before it.' : 'Waiting for the ${Tk2Deal.who(s.who)}.',
+            s.who == widget.role ? 'This opens after the step before it.' : 'Waiting for the ${Tk2Deal.whoLabel(s.who)}.',
             kind: 'wait',
             icon: Icons.hourglass_top,
           ),
         const SizedBox(height: 12),
         if (s.kind == 'email') ...[
-          OnbCard(child: Column(children: [OnbKeyValue('To', s.to), const OnbKeyValue('CC', 'Broker, owner and tenant', last: true)])),
+          OnbCard(child: Column(children: [OnbKeyValue('To', s.to), const OnbKeyValue('CC', 'Agent, owner and tenant', last: true)])),
           const SizedBox(height: 12),
           OnbCard(
             padding: const EdgeInsets.all(14),

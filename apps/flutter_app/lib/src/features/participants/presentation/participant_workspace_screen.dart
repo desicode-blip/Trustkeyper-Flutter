@@ -195,7 +195,7 @@ class _ParticipantWorkspaceScreenState
         failures.contains('agreements')) {
       _explain(
         'Home not linked',
-        'No linked records yet. Ask your broker to link your verified account before reporting a problem.',
+        'No linked records yet. Ask your property agent to link your verified account before reporting a problem.',
       );
       return;
     }
@@ -430,7 +430,7 @@ class _ParticipantWorkspaceScreenState
         state
       else if (agreements.isEmpty)
         _empty(
-          'No linked records yet. Your broker or team needs to link your verified account and home.',
+          'No linked records yet. Your property agent or team needs to link your verified account and home.',
         )
       else ...[
         if (!owner && widget.tenantSetup != null)
@@ -576,10 +576,10 @@ class _ParticipantWorkspaceScreenState
                 _WorkspaceRow(
                   icon: Icons.folder_outlined,
                   title: 'My documents',
-                  subtitle: 'Use the private link your broker sent',
+                  subtitle: 'Use the private link your property agent sent',
                   onTap: () => _explain(
                     'Your private documents',
-                    'Open your broker’s document link to upload or replace the requested paper. For privacy, unrelated papers are not shown on this account.',
+                    'Open your property agent’s document link to upload or replace the requested paper. For privacy, unrelated papers are not shown on this account.',
                   ),
                 ),
                 const Divider(height: 16),
@@ -629,7 +629,7 @@ class _ParticipantWorkspaceScreenState
       if (state != null)
         state
       else if (agreements.isEmpty)
-        _empty('No linked records yet. Ask your broker to add your property.')
+        _empty('No linked records yet. Ask your property agent to add your property.')
       else
         for (final agreement in agreements)
           Padding(

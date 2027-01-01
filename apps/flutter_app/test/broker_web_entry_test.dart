@@ -22,7 +22,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Brokers use the TrustKeyper app'), findsOneWidget);
+      expect(find.text('Property agents use the TrustKeyper app'), findsOneWidget);
       await tester.tap(find.text('Get it on Google Play'));
       await tester.pumpAndSettle();
       expect(links.single.toString(), brokerPlayStoreUrl);

@@ -441,7 +441,7 @@ async def _fn18(*_extra):
 
 call(
     test,
-    "rejects unsigned sessions, other brokers, unapproved brokers and stale revisions",
+    "rejects unsigned sessions, other property agents, unapproved agents and stale revisions",
     _fn18,
 )
 

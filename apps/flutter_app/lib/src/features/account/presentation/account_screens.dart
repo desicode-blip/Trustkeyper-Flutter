@@ -381,7 +381,7 @@ class AccountProfilePanel extends StatelessWidget {
               radius: 36,
               backgroundColor: AppColors.primarySoft,
               child: Text(
-                initial.isEmpty ? role[0].toUpperCase() : initial,
+                initial.isEmpty ? (role == 'broker' ? 'P' : role[0].toUpperCase()) : initial,
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
@@ -410,7 +410,7 @@ class AccountProfilePanel extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${role[0].toUpperCase()}${role.substring(1)}',
+                    role == 'broker' ? 'Property agent' : '${role[0].toUpperCase()}${role.substring(1)}',
                     style: const TextStyle(
                       color: AppColors.muted,
                       fontSize: 14,
@@ -431,7 +431,7 @@ class AccountProfilePanel extends StatelessWidget {
             onManagerSupport,
           ),
         if (onSwitchRole != null)
-          row('person', 'Switch role', 'Broker, owner or tenant', onSwitchRole),
+          row('person', 'Switch role', 'Agent, owner or tenant', onSwitchRole),
         row(
           'person',
           'My details',

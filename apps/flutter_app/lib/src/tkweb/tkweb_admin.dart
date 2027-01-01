@@ -145,7 +145,7 @@ class _OldTools extends StatelessWidget {
                 TextButton.icon(
                   onPressed: () => context.go('/admin'),
                   icon: const Icon(Icons.arrow_back, color: Colors.white),
-                  label: const Text('Back to brokers', style: TextStyle(color: Colors.white, fontSize: 16)),
+                  label: const Text('Back to agents', style: TextStyle(color: Colors.white, fontSize: 16)),
                 ),
               ],
             ),

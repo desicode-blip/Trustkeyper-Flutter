@@ -404,7 +404,7 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
                     Text(
                       current == null
                           ? 'Could not open your account. Check your internet.'
-                          : 'This login is not set up as a broker.',
+                          : 'This login is not set up as a property agent.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
