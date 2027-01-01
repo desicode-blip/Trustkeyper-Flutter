@@ -23,7 +23,7 @@
     "_readme": "Where the cards on /login lead. The card for the agent app always leads to /get-app.",
     "rentalDesk": "https://rentaldesk.trustkeyper.com",
     "tenant": "/visits#my-visits",
-    "homeowner": "https://trustkeyper.web.app/#/login",
+    "homeowner": "https://trustkeyper.web.app/#/login?as=owner",
     "office": "https://trustkeyper-tk2-staging.web.app/#admin"
   },
   "agentApp": {
