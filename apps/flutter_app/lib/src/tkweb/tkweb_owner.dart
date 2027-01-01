@@ -21,7 +21,8 @@ Route<void> _route(Widget page) => MaterialPageRoute<void>(builder: (_) => page)
 
 /// Owner opens the broker's invite (WhatsApp link): what we ask, then sign up.
 class TkwOwnerInvite extends StatefulWidget {
-  const TkwOwnerInvite({required this.brokerName, required this.houseName, this.inviteId, super.key});
+  const TkwOwnerInvite({required this.brokerName, required this.houseName, this.inviteId, this.papersOnly = false, super.key});
+  final bool papersOnly;
   final String brokerName;
   final String houseName;
   final String? inviteId;
@@ -127,7 +128,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Add your house', style: Theme.of(context).textTheme.displaySmall),
+        Text(widget.papersOnly ? 'Send your documents' : 'Add your house', style: Theme.of(context).textTheme.displaySmall),
         const SizedBox(height: 8),
         Text.rich(
           TextSpan(
@@ -137,7 +138,9 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
                 style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.heading),
               ),
               TextSpan(
-                text: widget.houseName.isEmpty
+                text: widget.papersOnly
+                    ? ' asked you for the documents of your house. We need them for the rent agreement.'
+                    : widget.houseName.isEmpty
                     ? ' asked you to add your house on TrustKeyper. It takes about 5 minutes.'
                     : ' asked you to add ${widget.houseName} on TrustKeyper. It takes about 5 minutes.',
               ),
@@ -152,14 +155,22 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
           const OnbBanner('Your documents were received.', kind: 'ok', icon: Icons.check_circle_outline),
         ],
         const SizedBox(height: 18),
-        for (final (icon, title, sub) in const [
+        for (final (icon, title, sub) in widget.papersOnly ? const [
+          (Icons.badge_outlined, 'Aadhaar card', 'Front and back, for every owner'),
+          (Icons.home_work_outlined, 'Ownership proof', "First page with the owner's name"),
+          (Icons.account_balance_outlined, 'Bank details for the rent', 'A cancelled cheque or passbook page'),
+        ] : const [
           (Icons.home_work_outlined, 'About the house', 'Address, rooms, size, furnishing'),
           (Icons.currency_rupee, 'Rent and who can rent', 'Rent, deposit, tenants, pets'),
           (Icons.event_available_outlined, 'Visits and photos', 'When people can come and see it'),
           (Icons.key_outlined, 'Keys', 'Who has them, for visits'),
         ]) ...[OnbRow(icon: icon, title: title, subtitle: sub, chevron: false), const SizedBox(height: 10)],
         const SizedBox(height: 4),
-        const OnbBanner(
+        widget.papersOnly ? const OnbBanner(
+          'Only your property agent and TrustKeyper see these.',
+          kind: 'ok',
+          icon: Icons.lock_outline,
+        ) : const OnbBanner(
           'Your flat number, phone and key details are only for your property agent and TrustKeyper. Tenants never see them.',
           kind: 'ok',
           icon: Icons.lock_outline,
@@ -744,7 +755,7 @@ class _TkwOwnerDocsState extends State<TkwOwnerDocs> {
       subtitle: 'For the rent agreement. Only your property agent and TrustKeyper see these.',
       onBack: () => Navigator.of(context).maybePop(),
       footer: [
-        if (error != null) OnbBanner(error!, kind: 'need', icon: Icons.error_outline),
+        if (error != null) ...[OnbBanner(error!, kind: 'need', icon: Icons.error_outline), const SizedBox(height: 12)],
         PrimaryButton(label: 'Send documents', icon: Icons.chevron_right, loading: sending, onPressed: sending ? null : _send),
       ],
       children: [

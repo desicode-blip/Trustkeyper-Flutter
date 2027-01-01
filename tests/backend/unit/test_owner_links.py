@@ -50,7 +50,10 @@ async def test_the_link_hides_the_broker_and_the_record_holds_it():
     assert any(row.get("action") == "broker.ownerLink" for row in store.rows.values())
     again = await desk(store).create(AUTH, ASK)
     assert again == {**made, "again": True}
-    assert (await desk(store).create(AUTH, {**ASK, "ask": "papers"}))["inviteId"] != invite
+    papers = await desk(store).create(AUTH, {**ASK, "ask": "papers"})
+    assert papers["inviteId"] != invite
+    pack = papers["link"].rsplit("-", 1)[1]
+    assert json.loads(base64.b32decode(pack.upper() + "=" * (-len(pack) % 8)))["ak"] == "papers"
 
 
 @pytest.mark.asyncio

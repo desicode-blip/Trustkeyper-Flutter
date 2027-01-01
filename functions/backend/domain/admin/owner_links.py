@@ -33,9 +33,10 @@ def recipient_of(value):
     return phone
 
 
-def link_of(site, invite_id, name, recipient):
-    """The app's own link (tk2OwnerLink): name and contact fill the owner's login."""
-    who = json.dumps({"yn": name, "yc": recipient}, ensure_ascii=False, separators=(",", ":"))
+def link_of(site, invite_id, name, recipient, ask):
+    """The app's own link (tk2OwnerLink): name and contact fill the owner's login.
+    `ak` only picks the words on the first page; the record decides what is asked."""
+    who = json.dumps({"yn": name, "yc": recipient, **({"ak": ask} if ask != "house" else {})}, ensure_ascii=False, separators=(",", ":"))
     pack = base64.b32encode(who.encode()).decode().rstrip("=").lower()
     return f"{site}#i-{invite_id}-{pack}"
 
@@ -72,7 +73,7 @@ class OwnerLinks(AdminPortal):
         same = next((row for row in await self.store.owner_invites(uid, recipient)
                      if text(row.get("houseName")) == home and row.get("ask", "house") == ask), None)
         invite_id = same["id"] if same else "".join(secrets.choice(LETTERS) for _ in range(20))
-        link = link_of(self.site, invite_id, name, recipient)
+        link = link_of(self.site, invite_id, name, recipient, ask)
         if same:
             return {"inviteId": invite_id, "link": link, "again": True}
 

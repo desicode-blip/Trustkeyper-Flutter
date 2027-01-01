@@ -87,7 +87,7 @@ How it fits together:
 | `tk2Brokers/{uid}` | Name, phone, default token, contacts, account details | That broker | That broker |
 | `tk2Listings/{id}` | **Public** listing = `tk2PublicPayload` + `brokerUid`, `ownerUid`, `inviteId`, `active`, `ph` (photo URLs) | Anyone, by id (no listing all) | Broker; the owner who added it |
 | `tk2Private/{id}` | Full listing: door no., owner name and phone, keys, note, off-market reason, `ownerAnswers` | Broker; that owner | Broker; that owner |
-| `tk2Invites/{id}` | "Send link to owner": broker, house name, owner name; then `ownerUid`, `listingId` | Broker and verified recipient | Broker creates; the intended owner claims once |
+| `tk2Invites/{id}` | "Send link to owner": broker, house name, owner name; then `ownerUid`, `listingId`, `papers` (file paths), `papersAt`. `startedBy` when the office made it | Broker and verified recipient | Broker, or the office through `tk2AdminOwnerLink`; the intended owner claims once, then saves `papers` |
 | `tk2Visits/{id}` | Visit: listing, broker, tenant, time, fee, status, gate pass | Broker and tenant of the visit | Tenant books; status changes are limited, see rules |
 | `tk2Visits/{id}/secret/code` | 4-digit visit code | **Tenant only** | Tenant, once |
 | `tk2Trips/{tenantUid}_{listingId}` | Tenant journey answers (step, liked, details) | Tenant; that broker | Tenant |
@@ -98,6 +98,8 @@ checks the user and the invite within its two-document limit. The owner obtains
 download URLs for the public listing, then saves the listing, private answers
 and invite binding in one Firestore batch. Direct SDK reads require the owner
 or broker and directory listing is denied.
+`tk2/owners/{inviteId}/…` holds the owner's private papers (Change 128). They go through `tk2Uploads`
+and `tk2FinalizeFile`; only the invite's owner can add them.
 `tk2/visits/{id}/…` holds the gate pass (broker uploads; broker and tenant
 read). `tk2/people/{uid}/…` holds private documents (owner only; not wired yet).
 

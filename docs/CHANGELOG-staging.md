@@ -2299,3 +2299,18 @@ Asked by Aman: "Add house", "+ Add" and "Add a managed house" all did the same j
 - The repeated "My Properties" heading and its long text are gone; the count is on the switch. The empty page is one card with three short lines and icons (`_NoManagedHouses`).
 - Managed house cards are white; before, their own shadow made them look grey. The switch uses the app's blue, on both tabs. "Properties" stays on one line on small phones with large letters.
 - No data, server or payment change. Test: `test/tk2/tk2_manage_test.dart`.
+
+## Change 128 – Owner sign-up link, tied to the property agent
+Date: 2027-01-01 · Branch: `claude/project-thread-1yl54l`, on top of `claude/project-thread-xizp5x`, not on staging yet, nothing deployed
+
+Asked by Aman: when we ask an owner for details, send a link to our app where they create an account, connected in the background to the broker whose customer they are.
+
+- Extends the "Send link to owner" link. Format: `<site>#i-<20 random characters>-<name and contact>`. There is no broker code in it: the broker is `tk2Invites/{id}.brokerUid`, and only the invited phone or email can claim the link, after an OTP.
+- The office can make the link for a broker: callable `tk2AdminOwnerLink` (`{uid, ownerName, houseName, recipient, ask}`; `ask` is `house` or `papers`). The same request returns the same link. Audit logged. No admin button yet.
+- Owner papers are now really stored. Before, the page said "received" but saved nothing. Private files in `tk2/owners/{inviteId}/`, readable by that broker and that owner only (the office needs a server function for this, not built yet); paths in the invite's `papers`.
+- Papers: Aadhaar front and back per owner (back not needed with a PDF), ownership proof (new), bank details, old agreement (optional). The owner can open the link again later to send them.
+- A new house from the owner shows the papers already sent, in the "Confidential · only for you" panel.
+- The broker's owner email ends with what to reply with if the link does not work. Visible text says "property agent".
+- Deleting the broker's account also deletes these files.
+- Release needs Firestore rules, Storage rules, functions (`tk2AdminOwnerLink`, `tk2FinalizeFile`, account deletion) and the web page. Order: functions, rules, web.
+- Tests: `tests/backend/unit/test_owner_links.py`, `test/tk2/tk2_owner_link_test.dart`, `rules-test/tk2.test.mjs`, and one run in a browser against local emulators.
