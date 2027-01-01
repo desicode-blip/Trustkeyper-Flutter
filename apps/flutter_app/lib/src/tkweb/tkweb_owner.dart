@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -49,6 +51,7 @@ class _TkwOwnerInviteState extends State<TkwOwnerInvite> {
       });
       try {
         final result = await Tk2Store.instance.sync!.claimInvite(id, TkwSession.instance.name);
+        unawaited(Tk2Cloud.addOwnerRole());
         brokerName = result.brokerName;
         // House already sent, or the broker only needs papers: no house form.
         if (result.listingId.isNotEmpty || result.papersOnly) {

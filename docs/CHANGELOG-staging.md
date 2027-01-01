@@ -2366,3 +2366,11 @@ Asked by Aman after filling the owner link on a phone.
 - The check before sharing happens once, for a house that came from an owner (`Tk2Listing.fromOwner`, `reviewed`). After that, and for every other house, it is just "Share".
 - Release needs: functions `tk2OwnerHouseAlert` and `tk2SendReminders`, an Apple push key in Firebase (missing in both projects), the owner web page, and a new phone build. No rules change.
 - Tests: `test/tk2/tk2_owner_share_test.dart`, `tests/backend/unit/test_reminders.py`. App 719 pass, 31 known picture failures on Linux; backend 1067 pass. Real push and a real phone not tried.
+
+## Change 133 – Owner link: fixes before the live release
+Date: 2027-01-01 · Branch: `claude/project-thread-1yl54l`, on top of `claude/project-thread-xizp5x`, nothing deployed
+
+- Opening an owner link also adds the owner role to an account that was saved as an agent (`Tk2Cloud.addOwnerRole`, existing function `addAccountRole`). The link works even if this fails.
+- The owner no longer sees "Get a link to upload photos": its photos only reach an agent's own list.
+- "Only you see the flat number" was not true for an owner. It now says "Tenants never see the flat number."
+- Checked in a browser against local emulators: email code sign-up, then a full house with photo and keys. The public listing has no flat number and no owner contact.

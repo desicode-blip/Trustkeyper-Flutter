@@ -357,6 +357,14 @@ class Tk2Cloud {
 
   static String _name() => '${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}${Random().nextInt(1 << 20).toRadixString(36)}';
 
+  /// Someone who first signed up as an agent also gets the owner side once they
+  /// open an owner link. Not needed for the link itself, so errors are ignored.
+  static Future<void> addOwnerRole() async {
+    try {
+      await FirebaseFunctions.instanceFor(app: _production, region: _region).httpsCallable('addAccountRole').call<Object?>({'role': 'owner'});
+    } catch (_) {}
+  }
+
   /// The confirm-visit check runs on the server (only the tenant can read the
   /// code). Returns null when done, else 'wrong' or 'window'.
   static Future<String?> confirmVisit(String visitId, String code) async {

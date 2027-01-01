@@ -841,7 +841,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
             SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Only you see the flat number. Tenants never do.',
+                'Tenants never see the flat number.',
                 style: TextStyle(fontSize: 13.5, color: AppColors.success),
               ),
             ),

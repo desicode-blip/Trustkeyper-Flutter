@@ -613,15 +613,18 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
     ),
     const SizedBox(height: 14),
     Tk2PhotoGrid(listing: l, photos: photos, onAdd: photos.length < 10 ? _addPhotos : null, onChanged: (next) => setState(() => photos = next)),
-    const SizedBox(height: 14),
-    tk2SheetRow(
-      key: const ValueKey('photo-link'),
-      leading: const Icon(Icons.link_rounded, size: 28, color: AppColors.primaryDark),
-      title: 'Get a link to upload photos',
-      sub: 'For you on another phone, the owner, or anyone at the house',
-      trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
-      onTap: () => _sharePhotoLink(l),
-    ),
+    // The link's photos come to the agent's own list, so an owner can't use it.
+    if (!widget.ownerMode) ...[
+      const SizedBox(height: 14),
+      tk2SheetRow(
+        key: const ValueKey('photo-link'),
+        leading: const Icon(Icons.link_rounded, size: 28, color: AppColors.primaryDark),
+        title: 'Get a link to upload photos',
+        sub: 'For you on another phone, the owner, or anyone at the house',
+        trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+        onTap: () => _sharePhotoLink(l),
+      ),
+    ],
   ];
 
   /// "Upload photos for this property": a link anyone can open to add photos.
