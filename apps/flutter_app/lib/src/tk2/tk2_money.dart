@@ -185,7 +185,7 @@ Tk2Txn _gatewayVisit(Tk2Store store, Tk2Visit v) {
         ('Razorpay fee including tax', v.gatewayFeePaise!),
       if (!pilot && (v.commissionPaise ?? 0) > 0)
         (v.grossPolicy ? 'TrustKeyper before costs' : 'TrustKeyper commission', v.commissionPaise!),
-      if (allocation > 0 || v.penaltyVisit) ('Broker test allocation · not a payout', allocation),
+      if (allocation > 0 || v.penaltyVisit) ('Property agent test allocation · not a payout', allocation),
       if (v.refundAmountPaise > 0) ('Refund ${v.refundStatus}', v.refundAmountPaise),
       if (!v.grossPolicy && v.refundAmountPaise > 0 && amount != v.refundAmountPaise) ('Platform retention · test', amount - v.refundAmountPaise),
     ],

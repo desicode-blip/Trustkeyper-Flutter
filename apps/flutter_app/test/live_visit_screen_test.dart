@@ -100,7 +100,7 @@ void main() {
   }
 
   testWidgets(
-    'broker sees a booked visit without a creation form and enters the tenant code',
+    'property agent sees a booked visit without a creation form and enters the tenant code',
     (tester) async {
       final fake = VisitFake()..state = '';
       await start(tester, fake);

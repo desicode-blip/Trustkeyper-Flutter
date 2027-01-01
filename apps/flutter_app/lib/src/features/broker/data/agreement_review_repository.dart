@@ -64,7 +64,7 @@ class FirebaseAgreementReviewRepository implements AgreementReviewRepository {
       throw ReviewFailure(switch (error.code) {
         'aborted' => 'This draft changed. Reopen it before requesting review.',
         'permission-denied' =>
-          'Only the approved broker can submit this private draft.',
+          'Only the approved property agent can submit this private draft.',
         'unauthenticated' => 'Your session expired. Log in again.',
         'not-found' ||
         'unimplemented' => 'The Firebase review service is not deployed yet.',

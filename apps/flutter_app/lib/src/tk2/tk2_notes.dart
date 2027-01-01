@@ -66,7 +66,7 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
         kind: 'money',
         at: verifiedAt,
         title: 'Payout bank verified',
-        body: 'Your bank account is ready to receive broker payouts. Open Payments to view your bank.',
+        body: 'Your bank account is ready to receive property agent payouts. Open Payments to view your bank.',
         icon: Icons.account_balance_outlined,
         tone: 'ok',
       ),
@@ -94,7 +94,7 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
     }
     if (v.upcoming && v.underReview) {
       out.add(Tk2Note(id: 'absence:${v.id}', kind: 'visits', at: v.endedAt,
-        title: 'Broker no-show under review',
+        title: 'Agent no-show under review',
         body: '$name reported a missed visit at $where. Code confirmation is paused. A confirmed report means a full refund and one free visit.',
         icon: Icons.schedule, tone: 'need', visitId: v.id));
       continue;

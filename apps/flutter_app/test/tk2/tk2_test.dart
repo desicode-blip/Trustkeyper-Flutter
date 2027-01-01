@@ -126,7 +126,7 @@ void main() {
       expect(Tk2Listing.fromJson(some.toJson()).brokerage, 30000);
     });
 
-    test('visit hours: 7 am – 11 pm by default; outside the broker hours is closed', () {
+    test('visit hours: 7 am – 11 pm by default; outside the property agent hours is closed', () {
       final l = Tk2Listing.example;
       expect(Tk2Listing.visitHours.first, 7);
       expect(Tk2Listing.visitHours.last, 23);
@@ -324,7 +324,7 @@ void main() {
       expect(allowed.containsAll(doc.keys), isTrue, reason: '${doc.keys.toSet().difference(allowed)}');
     });
 
-    test('owner-added house: owner name, number and keys fill the broker block; the broker\'s own entries win', () {
+    test('owner-added house: owner name, number and keys fill the property agent block; the agent\'s own entries win', () {
       final answers = {
         'keys': 'Security',
         'keyName': 'Ramu',
@@ -343,7 +343,7 @@ void main() {
       expect(tk2WithOwnerAnswers(Tk2Listing.example.copyWith(ownerPhone: ''), {'ownerContact': 'a@b.co'}).ownerPhone, '');
     });
 
-    test('token: broker default fills new properties; each property can differ; link carries it', () async {
+    test('token: property agent default fills new properties; each property can differ; link carries it', () async {
       final store = Tk2Store.forTest();
       await store.load();
       expect((store.defaultToken, store.tokenSet), (15000, false));
@@ -520,7 +520,7 @@ void main() {
     });
   });
 
-  testWidgets('welcome → example home → customer books → broker gets paid', (tester) async {
+  testWidgets('welcome → example home → customer books → property agent gets paid', (tester) async {
     tester.view.physicalSize = const Size(1800, 2532); // test font is wider than Roboto (4 tabs)
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);

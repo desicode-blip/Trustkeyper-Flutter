@@ -86,7 +86,7 @@ class VisitPaymentRepository {
         (amount == null ||
             (amount != 0 &&
                 (amount < 1000 || amount > 50000 || amount % 100 != 0)))) {
-      throw const DocumentFailure('Check the visit fee with the broker.');
+      throw const DocumentFailure('Check the visit fee with the property agent.');
     }
     final uid = _identity();
     final key = _key(uid, listingId);

@@ -53,7 +53,7 @@ class _UnfinishedDraftsScreenState extends State<UnfinishedDraftsScreen> {
           padding: const EdgeInsets.all(20),
           children: [
             const Text(
-              'Progress is private to your broker account. A complete agreement is saved only after reviewing every required term.',
+              'Progress is private to your property agent account. A complete agreement is saved only after reviewing every required term.',
             ),
             const SizedBox(height: 16),
             for (final entry in snapshot.data!)

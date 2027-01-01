@@ -131,7 +131,7 @@ def createTk2Service(_arg9=UNDEFINED, *_extra):
                 )
             if getattr(tx, "requires_live_bank", False) is True:
                 if not await broker_approved(tx, uid, await tx.get("users/" + uid)):
-                    raise Tk2Error("permission-denied", "Complete broker and bank verification in Payments.")
+                    raise Tk2Error("permission-denied", "Complete property agent and bank verification in Payments.")
             nowMs = call(now)
             if truth(binary("===", get(visit, "status", False), "done")):
                 return obj({"result": "done"})

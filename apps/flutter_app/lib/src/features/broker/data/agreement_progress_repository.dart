@@ -194,7 +194,7 @@ class FirebaseAgreementProgressRepository
   AgreementProgress _decode(String id, Map<String, dynamic> data, String uid) {
     _session(uid);
     if (data['brokerUid'] != uid) {
-      throw const DraftFailure('This progress belongs to another broker.');
+      throw const DraftFailure('This progress belongs to another property agent.');
     }
     try {
       final progress = AgreementProgress.fromMap(id, data);
@@ -241,7 +241,7 @@ class FirebaseAgreementProgressRepository
     final version = await persistence.save(uid, progress.draft.id, (previous) {
       _session(uid);
       if (previous != null && previous['brokerUid'] != uid) {
-        throw const DraftFailure('This progress belongs to another broker.');
+        throw const DraftFailure('This progress belongs to another property agent.');
       }
       if ((previous?['version'] ?? 0) != progress.version) {
         throw const DraftFailure(

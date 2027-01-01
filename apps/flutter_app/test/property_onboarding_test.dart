@@ -216,7 +216,7 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('agreement stage: read full agreement, call team, owner and broker', (tester) async {
+  testWidgets('agreement stage: read full agreement, call team, owner and property agent', (tester) async {
     final store = PropertyOnboardingStore.instance;
     await store.load();
     final item = await store.create(ownerName: 'Ravi Kumar', channel: 'email', contact: 'ravi@example.com');
@@ -576,7 +576,7 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('waiting for papers: broker can add collaboration details now', (tester) async {
+  testWidgets('waiting for papers: property agent can add collaboration details now', (tester) async {
     final store = PropertyOnboardingStore.instance;
     await store.load();
     final item = await store.create(ownerName: 'Ravi Kumar', channel: 'email', contact: 'ravi@example.com');
@@ -654,7 +654,7 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  test('TrustKeyper or the broker signs as the manager', () async {
+  test('TrustKeyper or the property agent signs as the manager', () async {
     final store = PropertyOnboardingStore.instance;
     await store.load();
     final item = await store.create(ownerName: 'Ravi Kumar', channel: 'email', contact: 'ravi@example.com');

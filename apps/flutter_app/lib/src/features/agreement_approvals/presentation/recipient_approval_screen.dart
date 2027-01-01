@@ -121,7 +121,7 @@ class _RecipientApprovalScreenState extends State<RecipientApprovalScreen> {
     try {
       if (!RegExp(r'^[a-f0-9]{64}\.[\w-]{43}$').hasMatch(widget.token)) {
         throw const DocumentFailure(
-          'This link is incomplete. Ask the broker for a new link.',
+          'This link is incomplete. Ask the property agent for a new link.',
         );
       }
       final service =
@@ -185,7 +185,7 @@ class _RecipientApprovalScreenState extends State<RecipientApprovalScreen> {
     if (!result.verified) {
       await gateway!.signOut();
       throw const DocumentFailure(
-        'This phone is not on this link. Use the number ending shown above, or ask the broker to correct it.',
+        'This phone is not on this link. Use the number ending shown above, or ask the property agent to correct it.',
       );
     }
     result.draft;

@@ -1415,7 +1415,7 @@ class _MoveInScreenState extends State<MoveInScreen> {
             ),
           ),
           _note(
-            'Tell this code only to your broker after checking the keys. Valid until ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}. Requesting another code invalidates the old one.',
+            'Tell this code only to your property agent after checking the keys. Valid until ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}. Requesting another code invalidates the old one.',
           ),
         ],
       ] else

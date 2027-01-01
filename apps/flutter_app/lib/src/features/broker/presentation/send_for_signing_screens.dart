@@ -107,7 +107,7 @@ Future<void> pickWhoSigns(BuildContext context, PropertyOnboarding item) async {
               const Text('The owners sign first. The manager signs last.', style: TextStyle(fontSize: 16, height: 23 / 16, color: AppColors.muted)),
               const SizedBox(height: 16),
               tile('trustkeyper', 'TrustKeyper signs', 'Our signatory signs for TrustKeyper (Paravent). Use this when TrustKeyper manages the house.'),
-              tile('me', 'I sign', 'You sign as the broker, for your own business.'),
+              tile('me', 'I sign', 'You sign as the property agent, for your own business.'),
             ],
           ),
         ),
@@ -138,7 +138,7 @@ class ManagerSignRow extends StatelessWidget {
               Text.rich(
                 TextSpan(children: [
                   TextSpan(text: tk ? 'TrustKeyper' : 'You'),
-                  TextSpan(text: tk ? ' · Manager' : ' · Broker', style: const TextStyle(fontWeight: FontWeight.w400, color: AppColors.muted, fontSize: 14)),
+                  TextSpan(text: tk ? ' · Manager' : ' · Agent', style: const TextStyle(fontWeight: FontWeight.w400, color: AppColors.muted, fontSize: 14)),
                 ]),
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.heading),
               ),

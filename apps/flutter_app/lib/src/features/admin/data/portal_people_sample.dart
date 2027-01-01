@@ -13,7 +13,7 @@ mixin _SamplePeople {
   static const _day = 86400000;
 
   static const _tenantSteps = [
-    'Added by a broker',
+    'Added by an agent',
     'Filled own details',
     'Booked a visit',
     'Visited a home',

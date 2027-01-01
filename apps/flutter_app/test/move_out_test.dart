@@ -169,7 +169,7 @@ void main() {
     },
   );
   testWidgets(
-    'tenant key code requires explicit count confirmation; wrong broker code never completes',
+    'tenant key code requires explicit count confirmation; wrong property agent code never completes',
     (tester) async {
       final fixture = OfflineMoveOutFixture(role: 'tenant');
       await open(tester, fixture, page: 'keys');

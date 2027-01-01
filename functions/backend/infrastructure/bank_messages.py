@@ -35,7 +35,7 @@ async def deliver(channel, address, event):
             "from": "TrustKeyper <noreply@trustkeyper.com>", "to": [address],
             "subject": "Your TrustKeyper payout bank is verified",
             "text": ("Your bank account has been verified and added as your payout beneficiary. "
-                     "You can now receive broker payouts. Open Payments in TrustKeyper to see its status. "
+                     "You can now receive property agent payouts. Open Payments in TrustKeyper to see its status. "
                      "If you did not request this, contact TrustKeyper support immediately. "
                      "Never share an OTP or bank details by email."),
         }

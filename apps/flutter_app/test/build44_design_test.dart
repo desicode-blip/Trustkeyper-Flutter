@@ -46,7 +46,7 @@ void main() {
     });
   }
   for (final size in [const Size(440, 956), const Size(1440, 900)]) {
-    testWidgets('broker web handoff at ${size.width}', (tester) async {
+    testWidgets('property agent web handoff at ${size.width}', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);

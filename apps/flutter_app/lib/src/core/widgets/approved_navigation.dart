@@ -61,7 +61,7 @@ class ApprovedBrokerNavigation extends StatelessWidget {
                 selected: selected,
                 enabled: !disabled,
                 hint: disabled
-                    ? "Locked until broker and bank verification"
+                    ? "Locked until property agent and bank verification"
                     : null,
                 button: true,
                 child: Material(

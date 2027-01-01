@@ -43,9 +43,9 @@ extension _Brokers on _Portal {
         'Signing up',
         'Paused',
         'No bank',
-      ], 'Search brokers'),
+      ], 'Search agents'),
       () => _quiet('${rows.length} of ${d.brokers.length}'),
-      if (rows.isEmpty) () => const Text('No brokers found'),
+      if (rows.isEmpty) () => const Text('No agents found'),
       for (final b in rows)
         () => _line(
           leading: _avatar(b.name),
@@ -290,7 +290,7 @@ extension _Brokers on _Portal {
     return [
       ..._accountCards(p.account, name: _name(b.name), city: b.city),
       () => _card([
-        _title('Broker type'),
+        _title('Agent type'),
         _wrap([
           for (final kind in ['staff', 'outside'])
             _button(
@@ -332,7 +332,7 @@ extension _Brokers on _Portal {
         : (paused ? 'Allow new bookings' : 'Stop new bookings');
     final effect = money
         ? (paused
-              ? 'Money can go to this broker again.'
+              ? 'Money can go to this agent again.'
               : 'Money to ${_name(b.name)} will wait. Bookings stay as they are.')
         : (paused
               ? 'Customers can book visits again.'

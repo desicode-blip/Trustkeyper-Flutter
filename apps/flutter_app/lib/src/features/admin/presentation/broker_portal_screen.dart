@@ -49,7 +49,7 @@ abstract final class _At {
 
 const _menu = [
   'Home',
-  'Brokers',
+  'Agents',
   'Tenants',
   'Owners',
   'Homes',
@@ -250,7 +250,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
           uid = null;
           page = null;
           receipt = null;
-          tell('Broker no longer listed');
+          tell('Agent no longer listed');
         }
         if (receipt != null && paymentRow == null) {
           receipt = null;
@@ -262,7 +262,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
       if ((uid != null || person != null) &&
           e is FirebaseFunctionsException &&
           e.code == 'not-found') {
-        tell(uid != null ? 'Broker no longer listed' : 'No longer listed');
+        tell(uid != null ? 'Agent no longer listed' : 'No longer listed');
         go(uid != null ? _At.brokers : section);
         return;
       }

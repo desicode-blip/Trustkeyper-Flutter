@@ -143,7 +143,7 @@ class AccountDesk(AdminPortal):
     async def decide(self, admin, uid, fields, action, detail):
         async def save(tx):
             user, _, _ = await self.known(tx, uid)
-            require("broker" in (user.get("roles") or []), "Only a broker account needs approval.", "failed-precondition")
+            require("broker" in (user.get("roles") or []), "Only an agent account needs approval.", "failed-precondition")
             tx.update(f"users/{uid}", {**fields, "updatedAtMs": self.now()})
             self.audit(tx, admin, action, f"users/{uid}", uid, detail)
         await self.store.transaction(save)

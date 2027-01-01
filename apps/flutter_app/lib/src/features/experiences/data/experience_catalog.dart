@@ -46,12 +46,12 @@ abstract final class ExperienceCatalog {
           subtitle: 'Everything requiring the TrustKeyper team today.',
           icon: Icons.dashboard_outlined,
           items: [
-            '3 broker approvals',
+            '3 agent approvals',
             '2 documents need another upload',
             '1 failed payout',
             '4 photo checks to review',
           ],
-          choices: ['Broker approvals', 'Agreements', 'Payouts', 'Repairs'],
+          choices: ['Agent approvals', 'Agreements', 'Payouts', 'Repairs'],
           action: 'Open queue',
         ),
         JourneyStep(
@@ -98,7 +98,7 @@ abstract final class ExperienceCatalog {
       id: 'broker-new-agreement',
       page: 3,
       title: 'New agreement',
-      audience: 'Broker',
+      audience: 'Agent',
       description: 'Property, owners, documents, rooms and agreement type.',
       icon: Icons.note_add_outlined,
       steps: [],
@@ -107,7 +107,7 @@ abstract final class ExperienceCatalog {
       id: 'owner-bank-send-link',
       page: 4,
       title: 'Owner bank, UPI and secure link',
-      audience: 'Broker',
+      audience: 'Agent',
       description: 'Validate payout details and send owner upload links.',
       icon: Icons.account_balance_outlined,
       steps: [
@@ -165,7 +165,7 @@ abstract final class ExperienceCatalog {
       id: 'tenant-details-brokerage',
       page: 5,
       title: 'Tenants, agreement details and brokerage',
-      audience: 'Broker',
+      audience: 'Agent',
       description: 'Tenant KYC, money, dates, notice and brokerage split.',
       icon: Icons.groups_outlined,
       steps: [
@@ -228,7 +228,7 @@ abstract final class ExperienceCatalog {
       id: 'review-edit-send',
       page: 6,
       title: 'Review, edit and send',
-      audience: 'Broker',
+      audience: 'Agent',
       description: 'Review all details, resolve errors and send secure links.',
       icon: Icons.fact_check_outlined,
       steps: [
@@ -285,7 +285,7 @@ abstract final class ExperienceCatalog {
       id: 'signing-move-in',
       page: 7,
       title: 'Signing and move-in',
-      audience: 'Broker',
+      audience: 'Agent',
       description: 'Stamp paper, signing, deposit, photos, meters and keys.',
       icon: Icons.key_outlined,
       steps: [
@@ -337,7 +337,7 @@ abstract final class ExperienceCatalog {
       id: 'renew-sign-only',
       page: 8,
       title: 'Renew or only get it signed',
-      audience: 'Broker',
+      audience: 'Agent',
       description:
           'Renew an existing agreement or upload an outside agreement.',
       icon: Icons.autorenew_rounded,
@@ -394,12 +394,12 @@ abstract final class ExperienceCatalog {
       id: 'broker-records-payments-profile',
       page: 9,
       title: 'Agreements, records, payments and profile',
-      audience: 'Broker',
-      description: 'The complete five-tab broker workspace.',
+      audience: 'Agent',
+      description: 'The complete five-tab property agent workspace.',
       icon: Icons.space_dashboard_outlined,
       steps: [
         JourneyStep(
-          title: 'Broker workspace',
+          title: 'Agent workspace',
           subtitle:
               'Open every agreement, person, property and payment record.',
           icon: Icons.space_dashboard_outlined,
@@ -519,7 +519,7 @@ abstract final class ExperienceCatalog {
         ),
         JourneyStep(
           title: 'Owner action saved',
-          subtitle: 'The tenant, broker and team can see the update.',
+          subtitle: 'The tenant, property agent and team can see the update.',
           icon: Icons.task_alt_rounded,
           tone: JourneyTone.success,
           action: 'Done',
@@ -580,7 +580,7 @@ abstract final class ExperienceCatalog {
     ExperienceDefinition(
       id: 'archive-broker-steps',
       page: 13,
-      title: 'Discarded broker steps',
+      title: 'Discarded agent steps',
       audience: 'Archive',
       description: 'Older artboards retained only for design history.',
       icon: Icons.archive_outlined,
@@ -648,7 +648,7 @@ abstract final class ExperienceCatalog {
       id: 'move-out',
       page: 16,
       title: 'Move-out',
-      audience: 'Tenant, owner, broker & admin',
+      audience: 'Tenant, owner, property agent & admin',
       description: 'Notice, inspection, deductions, dispute and refund.',
       icon: Icons.logout_rounded,
       steps: [
@@ -668,7 +668,7 @@ abstract final class ExperienceCatalog {
         ),
         JourneyStep(
           title: 'Book the inspection',
-          subtitle: 'Tenant, owner and broker will see the slot.',
+          subtitle: 'Tenant, owner and property agent will see the slot.',
           icon: Icons.calendar_month_outlined,
           choices: ['10 am – 12 pm', '2 pm – 4 pm', '5 pm – 7 pm'],
           action: 'Book inspection',
@@ -765,7 +765,7 @@ abstract final class ExperienceCatalog {
       id: 'late-rent',
       page: 18,
       title: 'Late rent',
-      audience: 'Tenant, owner, broker & admin',
+      audience: 'Tenant, owner, property agent & admin',
       description: 'Reminders, partial payment, calls, notices and more time.',
       icon: Icons.warning_amber_rounded,
       steps: [
@@ -797,7 +797,7 @@ abstract final class ExperienceCatalog {
         ),
         JourneyStep(
           title: 'What did the tenant say?',
-          subtitle: 'Saving this stops the broker’s daily call alert.',
+          subtitle: 'Saving this stops the property agent’s daily call alert.',
           icon: Icons.phone_in_talk_outlined,
           choices: [
             'Will pay today',
@@ -820,7 +820,7 @@ abstract final class ExperienceCatalog {
         ),
         JourneyStep(
           title: 'New date shared',
-          subtitle: 'Tenant, owner, broker and team can see the extension.',
+          subtitle: 'Tenant, owner, property agent and team can see the extension.',
           icon: Icons.task_alt_rounded,
           tone: JourneyTone.success,
           action: 'Done',

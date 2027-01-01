@@ -387,7 +387,7 @@ async def _fn16(*_extra):
 
 call(
     test,
-    "invalid tokens are disabled; paused brokers and stale devices receive no push but keep inbox",
+    "invalid tokens are disabled; paused property agents and stale devices receive no push but keep inbox",
     _fn16,
 )
 

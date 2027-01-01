@@ -43,3 +43,7 @@
 - Preserve unrelated local changes. Use `docs/handoff-status.md`,
   `docs/product-requirements-coverage.md` and verified code/dashboard evidence;
   historical build notes do not establish current product acceptance.
+
+## Wording
+
+In everything people read, say **property agent** (or **agent** where space is tight), never "broker". Code names, role codes, database fields, error codes and web addresses stay `broker`. "Brokerage" stays as the name of the fee.

@@ -205,7 +205,7 @@ void main() {
     expect(find.textContaining('No money moves'), findsOneWidget);
   });
 
-  test('broker greeting always comes from the persisted profile name', () {
+  test('property agent greeting always comes from the persisted profile name', () {
     const profile = BrokerProfile(
       displayName: 'Ajay Bhatnagar',
       email: 'ajay@trustkeyper.com',
@@ -240,7 +240,7 @@ void main() {
     expect(find.text('Preview all approved journeys'), findsNothing);
   });
 
-  testWidgets('first-time broker sees their real name and empty data', (
+  testWidgets('first-time property agent sees their real name and empty data', (
     tester,
   ) async {
     final repository = _FakeBrokerRepository();
@@ -370,10 +370,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1 broker approvals'), findsOneWidget);
+    expect(find.text('1 agent approvals'), findsOneWidget);
     expect(find.textContaining('Rahul'), findsNothing);
 
-    await tester.tap(find.text('Brokers'));
+    await tester.tap(find.text('Agents'));
     await tester.pumpAndSettle();
     expect(find.text('Ajay Bhatnagar'), findsOneWidget);
     expect(find.text('Priya Sharma'), findsNothing);

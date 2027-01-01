@@ -235,7 +235,7 @@ extension _Accounts on _Portal {
     else
       () => _card([
         _strong('No login yet'),
-        const Text('This person is only in the broker’s list.'),
+        const Text('This person is only in the agent’s list.'),
       ]),
     for (final r in h.records)
       () => _card([
@@ -252,7 +252,7 @@ extension _Accounts on _Portal {
   Future<void> _editTenant(TenantRecord r) async {
     final changes = await _form(
       'Edit tenant',
-      'The change also shows on the broker’s phone.',
+      'The change also shows on the agent’s phone.',
       [
         (key: 'name', label: 'Name', value: r.name, type: TextInputType.name),
         (

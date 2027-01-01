@@ -283,7 +283,7 @@ class _TenantSetupScreenState extends State<TenantSetupScreen> {
                 ? 'Not your home?'
                 : 'Something is wrong?',
             correction == 'share'
-                ? 'Your broker and our team will check this change.'
+                ? 'Your property agent and our team will check this change.'
                 : 'Tell our team what needs correcting.',
           ),
           const SizedBox(height: 22),
@@ -353,7 +353,7 @@ class _TenantSetupScreenState extends State<TenantSetupScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Owner: ${current.owners.join(', ')} · Broker: ${current.brokerName}',
+                        'Owner: ${current.owners.join(', ')} · Property agent: ${current.brokerName}',
                         style: const TextStyle(
                           fontSize: 14,
                           color: AppColors.muted,

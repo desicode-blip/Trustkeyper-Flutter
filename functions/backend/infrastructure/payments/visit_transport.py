@@ -42,7 +42,7 @@ def registration_error(response):
         "code": "Check the IFSC with your bank.",
         "ifsc": "Check the IFSC with your bank.",
         "pan": "Ask TrustKeyper support to review the individual registration requirements.",
-        "business_type": "Ask TrustKeyper support to check individual broker registration.",
+        "business_type": "Ask TrustKeyper support to check individual property agent registration.",
     }
     if not field and "ifsc" in description:
         field = "ifsc"

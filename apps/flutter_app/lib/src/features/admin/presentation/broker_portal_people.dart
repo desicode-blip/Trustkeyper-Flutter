@@ -73,7 +73,7 @@ extension _People on _Portal {
         p.step,
         if (p.next.isNotEmpty && p.next != p.step) 'next: ${p.next}',
       ].where((s) => s.isNotEmpty).join(', '),
-      if (p.brokerName.isNotEmpty) 'Broker: ${p.brokerName}',
+      if (p.brokerName.isNotEmpty) 'Agent: ${p.brokerName}',
     ],
     marks: [
       if (p.paused) _bad('Paused'),
@@ -178,7 +178,7 @@ extension _People on _Portal {
         _wrap([
           for (final (i, id) in p.brokerUids.indexed)
             _button(
-              'Broker: ${_name(_find(id)?.name ?? p.brokerName.split(', ').elementAtOrNull(i) ?? '')}',
+              'Agent: ${_name(_find(id)?.name ?? p.brokerName.split(', ').elementAtOrNull(i) ?? '')}',
               _find(id) == null
                   ? null
                   : () => go(_At.brokers, broker: id, inside: true),
@@ -262,7 +262,7 @@ extension _People on _Portal {
           [
             _time(_ist(h.atMs)),
             const {
-                  'broker': 'Broker',
+                  'broker': 'Agent',
                   'customer': 'Tenant',
                   'owner': 'Owner',
                   'admin': 'Office',
@@ -335,7 +335,7 @@ extension _People on _Portal {
       [
         if (h.tenantName.isNotEmpty) 'Tenant: ${h.tenantName}',
         if (h.ownerName.isNotEmpty) 'Owner: ${h.ownerName}',
-        if (all) 'Broker: ${_name(h.brokerName)}',
+        if (all) 'Agent: ${_name(h.brokerName)}',
       ].join(' · '),
     ],
     marks: [_homeMark(h)],

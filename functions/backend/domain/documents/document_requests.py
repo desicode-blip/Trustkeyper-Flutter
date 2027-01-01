@@ -6,7 +6,7 @@ from backend.shared.compat import *
 
 def requireValue(value=UNDEFINED, message=UNDEFINED, code=UNDEFINED, *_extra):
     if message is UNDEFINED:
-        message = "This link is old or unavailable. Ask the broker for a new link."
+        message = "This link is old or unavailable. Ask the property agent for a new link."
     if code is UNDEFINED:
         code = "failed-precondition"
     if truth(unary("!", value)):
@@ -382,7 +382,7 @@ def createDocumentRequestService(_arg24=UNDEFINED, *_extra):
                 )
                 else _v31
             ),
-            "The broker cannot request documents right now.",
+            "The property agent cannot request documents right now.",
             "permission-denied",
         )
         call(
@@ -604,7 +604,7 @@ def createDocumentRequestService(_arg24=UNDEFINED, *_extra):
                             call(get(get(profile, "displayName", False), "trim", True))
                         )
                     )
-                    else "Your broker"
+                    else "Your agent"
                 )
             },
             {"address": call(get(get(draft, "propertyAddress", False), "trim", False))},
@@ -1256,7 +1256,7 @@ def createDocumentRequestService(_arg24=UNDEFINED, *_extra):
                         if truth(_v100 := record)
                         else _v100
                     ),
-                    "Only the requesting broker can do this.",
+                    "Only the requesting property agent can do this.",
                     "permission-denied",
                 )
                 current = await resolve(
@@ -1296,7 +1296,7 @@ def createDocumentRequestService(_arg24=UNDEFINED, *_extra):
                     chain_end(get(auth, "uid", True)),
                     get(record, "brokerUid", False),
                 ),
-                "Only the requesting broker can do this.",
+                "Only the requesting property agent can do this.",
                 "permission-denied",
             )
             call(
@@ -1617,7 +1617,7 @@ def createDocumentRequestService(_arg24=UNDEFINED, *_extra):
             call(
                 requireValue,
                 binary("!==", get(record, "status", False), "added"),
-                "This paper is already sent. The broker must request a replacement.",
+                "This paper is already sent. The property agent must request a replacement.",
             )
             call(
                 requireValue,

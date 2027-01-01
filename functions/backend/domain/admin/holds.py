@@ -1,6 +1,6 @@
 """Office switches for one broker, read inside the transaction they protect."""
 
-MONEY_PAUSED = "Money for this broker is paused by the TrustKeyper office."
+MONEY_PAUSED = "Money for this agent is paused by the TrustKeyper office."
 BOOKINGS_STOPPED = "This home is not taking visits right now."
 
 

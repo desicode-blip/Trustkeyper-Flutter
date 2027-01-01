@@ -152,7 +152,7 @@ def createTenantSetupService(_arg7=UNDEFINED, *_extra):
         call(
             requireValue,
             call(safeId, get(agreement, "brokerUid", False)),
-            "Your broker details need team review.",
+            "Your property agent details need team review.",
         )
         broker = await resolve(
             call(
@@ -253,7 +253,7 @@ def createTenantSetupService(_arg7=UNDEFINED, *_extra):
                 )
                 else _v23
             ),
-            "Your agreement needs a saved revision. Ask your broker to review it.",
+            "Your agreement needs a saved revision. Ask your property agent to review it.",
         )
 
         def _fn25(party=UNDEFINED, *_extra):
@@ -295,7 +295,7 @@ def createTenantSetupService(_arg7=UNDEFINED, *_extra):
                 )
                 else _v29
             ),
-            "The rent shares need correction by your broker before you confirm.",
+            "The rent shares need correction by your property agent before you confirm.",
         )
         key = (
             ""
@@ -405,7 +405,7 @@ def createTenantSetupService(_arg7=UNDEFINED, *_extra):
                             else call(clean, get(agreement, "brokerName", False))
                         )
                     )
-                    else "your broker"
+                    else "your agent"
                 )
             },
             {"tenants": call(get(tenants, "map", False), _fn36)},

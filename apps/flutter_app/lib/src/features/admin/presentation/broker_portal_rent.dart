@@ -114,7 +114,7 @@ extension _Rent on _Portal {
       ),
       () => _rentSummary(d.rents, key),
       () => _quiet(
-        'The broker marks rent in the app. It is not checked with a bank yet.',
+        'The agent marks rent in the app. It is not checked with a bank yet.',
       ),
       () => _filters(['All', ...states.keys], 'Search rent'),
       if (rows.isEmpty) () => const Text('No rent found for this month'),
@@ -124,7 +124,7 @@ extension _Rent on _Portal {
           title: _name(r.tenantName),
           details: [
             r.home,
-            'Broker: ${_name(r.brokerName)}',
+            'Agent: ${_name(r.brokerName)}',
             if (r.of(key)!.atMs > 0) 'Paid ${_day(r.of(key)!.atMs)}',
           ],
           marks: [
@@ -153,7 +153,7 @@ extension _Rent on _Portal {
     _quiet('${_name(r.tenantName)} (tenant) · ${_name(r.ownerName)} (owner)'),
     _quiet(
       r.brokerCollects
-          ? 'The broker collects the rent and sends it to the owner'
+          ? 'The agent collects the rent and sends it to the owner'
           : 'The tenant pays the owner directly',
     ),
     if (r.endsMs > 0) _quiet('Agreement ends ${_day(r.endsMs)}'),

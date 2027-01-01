@@ -557,7 +557,7 @@ class VisitPaymentService:
                 fail("failed-precondition", "Payment environment mismatch.")
             if uid == visit.get("brokerUid") and getattr(tx, "requires_live_bank", False) is True:
                 if not await broker_approved(tx, uid, await tx.get("users/" + uid)):
-                    fail("permission-denied", "Complete broker and bank verification in Payments.")
+                    fail("permission-denied", "Complete property agent and bank verification in Payments.")
             if visit.get("paymentVersion") != 1:
                 fail(
                     "failed-precondition",
@@ -581,7 +581,7 @@ class VisitPaymentService:
             report = {}
             if action == "reportBrokerAbsent":
                 if not gross or uid != visit["customerUid"] or now < visit["at"] + 900_000:
-                    fail("failed-precondition", "Only the tenant can report a missing broker after 15 minutes.")
+                    fail("failed-precondition", "Only the tenant can report a missing property agent after 15 minutes.")
                 if visit.get("brokerAbsence") == "reported":
                     return visit
                 if visit.get("brokerAbsence"):
@@ -604,7 +604,7 @@ class VisitPaymentService:
             elif visit.get("brokerAbsence") == "reported" and not (
                 uid == visit["brokerUid"] and action == "cancelled"
             ):
-                fail("failed-precondition", "A broker absence report is under review.")
+                fail("failed-precondition", "A property agent absence report is under review.")
             elif uid == visit["brokerUid"]:
                 status = data.get("status")
                 if visit.get("brokerAbsence") == "reported":

@@ -23,7 +23,7 @@ def approved(profile):
 
 async def eligible(tx, uid):
     require(approved(record(await tx.get("users/" + uid))) and not await money_paused(tx, uid),
-            "An approved, active broker profile is required for payouts.", "permission-denied")
+            "An approved, active property agent profile is required for payouts.", "permission-denied")
 
 
 def matches_phone(value, phone):
@@ -646,7 +646,7 @@ async def check_registration(service, uid, phone, *, created=None, operation=Non
             require(current.get("operation") == operation and current.get("changeId") == change_id
                     and current.get("state") in ("pending", "bank_pending")
                     and (not previous or current["state"] == "bank_pending") and matches_phone(profile.get("phone"), phone),
-                    "Broker registration changed during verification.")
+                    "Property agent registration changed during verification.")
         require(current.get("target") == target and current.get("state") in ("pending", "verified", "bank_pending")
                 and (not assigned or assigned.get("uid") == uid)
                 and not await tx.get("tkLiveBrokerReviews/" + uid),

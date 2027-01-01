@@ -34,25 +34,25 @@ extension _Commissions on _Portal {
         ]),
         _summaryRates(d.commissionDefaults),
         const Text(
-          'Visit rates are fixed. After the code, the broker earns 95% and TrustKeyper keeps 5% before costs. If the tenant cancels or misses the visit, 10% goes back, 50% goes to the broker and 40% stays with TrustKeyper. A broker cancellation gives a full refund and makes the next completed paid visit free for the broker.',
+          'Visit rates are fixed. After the code, the agent earns 95% and TrustKeyper keeps 5% before costs. If the tenant cancels or misses the visit, 10% goes back, 50% goes to the agent and 40% stays with TrustKeyper. An agent cancellation gives a full refund and makes the next completed paid visit free for the agent.',
         ),
         const Text(
-          'The broker can receive a share of TrustKeyper’s existing rent fee and consultancy fee. Owner proceeds, deposits, maintenance and repairs stay unchanged.',
+          'The agent can receive a share of TrustKeyper’s existing rent fee and consultancy fee. Owner proceeds, deposits, maintenance and repairs stay unchanged.',
         ),
         const Text('These editable rates apply only to new invoices.'),
         _button(
-          'Set for all brokers',
+          'Set for all agents',
           busy || d.commissionRevision == null ? null : () => _editRate(d),
           main: true,
         ),
       ]),
       if (partial)
         () => const Text(
-          'Some broker settings could not be loaded. Individual rates are hidden until all settings are available.',
+          'Some agent settings could not be loaded. Individual rates are hidden until all settings are available.',
         ),
       if (!partial) ...[
-        () => _filters(['All', 'Custom', 'Default'], 'Search brokers'),
-        if (rows.isEmpty) () => const Text('No brokers found'),
+        () => _filters(['All', 'Custom', 'Default'], 'Search agents'),
+        if (rows.isEmpty) () => const Text('No agents found'),
         for (final b in rows)
           () => _card([
             _wrap([
@@ -100,7 +100,7 @@ extension _Commissions on _Portal {
               reset || inputs.values.every((v) => _parseRate(v) != null);
           return AlertDialog(
             scrollable: true,
-            title: Text(all ? 'All brokers' : _name(b.name)),
+            title: Text(all ? 'All agents' : _name(b.name)),
             content: SizedBox(
               width: 510,
               child: Column(
@@ -126,9 +126,9 @@ extension _Commissions on _Portal {
                   else
                     for (final k in _sources.keys) ...[
                       if (k == 'brokerage')
-                        _title('TrustKeyper takes from broker'),
+                        _title('TrustKeyper takes from agent'),
                       if (k == 'rent')
-                        _title('Broker receives from TrustKeyper'),
+                        _title('Agent receives from TrustKeyper'),
                       const SizedBox(height: 14),
                       TextFormField(
                         key: ValueKey(k),
@@ -160,7 +160,7 @@ extension _Commissions on _Portal {
                   ),
                   if (all)
                     const Text(
-                      'This replaces every individual rate, including brokers outside this list. New brokers inherit these rates.',
+                      'This replaces every individual rate, including agents outside this list. New agents inherit these rates.',
                     ),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -229,6 +229,6 @@ Widget _preview(String source, int rate) {
       ? rate
       : 10000 - rate;
   return Text(
-    'Broker ${_cash(broker)}  ·  TrustKeyper ${_cash(10000 - broker)}',
+    'Agent ${_cash(broker)}  ·  TrustKeyper ${_cash(10000 - broker)}',
   );
 }

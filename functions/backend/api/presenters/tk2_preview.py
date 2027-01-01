@@ -152,7 +152,7 @@ def tk2PreviewTags(listing=UNDEFINED, url=UNDEFINED, *_extra):
                             else array(
                                 [
                                     (
-                                        '<meta property="og:description" content="Homes shared by your broker on TrustKeyper.">'
+                                        '<meta property="og:description" content="Homes shared by your property agent on TrustKeyper.">'
                                     )
                                 ]
                             )

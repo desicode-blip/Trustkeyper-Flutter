@@ -61,7 +61,7 @@ Future<DocumentFile> stampInspectionPhoto(
       final painter = TextPainter(
         text: TextSpan(
           text:
-              '${DateFormat('d MMM yyyy · h:mm a').format(date)}\n${grant['actorName']} (${grant['actorRole']})',
+              '${DateFormat('d MMM yyyy · h:mm a').format(date)}\n${grant['actorName']} (${inspectionRoleLabel(grant['actorRole'])})',
           style: const TextStyle(
             fontFamily: 'Roboto',
             fontSize: 27,
@@ -650,7 +650,7 @@ class _InspectionScreenState extends State<InspectionScreen> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                '${check['actorName']} · ${check['actorRole']}',
+                                '${check['actorName']} · ${inspectionRoleLabel(check['actorRole'])}',
                               ),
                               const SizedBox(height: 6),
                               Text(

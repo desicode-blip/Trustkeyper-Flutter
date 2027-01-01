@@ -51,7 +51,7 @@ void main() {
     expect(store.tenant(t.id)!.name, 'Ravi Kumar');
   });
 
-  testWidgets('broker: while waiting, details sit on top with the wait; cancel link opens the manual form', (tester) async {
+  testWidgets('property agent: while waiting, details sit on top with the wait; cancel link opens the manual form', (tester) async {
     bigScreen(tester);
     final store = Tk2Store.forTest();
     await store.load();
@@ -145,7 +145,7 @@ void main() {
     expect(find.text('Still looking'), findsOneWidget);
   });
 
-  testWidgets("tenant's web form: three screens like the broker's, name filled, number locked", (tester) async {
+  testWidgets("tenant's web form: three screens like the property agent's, name filled, number locked", (tester) async {
     // Tall enough that every screen fits without scrolling.
     tester.view.physicalSize = const Size(1200, 4800);
     tester.view.devicePixelRatio = 3;
