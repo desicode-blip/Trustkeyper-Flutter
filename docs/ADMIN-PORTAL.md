@@ -22,7 +22,7 @@ The page **Rent** (rent paid straight to owners, `tkRentAdmin…`) is described 
 
 ## Who can do what
 
-- Open it: `users/{uid}.roles` contains `admin` and `paused` is not true. If a phone is linked to the login, the phone code is required too.
+- Open it: `users/{uid}.roles` contains `admin` and `paused` is not true. Log in with email and password, or with Google. If a phone is linked, email and password also need the phone code; Google does not.
 - "Send again" and "Check": also needs `tk2FinanceOperators/{uid}` = `{enabled: true, mode: "test"}`, as every finance call does.
 - Every change, and every paper opened, is written to `adminAuditLogs`.
 
