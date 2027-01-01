@@ -1,0 +1,28 @@
+/* Sign up or log in page, Get the app page and 404 page (tkl- prefix). Colours as on the rest of the site. */
+.tkl { width: 100%; max-width: 920px; margin: 0 auto; padding: 56px 24px 72px; font-family: "General Sans", Roboto, system-ui, sans-serif; color: #243547; text-align: center; }
+.tkl h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.12; font-weight: 600; letter-spacing: -.8px; color: #0d1a48; }
+.tkl-sub { margin: 14px 0 0; font: 400 17px/1.5 Roboto, system-ui, sans-serif; color: #5b6b7f; }
+.tkl-list { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; text-align: left; }
+.tkl-list li { display: flex; }
+.tkl-card { flex: 1; display: flex; align-items: center; gap: 18px; padding: 24px; min-height: 120px; background: #fff; border: 1px solid #e3e9ff; border-radius: 24px; color: inherit; text-decoration: none; box-shadow: 0 4px 18px rgba(13,26,72,.06); transition: transform .2s, border-color .2s, box-shadow .2s; }
+.tkl-card:hover { transform: translateY(-2px); border-color: #48d08c; box-shadow: 0 12px 28px rgba(13,26,72,.1); }
+.tkl-card:focus-visible, .tkl-btn:focus-visible, .tkl-foot a:focus-visible { outline: 3px solid #305eff; outline-offset: 3px; }
+.tkl-card svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.tkl-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: #e6f8ef; color: #17794a; flex-shrink: 0; }
+.tkl-text { flex: 1; min-width: 0; }
+.tkl-text strong { display: block; font-size: 20px; line-height: 1.25; font-weight: 600; color: #0d1a48; }
+.tkl-text > span { display: block; margin-top: 4px; font: 400 15px/1.45 Roboto, system-ui, sans-serif; color: #5b6b7f; }
+.tkl-card .tkl-arrow { width: 20px; height: 20px; }
+.tkl-foot { margin: 44px 0 0; font: 400 13px/1 Roboto, system-ui, sans-serif; }
+.tkl-foot a { display: inline-block; padding: 12px; color: #66758a; text-decoration: none; }
+.tkl-foot a:hover { text-decoration: underline; }
+.tkl-404 { padding: 88px 24px 112px; }
+.tkl-code { margin: 0 0 12px; font-size: 20px; font-weight: 600; letter-spacing: 2px; color: #17794a; }
+.tkl-btn { display: inline-flex; align-items: center; min-height: 52px; margin-top: 32px; padding: 0 28px; border-radius: 999px; background: #243547; color: #fff; font-weight: 600; font-size: 16px; text-decoration: none; }
+@media (max-width: 767px) {
+  .tkl { padding: 32px 20px 48px; }
+  .tkl-list { grid-template-columns: 1fr; gap: 12px; margin-top: 28px; }
+  .tkl-card { padding: 16px; gap: 14px; min-height: 88px; border-radius: 20px; }
+  .tkl-icon { width: 48px; height: 48px; border-radius: 15px; }
+  .tkl-text strong { font-size: 18px; }
+}

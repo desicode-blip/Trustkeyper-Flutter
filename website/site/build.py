@@ -17,6 +17,8 @@ Tokens you can use in any src/*.html file:
   {{faq}}                Property Agent page FAQ, built from src/i18n/agent-page.json
   data-i18n="key"        an empty element gets the English text from src/i18n/agent-page.json;
                          the page's language switch swaps in Hindi / Telugu
+  {{link.rentalDesk}}    where a card on /login leads, from config "links"
+  {{appStoreLinks}}      store buttons on /get-app, from config "agentApp"
   {{> name}}             contents of src/_partials/name.html
 
 Folders:
@@ -60,6 +62,16 @@ TOKENS = {
     "offices": offices_html(),
     "visitFee": cfg.get("visitFee", ""),
 }
+
+TOKENS.update({f"link.{k}": html.escape(v) for k, v in cfg["links"].items() if not k.startswith("_")})
+
+# ---- Agent app: /get-app is published only once a store link is set; until then it is a 404 ----
+STORES = [("ios", "iPhone", "App Store"), ("android", "Android", "Google Play")]
+app_links = {k: cfg["agentApp"].get(k, "").strip() for k, _, _ in STORES}
+TOKENS["appStoreLinks"] = "".join(
+    f'<li><a class="tkl-card" data-store="{k}" href="{html.escape(app_links[k])}"><span class="tkl-text">'
+    f'<strong>{phone}</strong><span>Download from the {store}</span></span></a></li>'.replace("the Google", "Google")
+    for k, phone, store in STORES if app_links[k])
 
 # ---- Multi-language text (src/i18n/<page>.json) ----
 def agent_names(lang):
@@ -135,6 +147,8 @@ def build():
     for path in SRC.rglob("*"):
         rel = path.relative_to(SRC)
         if path.is_dir() or rel.parts[0] in ("_partials", "i18n"):
+            continue
+        if rel.parts[0] == "get-app" and not any(app_links.values()):
             continue
         if rel.parts[0] == "__agent_page__":
             rel = Path(agent["slug"], *rel.parts[1:])

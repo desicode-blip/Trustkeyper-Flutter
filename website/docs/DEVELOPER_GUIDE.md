@@ -176,6 +176,10 @@ cd website/site && python3 build.py
 ```
 Host `site/dist/` and add the rewrite from `api/firebase.hosting.example.json` so `/api/**` goes to the Cloud Run service `tk-web-api`. With Firebase Hosting, create a second hosting site (e.g. `trustkeyper-web`), point trustkeyper.com at it, and use a hosting target so the app's hosting entry is untouched.
 
+The live site is `trustkeyper-website` (project `trustkeyper`) and also holds `/visits/`, a separate Flutter build. Never publish `dist/` on its own: keep `/visits/` and the live hosting settings (see `docs/live-visit-release.md`).
+
+**When the property agent app reaches a store:** put its link in `agentApp` in `site.config.json`, rebuild and publish. `/get-app` changes from a 404 to the store; no page needs editing.
+
 ### 5.4 Firestore housekeeping
 - TTL policy on `web_otp`, field `expiresAt`.
 - Firestore rules: deny all client access to `web_otp`, `web_rate`, `web_leads` (only the server, via its service account, uses them; service accounts bypass rules).
