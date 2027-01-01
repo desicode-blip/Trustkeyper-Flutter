@@ -8,3 +8,5 @@ The owner page needs one read-only function and the `lib/main.dart` web build. N
 4. The homeowner button opens `https://trustkeyper.web.app/#/login?as=owner`.
 
 Never deploy `firebase.json` from the repo root to `trustkeyper`: it holds every function.
+
+Live since 1 Jan 2027, 7:32 PM IST: hosting version `713b7f6bbc5f633f` (undo `d80d5074c3fefa20`). The patch has one test updated since; the app code is the same. Known: the flag beside +91 can show as an empty box until the page redraws.

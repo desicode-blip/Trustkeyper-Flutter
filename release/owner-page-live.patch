@@ -4243,10 +4243,55 @@ index eb8c126..df4929d 100644
        final fixture = OfflineTenancyFixture(ready: true, active: true);
        fixture.data['today'] = '2026-11-08';
 diff --git a/apps/flutter_app/test/widget_test.dart b/apps/flutter_app/test/widget_test.dart
-index a67b84d..f579ea8 100644
+index a67b84d..0ee14fa 100644
 --- a/apps/flutter_app/test/widget_test.dart
 +++ b/apps/flutter_app/test/widget_test.dart
-@@ -217,7 +217,7 @@ void main() {
+@@ -120,7 +120,7 @@ void main() {
+     },
+   );
+ 
+-  testWidgets('auth selector uses one clipped surface without white seams', (
++  testWidgets('auth selector slides only its thumb between phone and email', (
+     tester,
+   ) async {
+     var selected = LoginMethod.phone;
+@@ -137,29 +137,17 @@ void main() {
+       ),
+     );
+ 
+-    final selector = tester.widget<Material>(
++    final selector = tester.widget<Container>(
+       find.byKey(const ValueKey('auth-method-selector')),
+     );
+-    expect(selector.clipBehavior, Clip.antiAlias);
+-    expect(selector.shape, isA<StadiumBorder>());
+-
+-    final selectedPhone = tester.widget<Ink>(
+-      find.byKey(const ValueKey('auth-method-phone')),
+-    );
+-    expect(
+-      (selectedPhone.decoration as BoxDecoration).color,
+-      AppColors.background,
+-    );
++    expect((selector.decoration as ShapeDecoration).shape, isA<StadiumBorder>());
++    AnimatedAlign thumb() => tester.widget<AnimatedAlign>(find.byType(AnimatedAlign));
++    expect(thumb().alignment, Alignment.centerLeft);
+ 
+     await tester.tap(find.text('Email'));
+     await tester.pumpAndSettle();
+-    final selectedEmail = tester.widget<Ink>(
+-      find.byKey(const ValueKey('auth-method-email')),
+-    );
+-    expect(
+-      (selectedEmail.decoration as BoxDecoration).color,
+-      AppColors.background,
+-    );
++    expect(selected, LoginMethod.email);
++    expect(thumb().alignment, Alignment.centerRight);
+   });
+ 
+   testWidgets('email verification screen explains delivery and recovery', (
+@@ -217,7 +205,7 @@ void main() {
      expect(find.textContaining('No money moves'), findsOneWidget);
    });
  
@@ -4255,7 +4300,7 @@ index a67b84d..f579ea8 100644
      const profile = BrokerProfile(
        displayName: 'Ajay Bhatnagar',
        email: 'ajay@trustkeyper.com',
-@@ -252,7 +252,7 @@ void main() {
+@@ -252,7 +240,7 @@ void main() {
      expect(find.text('Preview all approved journeys'), findsNothing);
    });
  
@@ -4264,7 +4309,7 @@ index a67b84d..f579ea8 100644
      tester,
    ) async {
      final repository = _FakeBrokerRepository();
-@@ -382,10 +382,10 @@ void main() {
+@@ -382,10 +370,10 @@ void main() {
      );
      await tester.pumpAndSettle();
  
