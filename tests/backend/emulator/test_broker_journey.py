@@ -34,7 +34,7 @@ async def test_plan_and_visit_use_the_same_booking_and_private_code(fee):
         return {"responses": [{"success": True}]}
 
     alerts = ReminderService(store, send, lambda: now[0])
-    await client.document("tk2Brokers/" + broker["uid"]).set({"name": "Synthetic broker"})
+    await client.document("tk2Brokers/" + broker["uid"]).set({"name": "Synthetic agent"})
     await client.document("tk2Listings/" + suffix).set({
         "brokerUid": broker["uid"], "active": True, "fee": fee, "vf": 0, "vt": 23,
     })

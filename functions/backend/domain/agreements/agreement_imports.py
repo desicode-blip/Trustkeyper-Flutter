@@ -372,7 +372,7 @@ def createAgreementImportService(_arg29=UNDEFINED, *_extra):
             (
                 "Only the active TrustKeyper team can update signing progress."
                 if truth(admin)
-                else "An approved, phone-verified broker is required."
+                else "An approved, phone-verified property agent is required."
             ),
             "permission-denied",
         )

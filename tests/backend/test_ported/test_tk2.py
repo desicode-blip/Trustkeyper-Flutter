@@ -253,7 +253,7 @@ async def _fn7(*_extra):
     return UNDEFINED
 
 
-call(test, "only the broker of the visit can confirm; success marks it done", _fn7)
+call(test, "only the property agent of the visit can confirm; success marks it done", _fn7)
 
 
 @async_function

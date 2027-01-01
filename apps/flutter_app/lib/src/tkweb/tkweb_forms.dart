@@ -16,7 +16,7 @@ Future<void> tkwWhatsAppBroker(String text) async {
   await launchUrl(Uri.parse('https://wa.me/$to?text=${Uri.encodeComponent(text)}'), mode: LaunchMode.externalApplication);
 }
 
-String _brokerFirst(String name) => name.trim().isEmpty ? 'your broker' : name.trim().split(' ').first;
+String _brokerFirst(String name) => name.trim().isEmpty ? 'your agent' : name.trim().split(' ').first;
 
 // ------------------------------------------------------------------ photos
 

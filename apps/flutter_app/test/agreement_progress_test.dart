@@ -101,7 +101,7 @@ void main() {
   });
 
   test(
-    'changed sessions cannot save or read another broker progress',
+    'changed sessions cannot save or read another property agent progress',
     () async {
       persistence.beforeWrite = () => uid = 'another-broker';
       await expectLater(

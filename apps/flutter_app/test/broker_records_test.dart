@@ -43,7 +43,7 @@ BrokerProperty property(String id) => BrokerProperty(
 );
 
 void main() {
-  test('only explicitly addressed brokerage is a broker earning', () {
+  test('only explicitly addressed brokerage is a property agent earning', () {
     expect(
       BrokerPaymentSummary.belongsToBroker({
         'participantUids': ['broker'],

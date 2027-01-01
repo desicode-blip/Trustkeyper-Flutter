@@ -195,7 +195,7 @@ class _RecipientDocumentLayoutState extends State<RecipientDocumentLayout> {
                     widget.info!.status == 'added'
                         ? 'Your documents have been received.'
                         : widget.info!.reason.isEmpty
-                        ? 'Your broker is waiting for your documents.'
+                        ? 'Your property agent is waiting for your documents.'
                         : widget.info!.reason,
                   ),
                   actions: [
@@ -393,7 +393,7 @@ class _RecipientDocumentLayoutState extends State<RecipientDocumentLayout> {
           ),
         ),
         const DocumentNote(
-          'Wrong number? Ask your broker to correct it and send a new link.',
+          'Wrong number? Ask your property agent to correct it and send a new link.',
         ),
       ],
     ],
@@ -1021,7 +1021,7 @@ class _RecipientDocumentLayoutState extends State<RecipientDocumentLayout> {
                             const SizedBox(height: 20),
                             _heading(
                               'Link unavailable',
-                              'Ask the broker for a new link.',
+                              'Ask the property agent for a new link.',
                             ),
                           ] else if (received) ...[
                             const Icon(

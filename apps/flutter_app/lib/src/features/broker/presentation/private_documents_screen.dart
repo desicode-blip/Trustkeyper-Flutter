@@ -675,8 +675,8 @@ class _DocumentReviewDialogState extends State<_DocumentReviewDialog> {
             Text(
               widget.instructions ??
                   (widget.selectionOnly
-                      ? 'Review every page. Nothing is sent until you press Send to broker. Sending a document does not verify identity or bank details.'
-                      : 'Review every page. Private broker copy only: uploading does not verify identity or send this file to anyone.'),
+                      ? 'Review every page. Nothing is sent until you press Send to property agent. Sending a document does not verify identity or bank details.'
+                      : 'Review every page. Private property agent copy only: uploading does not verify identity or send this file to anyone.'),
             ),
           ],
         ),

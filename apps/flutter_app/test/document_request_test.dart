@@ -29,7 +29,7 @@ DocumentRequestInfo information({
   'partyId': 'owner-1',
   'phone': '+911111111111',
   'partyName': 'Test Owner',
-  'brokerName': 'Test Broker',
+  'brokerName': 'Test Agent',
   'address': 'TEST ONLY Property 101',
   'role': 'owner',
   'version': 1,
@@ -340,7 +340,7 @@ void main() {
     },
   );
   testWidgets(
-    'broker shows three paper rows; canceled share creates nothing; copying is never marked sent',
+    'property agent shows three paper rows; canceled share creates nothing; copying is never marked sent',
     (tester) async {
       final fake = RequestsFake();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

@@ -197,7 +197,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                 )
                 else _v18
             ),
-            "This agreement changed or is unavailable. Ask the broker for a new link.",
+            "This agreement changed or is unavailable. Ask the property agent for a new link.",
         )
         broker = await resolve(
             call(
@@ -225,7 +225,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                 )
                 else _v20
             ),
-            "The broker cannot share this agreement right now.",
+            "The property agent cannot share this agreement right now.",
             "permission-denied",
         )
         return obj(
@@ -295,7 +295,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                 if truth(_v21 := binary("===", unary("typeof", token), "string"))
                 else _v21
             ),
-            "This link is incomplete. Ask the broker for a new link.",
+            "This link is incomplete. Ask the property agent for a new link.",
         )
         id = call(get(token, "slice", False), 0, 64)
         invitation = await resolve(
@@ -321,7 +321,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                 )
                 else _v23
             ),
-            "This link expired or was replaced. Ask the broker for a new link.",
+            "This link expired or was replaced. Ask the property agent for a new link.",
         )
         context = await resolve(
             call(
@@ -373,7 +373,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                 )
                 else _v25
             ),
-            "This approval version is unavailable. Ask the broker for a new link.",
+            "This approval version is unavailable. Ask the property agent for a new link.",
         )
 
         def _fn26(person=UNDEFINED, *_extra):
@@ -402,7 +402,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                 chain_end(get(party, "phone", True)),
                 get(invitation, "phone", False),
             ),
-            "The contact changed. Ask the broker for a new link.",
+            "The contact changed. Ask the property agent for a new link.",
         )
         return obj(
             {"id": id},
@@ -457,7 +457,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                             call(get(get(broker, "displayName", False), "trim", True))
                         )
                     )
-                    else "Your broker"
+                    else "Your agent"
                 )
             },
             {"verified": verified},
@@ -673,7 +673,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                     )
                     else _v43
                 ),
-                "Only the broker can share a saved editable draft.",
+                "Only the property agent can share a saved editable draft.",
                 "permission-denied",
             )
             roundId = call(approvalRoundId, agreementId, revision)
@@ -1328,7 +1328,7 @@ def createAgreementApprovalService(_arg12=UNDEFINED, *_extra):
                         else _v82
                     )
                 ),
-                "Your reply is already recorded. Ask the broker to send a revised agreement.",
+                "Your reply is already recorded. Ask the property agent to send a revised agreement.",
             )
             reply = obj(
                 {"status": decision},

@@ -36,7 +36,7 @@ async def penalty(tx, visit, outcome, now):
     prior = await tx.get(path) or {}
     waivers = prior.get("waivers", 0)
     if type(waivers) is not int or waivers < 0 or prior.get("mode", mode) != mode:
-        raise ValueError("Invalid broker penalty balance")
+        raise ValueError("Invalid agent penalty balance")
     if outcome == "cancelled":
         waivers += 1
         fields = {"penaltyVisitOwed": True}

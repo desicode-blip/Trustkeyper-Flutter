@@ -1060,7 +1060,7 @@ def createAgreementReviewService(_arg43=UNDEFINED, *_extra):
                     )
                     else _v75
                 ),
-                "Give the broker a correction reason (5–500 characters).",
+                "Give the property agent a correction reason (5–500 characters).",
                 "invalid-argument",
             )
         id = call(eventId)

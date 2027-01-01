@@ -77,7 +77,7 @@ class _TkwTenantFormState extends State<TkwTenantForm> {
   /// The number came from the broker's link: shown, not editable.
   bool get _phoneLocked => _sentTo != null && _sentTo.number.length >= 6;
 
-  String get _broker => widget.brokerName.trim().isEmpty ? 'your broker' : widget.brokerName.trim().split(' ').first;
+  String get _broker => widget.brokerName.trim().isEmpty ? 'your agent' : widget.brokerName.trim().split(' ').first;
 
   @override
   void dispose() {

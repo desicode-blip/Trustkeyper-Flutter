@@ -1786,7 +1786,7 @@ def createTenancyService(_arg10=UNDEFINED, *_extra):
         call(
             requireValue,
             get(current, "broker", False),
-            "Only the approved linked broker can record this handover.",
+            "Only the approved linked property agent can record this handover.",
             "permission-denied",
         )
         return UNDEFINED
@@ -3175,7 +3175,7 @@ def createTenancyService(_arg10=UNDEFINED, *_extra):
                             if truth(_v221 := get(current, "broker", False))
                             else get(current, "admin", False)
                         ),
-                        "Only the linked broker or team can save a follow-up call.",
+                        "Only the linked property agent or team can save a follow-up call.",
                         "permission-denied",
                     )
                     call(
@@ -3270,7 +3270,7 @@ def createTenancyService(_arg10=UNDEFINED, *_extra):
                                 )
                                 else get(current, "admin", False)
                             ),
-                            "Only an owner, linked broker or team can grant more time.",
+                            "Only an owner, linked property agent or team can grant more time.",
                             "permission-denied",
                         )
                         call(
@@ -3587,7 +3587,7 @@ def createTenancyService(_arg10=UNDEFINED, *_extra):
                     )
                     else _v238
                 ),
-                "This handover expired or is locked. Ask the broker to prepare it again.",
+                "This handover expired or is locked. Ask the property agent to prepare it again.",
             )
             call(
                 requireValue,

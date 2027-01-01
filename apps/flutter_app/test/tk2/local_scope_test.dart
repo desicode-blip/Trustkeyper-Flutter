@@ -37,7 +37,7 @@ void main() {
     'opening and saving a demo cannot read or overwrite cloud records',
     () async {
       final staging = {
-        'tk2_store_v1': jsonEncode({'brokerName': 'Staging broker'}),
+        'tk2_store_v1': jsonEncode({'brokerName': 'Staging agent'}),
         'tkweb_session_v1': jsonEncode({
           'name': 'Staging tenant',
           'uid': 'user',

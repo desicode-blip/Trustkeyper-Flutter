@@ -8,7 +8,7 @@ import 'package:trustkeyper/src/tk2/tk2_store.dart';
 import 'package:trustkeyper/src/tk2/tk2_notes.dart';
 
 void main() {
-  test('one read receipt per verified bank, scoped to the broker', () async {
+  test('one read receipt per verified bank, scoped to the property agent', () async {
     SharedPreferences.setMockInitialValues({});
     final now = DateTime.now();
     final first = Tk2Store.brokerSession('first');
@@ -29,7 +29,7 @@ void main() {
     expect(tk2Notes(Tk2Store.brokerSession('second'), now), isEmpty);
   });
   test(
-    'switching production brokers isolates local drafts and rejects a changed session',
+    'switching production property agents isolates local drafts and rejects a changed session',
     () async {
       SharedPreferences.setMockInitialValues({});
       final first = Tk2Store.brokerSession('first');
@@ -57,7 +57,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final store = Tk2Store.brokerSession('broker');
       await store.load();
-      await store.setBroker('Broker', '+919000000123');
+      await store.setBroker('Agent', '+919000000123');
       store.bankVerifiedAtMs = DateTime.now().millisecondsSinceEpoch;
       final router = GoRouter(
         initialLocation: '/broker',

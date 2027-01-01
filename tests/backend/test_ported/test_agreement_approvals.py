@@ -16,7 +16,7 @@ def fixture(*_extra):
                         obj(
                             {"roles": array(["broker"])},
                             {"approvalStatus": "approved"},
-                            {"displayName": "Test Broker"},
+                            {"displayName": "Test Agent"},
                         ),
                     ]
                 ),
@@ -872,7 +872,7 @@ async def _fn40(*_extra):
 
 call(
     test,
-    "a later change request stops an in-progress demo review and reopens broker editing",
+    "a later change request stops an in-progress demo review and reopens property agent editing",
     _fn40,
 )
 
@@ -1096,6 +1096,6 @@ async def _fn43(*_extra):
 
 call(
     test,
-    "disabled actors, changed contacts, tampered snapshots, other brokers and malformed links fail closed",
+    "disabled actors, changed contacts, tampered snapshots, other property agents and malformed links fail closed",
     _fn43,
 )

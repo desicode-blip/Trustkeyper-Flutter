@@ -30,7 +30,7 @@ void main() {
 
   void profile(String approval) => profiles.add(
     BrokerProfile(
-      displayName: 'Broker',
+      displayName: 'Agent',
       email: '',
       phone: '',
       approvalStatus: approval,
@@ -65,7 +65,7 @@ void main() {
           Builder(
             builder: (context) {
               mounted++;
-              return const Text('Broker desk');
+              return const Text('Agent desk');
             },
           ),
         ),
@@ -92,7 +92,7 @@ void main() {
           },
           signOut: () async {},
           openBank: (_, _) async {},
-          child: const Text('Broker desk'),
+          child: const Text('Agent desk'),
         ),
       ),
     );
@@ -101,7 +101,7 @@ void main() {
     expect(find.text('Verification pending'), findsOneWidget);
     await tester.pump(const Duration(minutes: 1));
     await tester.pumpAndSettle();
-    expect(find.text('Broker desk'), findsOneWidget);
+    expect(find.text('Agent desk'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump(const Duration(minutes: 5));
@@ -117,7 +117,7 @@ void main() {
       routes: [
         GoRoute(
           path: '/broker',
-          builder: (_, _) => gate(const Text('Broker desk')),
+          builder: (_, _) => gate(const Text('Agent desk')),
         ),
         GoRoute(path: '/login', builder: (_, _) => const Text('Log in')),
       ],
@@ -139,16 +139,16 @@ void main() {
       await start(tester);
       profile('approved');
       await tester.pumpAndSettle();
-      final ready = tester.element(find.text('Broker desk'));
+      final ready = tester.element(find.text('Agent desk'));
       status = () async => {'state': 'changing'};
       BrokerAccess.of(ready)!.refresh();
       await tester.pumpAndSettle();
-      expect(find.text('Broker desk'), findsNothing);
+      expect(find.text('Agent desk'), findsNothing);
       expect(find.text('Bank update pending'), findsOneWidget);
     },
   );
 
-  test('every mobile broker path is inside the protected navigator', () {
+  test('every mobile property agent path is inside the protected navigator', () {
     final routes = appRouter.configuration.routes;
     final shell = routes.whereType<ShellRoute>().single;
     expect(
@@ -205,10 +205,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Refresh status'));
       await tester.pumpAndSettle();
-      expect(find.text('Broker desk'), findsOneWidget);
+      expect(find.text('Agent desk'), findsOneWidget);
       profile('rejected');
       await tester.pumpAndSettle();
-      expect(find.text('Broker desk'), findsNothing);
+      expect(find.text('Agent desk'), findsNothing);
       expect(find.textContaining('Profile not approved'), findsOneWidget);
     },
   );
@@ -261,19 +261,19 @@ void main() {
     await start(tester);
     profile('approved');
     await tester.pumpAndSettle();
-    expect(find.text('Broker desk'), findsOneWidget);
+    expect(find.text('Agent desk'), findsOneWidget);
     status = () async => throw Exception('offline');
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(checks, 1);
-    expect(find.text('Broker desk'), findsOneWidget);
-    final context = tester.element(find.text('Broker desk'));
+    expect(find.text('Agent desk'), findsOneWidget);
+    final context = tester.element(find.text('Agent desk'));
     BrokerAccess.of(context)!.refresh();
     await tester.pumpAndSettle();
     expect(checks, 2);
     expect(find.text('Status unavailable'), findsOneWidget);
-    expect(find.text('Broker desk'), findsNothing);
+    expect(find.text('Agent desk'), findsNothing);
   });
 
   for (final value in [
@@ -307,7 +307,7 @@ void main() {
       profile('approved');
       await tester.pumpAndSettle();
       expect(find.text('Private updates'), findsNothing);
-      expect(find.text('Unlock your broker account'), findsOneWidget);
+      expect(find.text('Unlock your agent account'), findsOneWidget);
     });
   }
 }

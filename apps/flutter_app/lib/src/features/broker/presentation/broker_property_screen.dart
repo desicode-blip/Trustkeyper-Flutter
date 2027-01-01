@@ -1598,7 +1598,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
       if (mounted) {
         setState(
           () => error =
-              'Could not save your property. Check your connection and broker approval, then try again.',
+              'Could not save your property. Check your connection and property agent approval, then try again.',
         );
       }
     } finally {

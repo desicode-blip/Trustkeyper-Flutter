@@ -22,7 +22,7 @@ extension _HomePage on _Portal {
         AppColors.warning,
       ),
       (
-        'Brokers waiting for money',
+        'Agents waiting for money',
         d.brokers.where((b) => b.waitingPaise > 0).length,
         _At.brokers,
         'Waiting',
@@ -103,7 +103,7 @@ extension _HomePage on _Portal {
       ],
       () => _heading('Your business', ''),
       () => _grid([
-        _fact('Brokers', '${d.brokers.length}', tap: () => go(_At.brokers)),
+        _fact('Agents', '${d.brokers.length}', tap: () => go(_At.brokers)),
         _fact(
           'Tenants looking',
           '${group('tenant', 'looking')}',
@@ -156,7 +156,7 @@ extension _HomePage on _Portal {
       for (final pair in [
         ('Customers paid', d.totals.paidPaise),
         ('Bank fee', d.totals.feePaise),
-        ('Brokers get', d.totals.brokersGetPaise),
+        ('Agents get', d.totals.brokersGetPaise),
         ('Already sent', d.totals.sentPaise),
         ('Given back', d.totals.returnedPaise),
       ])
@@ -185,7 +185,7 @@ extension _HomePage on _Portal {
       title: _name(s.name),
       details: [
         [
-          broker ? 'Broker' : 'Did not choose a role yet',
+          broker ? 'Agent' : 'Did not choose a role yet',
           s.phone.isEmpty ? s.email : s.phone,
         ].where((t) => t.isNotEmpty).join(' · '),
         if (s.createdMs > 0) 'Started ${_ago(s.createdMs)}',

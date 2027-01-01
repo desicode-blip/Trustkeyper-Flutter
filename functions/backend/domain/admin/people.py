@@ -147,7 +147,7 @@ def tenant_journey(snapshot, person):
     house = newest(person["houses"])
     living = bool(house) or bool(deal) and not broker.get("ended") and stage(deal, snapshot.now)[0] >= 7
     steps = [
-        ("Added by a broker", bool(person["tenants"] or person["links"]), first([*person["tenants"], *person["links"]], "createdAt"), ""),
+        ("Added by an agent", bool(person["tenants"] or person["links"]), first([*person["tenants"], *person["links"]], "createdAt"), ""),
         ("Filled own details", bool(filled), first(filled, "filledAt"), ""),
         ("Booked a visit", bool(person["visits"]), first(person["visits"], "createdAtMs", "createdAt"), counted(person["visits"], "visit")),
         ("Visited a home", bool(done), first(done, "doneAt"), counted(done, "visit")),
@@ -330,7 +330,7 @@ def person_history(snapshot, person):
         add(item.get("createdAtMs") or item.get("createdAt"), f"Visit booked: {home}", "customer", who)
         add(item.get("doneAt"), f"Visit done: {home}", "broker", snapshot.name(item.get("brokerUid")))
         if item.get("status") not in ("booked", "done"):
-            words = {"cancelled": "Broker cancelled the visit", "noShow": "Did not come for the visit"}.get(item.get("status"), "Cancelled the visit")
+            words = {"cancelled": "Agent cancelled the visit", "noShow": "Did not come for the visit"}.get(item.get("status"), "Cancelled the visit")
             add(item.get("changedAtMs"), f"{words}: {home}")
     for item in person["deals"]:
         broker, their_tenant, their_owner = parts(item)

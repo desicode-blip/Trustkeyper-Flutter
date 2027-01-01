@@ -114,7 +114,7 @@ async def _fn3(*_extra):
 
 call(
     test,
-    "move-out requires signed current home, verified identity, active notice and approved broker",
+    "move-out requires signed current home, verified identity, active notice and approved property agent",
     _fn3,
 )
 

@@ -120,12 +120,12 @@ class _PayoutState extends State<BrokerPayoutCard>
     final register = state == 'register' || state == 'addRole';
     final needsHelp = info.submitted && !editable && !bank;
     final explanation = changing
-        ? 'Enter your new account under the same legal name. Broker tools and payouts lock until Razorpay verifies the replacement. Submit within 15 minutes of phone sign-in.'
+        ? 'Enter your new account under the same legal name. Property agent tools and payouts lock until Razorpay verifies the replacement. Submit within 15 minutes of phone sign-in.'
         : switch (state) {
             'register' =>
-              'Enter your full name to request a broker profile. TrustKeyper reviews the profile before you can add a bank.',
+              'Enter your full name to request a property agent profile. TrustKeyper reviews the profile before you can add a bank.',
             'addRole' =>
-              'Add the broker role to your current account. Your existing roles stay available.',
+              'Add the property agent role to your current account. Your existing roles stay available.',
             'new' =>
               'Use your own Indian bank account. Enter your full legal name exactly as it appears on your bank records. Submit within 15 minutes of signing in by phone.',
             _ => info.message,
@@ -158,7 +158,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                       changing
                           ? 'Edit bank account'
                           : stage == 1
-                          ? 'Broker approval'
+                          ? 'Agent approval'
                           : ready
                           ? 'Payouts verified'
                           : info.title,
@@ -281,7 +281,7 @@ class _PayoutState extends State<BrokerPayoutCard>
                     widget.busy
                         ? 'Submitting…'
                         : register
-                        ? 'Request broker approval'
+                        ? 'Request agent approval'
                         : changing
                         ? 'Verify new bank account'
                         : 'Submit for verification',

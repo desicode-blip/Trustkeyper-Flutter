@@ -167,9 +167,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Set up Test broker?'),
+        title: const Text('Set up Test agent?'),
         content: const Text(
-          'Create or verify a synthetic Razorpay Route account for this visit’s broker. This can unlock queued Test transfers for that broker. No real bank details or funds are used.',
+          'Create or verify a synthetic Razorpay Route account for this visit’s property agent. This can unlock queued Test transfers for that agent. No real bank details or funds are used.',
         ),
         actions: [
           TextButton(
@@ -424,7 +424,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           Text('TEST · ${row['status']}'),
           if (row['brokerSharePaise'] is int)
             Text(
-              'Broker share of TrustKeyper’s fee · ${financeMoney(row['brokerSharePaise'])}',
+              'Property agent share of TrustKeyper’s fee · ${financeMoney(row['brokerSharePaise'])}',
             ),
           if (row['commissionPaise'] is int)
             Text(
@@ -498,7 +498,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ))
             TextButton(
               onPressed: busy ? null : () => act(() => setupVisitBroker(row)),
-              child: const Text('Set up or check Test broker'),
+              child: const Text('Set up or check Test property agent'),
             ),
           if (operator && row['status'] == 'captured')
             Wrap(
@@ -626,7 +626,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                                           contract['brokerUid'] as String,
                                         ),
                                       ),
-                                child: const Text('Check broker bank'),
+                                child: const Text('Check agent bank'),
                               ),
                             if (operator)
                               for (final owner in financeRows(

@@ -2168,3 +2168,32 @@ Publishing: the live site has pages this folder lacks (`/visits/`, `/admin/`, a 
 Files: `website/site/build.py`, `site.config.json`, `src/login/`, `src/get-app/`, `src/build-notes/`, `src/404.html`, `src/login.css`, header links in every page.
 
 Test: `cd website/site && python3 build.py`, then open `/login` at phone, tablet and desktop widths.
+
+---
+
+## Change 128 – "Broker" is now "property agent" everywhere people read it
+
+What & why: Aman finds "broker" disrespectful. Every screen, message, error, share text and server text now says "property agent", or "agent" where space is tight.
+
+Behaviour
+- Only displayed text changed. Role `broker`, `brokerUid`, collections, callable names, problem codes, filter codes and web addresses are the same, so accounts and links keep working.
+- "Brokerage" stays as the name of the fee.
+- `Tk2Deal.who` is the saved code. `Tk2Deal.whoLabel` is the word to show.
+- The owner page's key choice is now saved as "Another property agent". The two older saved values still open and show the new words.
+- The property management agreement preview names the party "PROPERTY AGENT".
+
+Files: text in `apps/flutter_app/lib`, `functions/backend`, and the tests that check it.
+
+Test: `flutter test`, `python -m pytest`.
+
+```
+AGENT RECORD – Change 128
+id: CHG-128
+date: 2027-01-01
+repo: desicode-blip/Trustkeyper-Flutter
+branch: staging   (never main)
+app_dir: apps/flutter_app
+new_callables: none
+rules_change: none
+functions_deploy: needed for the server texts
+```

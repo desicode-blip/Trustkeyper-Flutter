@@ -35,7 +35,7 @@ class Listings extends VisitFake {
 }
 
 void main() {
-  testWidgets('only verified brokers see sharing on an available property', (
+  testWidgets('only verified property agents see sharing on an available property', (
     tester,
   ) async {
     for (final row in [
@@ -72,7 +72,7 @@ void main() {
     }
   });
 
-  test('public preview omits private address and broker label', () {
+  test('public preview omits private address and property agent label', () {
     final button = PropertyVisitButton.saved(
       BrokerProperty(
         id: 'p',

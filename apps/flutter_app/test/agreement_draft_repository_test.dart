@@ -179,7 +179,7 @@ void main() {
     expect(store.record!['participantUids'], ['broker', 'owner-user']);
   });
   test(
-    'sent agreements and another brokers records cannot be edited or loaded',
+    'sent agreements and another property agents records cannot be edited or loaded',
     () async {
       for (final record in [
         {...sampleDraft().toMap(), 'brokerUid': 'broker', 'status': 'signed'},

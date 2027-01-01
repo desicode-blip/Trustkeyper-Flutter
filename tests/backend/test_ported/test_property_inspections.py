@@ -13,7 +13,7 @@ def fixture(*_extra):
                     "users/broker": obj(
                         {"roles": array(["broker"])},
                         {"approvalStatus": "approved"},
-                        {"displayName": "Test Broker"},
+                        {"displayName": "Test Agent"},
                     )
                 },
                 {
@@ -235,7 +235,7 @@ async def _fn22(*_extra):
     grant = await resolve(
         call(get(call(get(flow, "service", False), "broker"), "begin", False), input)
     )
-    call(get(js_assert, "equal", False), get(grant, "actorName", False), "Test Broker")
+    call(get(js_assert, "equal", False), get(grant, "actorName", False), "Test Agent")
     call(get(js_assert, "equal", False), get(grant, "startedAtMs", False), time)
     call(
         get(js_assert, "equal", False),

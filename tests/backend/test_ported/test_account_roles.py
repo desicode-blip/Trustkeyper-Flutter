@@ -203,7 +203,7 @@ async def _fn7(*_extra):
 
 call(
     test,
-    "adding a customer role is idempotent and never grants a home or broker approval",
+    "adding a customer role is idempotent and never grants a home or property agent approval",
     _fn7,
 )
 
@@ -526,13 +526,13 @@ async def _fn10(*_extra):
             False,
         ),
         False,
-        "only the broker role opens the desk",
+        "only the property agent role opens the desk",
     )
     return UNDEFINED
 
 
 call(
     test,
-    "Rental Desk access: approved broker, or allowlisted verified phone or email, and nobody else",
+    "Rental Desk access: approved property agent, or allowlisted verified phone or email, and nobody else",
     _fn10,
 )

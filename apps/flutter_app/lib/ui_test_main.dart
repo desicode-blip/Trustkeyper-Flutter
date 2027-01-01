@@ -846,17 +846,17 @@ class UiTestApp extends StatelessWidget {
 class _Gallery extends StatelessWidget {
   const _Gallery();
   static const accountExamples = {
-    'Broker · profile and account controls (offline)':
+    'Property agent · profile and account controls (offline)':
         '/ui-test/account/profile',
-    'Broker · editable verified details (offline)': '/ui-test/account/details',
-    'Broker · help and common questions': '/ui-test/account/help',
+    'Property agent · editable verified details (offline)': '/ui-test/account/details',
+    'Property agent · help and common questions': '/ui-test/account/help',
     'Account · closure safeguards (offline)': '/ui-test/account/close',
   };
   static const entries = {
     ...accountExamples,
     'Tenant · confirm home and flatmates (offline)': '/ui-test/tenant-setup/0',
     'Tenant · confirm rent share (offline)': '/ui-test/tenant-setup/2',
-    'Broker · searchable records (offline)': '/ui-test/broker-records',
+    'Property agent · searchable records (offline)': '/ui-test/broker-records',
     'Owner documents · live upload transition (offline)':
         '/ui-test/broker-documents/owner/live-partial',
     'Owner documents · live completion (offline)':
@@ -878,11 +878,11 @@ class _Gallery extends StatelessWidget {
         '/ui-test/broker-documents/tenant/sent',
     'Tenant documents · all received (offline)':
         '/ui-test/broker-documents/tenant/complete',
-    'Broker · missing fields (offline)': '/ui-test/field-guidance',
-    'Broker · optional property labels (offline)': '/broker/property',
-    'Broker · upload updates and reopen (offline)': '/ui-test/broker-updates',
-    'Broker · saved drafts and continue (offline)': '/ui-test/broker-drafts',
-    'Broker · owner Add and Send link (offline)': '/ui-test/broker-owner-links',
+    'Property agent · missing fields (offline)': '/ui-test/field-guidance',
+    'Property agent · optional property labels (offline)': '/broker/property',
+    'Property agent · upload updates and reopen (offline)': '/ui-test/broker-updates',
+    'Property agent · saved drafts and continue (offline)': '/ui-test/broker-drafts',
+    'Property agent · owner Add and Send link (offline)': '/ui-test/broker-owner-links',
     'Owner · five-step property setup (offline)': '/owner/onboarding',
     'Sign only · page review and signer details (offline)': '/broker/sign-only',
     'Owner · request a manager callback (offline)':
@@ -901,9 +901,9 @@ class _Gallery extends StatelessWidget {
     'Move-out · owner report approval (offline)': '/ui-test/move-out/owner',
     'Move-out · team disputed item review (offline)': '/ui-test/move-out/admin',
     'Move-in · room photos and meters (offline)': '/ui-test/move-in/photos',
-    'Move-in · broker key confirmation (offline)': '/ui-test/move-in/keys',
+    'Move-in · property agent key confirmation (offline)': '/ui-test/move-in/keys',
     'Move-in · tenant key count and code (offline)': '/ui-test/move-in/tenant',
-    'Rent follow-up · broker notes and extension (offline)':
+    'Rent follow-up · property agent notes and extension (offline)':
         '/ui-test/move-in/rent-broker',
     'Rent follow-up · owner more time (offline)': '/ui-test/move-in/rent-owner',
     'Rent follow-up · tenant promise (offline)': '/ui-test/move-in/rent-tenant',
@@ -934,7 +934,7 @@ class _Gallery extends StatelessWidget {
     'Approval pending': '/preview/approval-pending',
     'Verified approval fixture': '/preview/approval-verified',
     'Paused account': '/preview/paused',
-    'Broker home': '/preview/broker-home',
+    'Agent home': '/preview/broker-home',
     'New, renew and sign choices': '/broker/start',
     'Agreement introduction': '/broker/agreement/steps',
     'Interactive property journey': '/broker/property',
@@ -982,7 +982,7 @@ class _Home extends StatelessWidget {
     body: SafeArea(
       child: ApprovedBrokerHome(
         profile: const BrokerProfile(
-          displayName: 'Test Broker',
+          displayName: 'Test Agent',
           email: '',
           phone: '',
           approvalStatus: 'approved',

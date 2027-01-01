@@ -164,7 +164,7 @@ class LiveVisitProvider(VisitTransport):
 
     async def send_share(self, payment, account, amount, ref):
         require(type(amount) is int and ROUTE_MIN_PAISE <= amount <= 50000,
-                "Review the broker transfer amount.")
+                "Review the property agent transfer amount.")
         return await self.request("payments/" + provider_id(payment, "pay") + "/transfers",
                                   body={"transfers": [{"account": provider_id(account, "acc"),
                                         "amount": amount, "currency": "INR", "on_hold": False,

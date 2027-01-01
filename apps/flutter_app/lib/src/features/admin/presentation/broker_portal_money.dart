@@ -103,9 +103,9 @@ extension _Money on _Portal {
             ]),
             Text(r.home),
             if (r.brokerAbsence == 'reported')
-              _tag('Review broker no-show', Icons.report_outlined),
+              _tag('Review agent no-show', Icons.report_outlined),
             if (r.penaltyAppliedPaise > 0)
-              _tag('Free visit · ₹0 to broker', Icons.info_outline),
+              _tag('Free visit · ₹0 to agent', Icons.info_outline),
             _wrap([_title(_cash(r.paidPaise)), _stage(r.stage)]),
           ],
           tap: r.id.isEmpty
@@ -127,11 +127,11 @@ extension _Money on _Portal {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          confirm ? 'Confirm broker no-show?' : 'Dismiss this report?',
+          confirm ? 'Confirm agent no-show?' : 'Dismiss this report?',
         ),
         content: Text(
           confirm
-              ? 'After verifying the absence, request a full ${_cash(r.paidPaise)} refund. The broker earns ₹0 now and owes one free paid visit. This cannot be undone.'
+              ? 'After verifying the absence, request a full ${_cash(r.paidPaise)} refund. The agent earns ₹0 now and owes one free paid visit. This cannot be undone.'
               : 'The booking will reopen for code confirmation. No refund or penalty will be applied.',
         ),
         actions: [
@@ -164,7 +164,7 @@ extension _Money on _Portal {
       ]),
       if (r.brokerAbsence == 'reported')
         () => _card([
-          _title('Tenant reported a broker no-show'),
+          _title('Tenant reported an agent no-show'),
           const Text(
             'Check with both parties before deciding. Code confirmation is paused.',
           ),
@@ -182,7 +182,7 @@ extension _Money on _Portal {
       () => _card([
         if (r.penaltyAppliedPaise > 0)
           const Text(
-            'Free visit after broker cancellation. TrustKeyper keeps the full fee before costs.',
+            'Free visit after agent cancellation. TrustKeyper keeps the full fee before costs.',
           ),
         Text('Customer paid ${_cash(r.paidPaise)}'),
         Text('− Bank fee ${_cash(r.feePaise)}'),
@@ -207,9 +207,9 @@ extension _Money on _Portal {
           ),
         if (r.brokerShareBps != null)
           Text(
-            'Broker share of TrustKeyper’s fee · ${_rate(r.brokerShareBps)}',
+            'Agent share of TrustKeyper’s fee · ${_rate(r.brokerShareBps)}',
           ),
-        _title('Broker gets ${_cash(r.brokerGetsPaise)}'),
+        _title('Agent gets ${_cash(r.brokerGetsPaise)}'),
       ]),
       () => _card([
         _wrap([
@@ -229,7 +229,7 @@ extension _Money on _Portal {
       for (final line in r.payouts)
         () => _card([
           _wrap([
-            Text(line.role == 'owner' ? 'Owner' : 'Broker'),
+            Text(line.role == 'owner' ? 'Owner' : 'Agent'),
             if (line.role == 'broker')
               _badge(
                 _find(line.toUid.isEmpty ? r.brokerUid : line.toUid)?.kind,

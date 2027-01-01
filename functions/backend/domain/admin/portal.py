@@ -37,7 +37,7 @@ def require(condition, message, code="invalid-argument"):
 
 
 def document_id(value):
-    require(isinstance(value, str) and 0 < len(value) <= 128 and "/" not in value and value not in (".", ".."), "Unknown broker.")
+    require(isinstance(value, str) and 0 < len(value) <= 128 and "/" not in value and value not in (".", ".."), "Unknown agent.")
     return value
 
 
@@ -155,7 +155,7 @@ class AdminPortal:
         office = await self.load()
         snapshot, money, problems = office.snapshot, office.money, office.problems
         row = next((item for item in office.brokers if item["uid"] == uid), None)
-        require(row, "This broker is no longer here.", "not-found")
+        require(row, "This agent is no longer here.", "not-found")
         profile = snapshot.profiles.get(uid, {})
         documents, own = papers(uid, snapshot.managed_of.get(uid, [])), [item for item in money if item["brokerUid"] == uid]
         audits = await self.store.broker_audits(uid)
@@ -192,7 +192,7 @@ class AdminPortal:
         bulk = data.get("scope") == "all"
         require(data.get("scope") in ("all", "broker") and set(data) == (
             {"scope", "rates", "revision", "confirmAll"} if bulk else {"scope", "rates", "revision", "uid"}
-        ), "Select one broker or all brokers.")
+        ), "Select one agent or all agents.")
         if bulk:
             require(data.get("confirmAll") is True, "Confirm replacing all individual rates.")
         rate, expected = data["rates"], data["revision"]
@@ -219,7 +219,7 @@ class AdminPortal:
             else:
                 control = record(await tx.get(target))
                 profile = record(await tx.get("tk2Brokers/" + uid))
-                require(profile or await self.store.broker_exists(uid), "Broker not found.", "not-found")
+                require(profile or await self.store.broker_exists(uid), "Agent not found.", "not-found")
                 before = effective(policy, control)["commissionRates"]
                 tx.set(target, {**control, "commissionEpoch": policy.get("epoch", 0),
                                 "commissionRates": rate, "updatedAtMs": now, "updatedBy": admin["uid"]})
@@ -267,7 +267,7 @@ class AdminPortal:
                 fields["bankMark"] = bank["mark"]
                 entries.append(("broker.bankChecked", bank["summary"]))
             if not saved and not profile:
-                require(await self.store.broker_exists(uid), "This broker is no longer here.", "not-found")
+                require(await self.store.broker_exists(uid), "This agent is no longer here.", "not-found")
             tx.set(target, {**saved, **fields, "updatedAtMs": self.now(), "updatedBy": admin["uid"]})
             for action, detail in dict(entries).items():
                 self.audit(tx, admin, action, target, uid, detail)

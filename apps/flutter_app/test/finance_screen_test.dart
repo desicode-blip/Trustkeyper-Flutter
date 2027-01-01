@@ -118,13 +118,13 @@ void main() {
     },
   );
 
-  testWidgets('only operators can explicitly set up the invoice broker', (
+  testWidgets('only operators can explicitly set up the invoice property agent', (
     tester,
   ) async {
     final gateway = FakeFinance()..visit = true;
     await tester.pumpWidget(MaterialApp(home: FinanceScreen(gateway: gateway)));
     await tester.pumpAndSettle();
-    final button = find.text('Set up or check Test broker');
+    final button = find.text('Set up or check Test property agent');
     expect(button, findsNothing);
     gateway.operator = true;
     await tester.pumpWidget(const SizedBox());

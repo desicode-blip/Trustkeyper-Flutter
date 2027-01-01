@@ -133,7 +133,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   const Text(
-                    'Brokers use the TrustKeyper app',
+                    'Property agents use the TrustKeyper app',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 26,
@@ -227,7 +227,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
             const AppBrand(height: 34),
             const Spacer(),
             Text(
-              phone.isEmpty ? 'For brokers' : 'Logged in as $phone',
+              phone.isEmpty ? 'For agents' : 'Logged in as $phone',
               style: const TextStyle(color: AppColors.muted),
             ),
           ],
@@ -255,7 +255,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: const Text(
-                            'For brokers',
+                            'For agents',
                             style: TextStyle(
                               fontSize: 13,
                               color: AppColors.primaryDark,
@@ -264,7 +264,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 20),
                         const Text(
-                          'Brokers use the\nTrustKeyper app on their\nphone',
+                          'Property agents use the\nTrustKeyper app on their\nphone',
                           style: TextStyle(
                             fontSize: 42,
                             height: 1.25,
