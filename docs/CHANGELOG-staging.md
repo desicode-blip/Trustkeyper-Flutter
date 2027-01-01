@@ -2122,3 +2122,32 @@ Asked by Aman: a Google option next to email and password on the admin login.
 - Needs the Google provider switched on in Firebase Authentication. No server, rules or index change.
 
 Files: `lib/src/features/admin/presentation/admin_auth_screen.dart`, `lib/src/tkweb/tkweb_admin.dart`. Test: `test/admin/tkweb_admin_test.dart`.
+
+## Change 123 – One admin dashboard for brokers, tenants and owners
+Date: 2027-01-01 · Status: staging
+
+What & why: the admin portal showed brokers and visit money only. It now covers every person and the whole rental, and the office can manage accounts from it.
+
+Behaviour
+- Home lists people who have not finished signing up, with the step where they stopped, and Call, WhatsApp, Approve, Edit or delete.
+- New pages: Tenants, Owners, Homes, Rent. Every person has a page with the journey, rent by month, visits, money and activity. A broker's page also counts the owners, tenants and homes they added.
+- Accounts can be edited, approved, rejected, paused, started again and deleted. Delete first shows what blocks it, then asks for a reason and the word DELETE.
+- On the live project the money pages read the real Razorpay records. Razorpay itself is unchanged.
+- The portal refreshes every 5 minutes instead of every minute, and Back returns to the same list and filter.
+
+Files: `functions/backend/domain/admin/*`, `functions/backend/api/admin_portal.py`, `functions/backend/infrastructure/repositories/admin_portal.py`, `functions/backend/domain/accounts/account_deletion.py` (same file as Change 120, not yet merged), `apps/flutter_app/lib/src/features/admin/*`, `docs/ADMIN-PORTAL.md`.
+
+Changes 118 to 122 and 124 are on a branch that is not on staging yet. When it merges, note: `deal_open` in `account_deletion.py` looks for a `paid` field that server records do not have, so finished move-ins block deletion; the admin portal overrides it in `OfficeDeletion`.
+
+Test: `tests/backend/unit/test_admin_portal.py`, `test_admin_people.py`, `apps/flutter_app/test/admin/`.
+
+```
+AGENT RECORD – Change 123
+id: CHG-123
+date: 2027-01-01
+repo: desicode-blip/Trustkeyper-Flutter
+branch: staging   (never main)
+app_dir: apps/flutter_app
+new_callables: tk2AdminPerson, tk2AdminSaveAccount, tk2AdminDeleteAccount, tk2AdminSaveTenant
+rules_change: none
+```

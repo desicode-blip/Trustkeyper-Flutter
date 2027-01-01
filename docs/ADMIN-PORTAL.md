@@ -1,6 +1,13 @@
-# Admin portal (broker pages)
+# Admin portal
 
-Status 22 Dec 2026: live on staging (functions and web, from 60f176a). Waiting for the first admin login. Not checked with real records yet.
+Status 1 Jan 2027: full dashboard for brokers, tenants and owners (Change 123). Staging only. The live project needs Aman's yes first.
+
+## What is in it
+
+- **Home**: what needs attention, people who are **still signing up** with the step they stopped at, the size of the business, rent this month, visit money and the next visits.
+- **Brokers, Tenants, Owners**: lists with filters, and one page per person: journey step by step, people, rent, money, visits, homes, papers, activity.
+- **Homes, Rent, Money, Problems, Commissions**. Rent goes month by month; it is what the broker marked in the app, not a bank check.
+- **Account actions**: edit name/phone/email/city, approve or reject a broker, pause or start again, delete.
 
 Address on staging: `https://trustkeyper-tk2-staging.web.app/#admin`. It sits on top of the existing admin
 panel: same login (`AdminLoginScreen`), and the old panel opens from "Old app tools". The old admin files are unchanged.
@@ -11,8 +18,8 @@ panel: same login (`AdminLoginScreen`), and the old panel opens from "Old app to
 | --- | --- |
 | Screens | `apps/flutter_app/lib/src/features/admin/presentation/broker_portal_*.dart`, data in `data/broker_portal*.dart` |
 | Address, login gate, old tools | `lib/src/tkweb/tkweb_admin.dart`, loaded only for `#admin` from `lib/main_tk2_web.dart` |
-| Callables | `functions/backend/api/admin_portal.py`: `tk2AdminOverview`, `tk2AdminBroker`, `tk2AdminSaveBroker`, `tk2AdminSortProblem`, `tk2AdminFile` |
-| Rules | `functions/backend/domain/admin/`: `portal.py` (access, changes), `rows.py` (numbers), `problems.py` (checks), `holds.py` (switches) |
+| Callables | `functions/backend/api/admin_portal.py`: `tk2AdminOverview`, `tk2AdminBroker`, `tk2AdminSaveBroker`, `tk2AdminSortProblem`, `tk2AdminFile`, `tk2AdminSaveCommission`, `tk2AdminPerson`, `tk2AdminSaveAccount`, `tk2AdminDeleteAccount`, `tk2AdminSaveTenant` |
+| Rules | `functions/backend/domain/admin/`: `portal.py` (access, changes), `rows.py` (numbers), `problems.py` (checks), `holds.py` (switches), `people.py` and `deals.py` (journeys), `rent.py` (months), `signups.py` (unfinished sign-ups), `accounts.py` (edit, pause, delete), `live.py` (real Razorpay records, read only) |
 | Reads | `functions/backend/infrastructure/repositories/admin_portal.py` |
 
 The browser never reads TK2 records directly, so **no Firestore rules change is needed**. The two new collections,
@@ -28,7 +35,7 @@ The browser never reads TK2 records directly, so **no Firestore rules change is 
 
 ## Deploy (staging)
 
-1. New callables: `tk2AdminOverview`, `tk2AdminBroker`, `tk2AdminSaveBroker`, `tk2AdminSortProblem`, `tk2AdminFile`.
+1. All `tk2Admin*` callables in the table above. Since Change 123 the last four are new.
 2. Redeploy every function that uses `domain/payments/finance/transfers.py` or `domain/payments/visit_payments.py`.
    Until then the two switches are saved but the old payment code ignores them.
 3. Web: `scripts/tk2-build.sh web staging`, then `deploy-web`.
@@ -46,7 +53,10 @@ The browser never reads TK2 records directly, so **no Firestore rules change is 
 - An unknown gateway fee is `null`, never 0. The fee is known only after the visit enters finance.
 - Today's payment code does not follow the "no profit, no loss" rule yet: the platform pays the gateway fee on done visits, a no-show
   leaves half with us and a late cancel leaves all. The portal shows these as "TrustKeyper paid the bank fee" and "TrustKeyper kept some visit money".
-- A broker's tenant list is kept only on the phone, so the portal cannot show it. It shows visits, owner links, tenant forms and deals.
+- Tenants come from the broker's synced list (`tk2Brokers/{uid}/tenants`), tenant forms, visits and deals, joined by the last ten digits of the phone.
+- Money is practice money on staging. On the live project the same pages read `tkLiveVisit*`, `tkLiveBeneficiaries` and `tkLiveOnboarding`. They never write there and never call Razorpay.
+- Delete uses the same rules as "Delete account" in the app (`domain/accounts/account_deletion.py`): booked visits, unpaid money and running move-ins block it; payments and agreements stay. The admin must give a reason and type DELETE.
+- The page refreshes every 5 minutes, because each refresh reads every collection.
 - Each load reads the newest records up to a limit per collection. If one is cut, `truncated` says so and checks that rely on absence are skipped.
 
 Tests: `tests/backend/unit/test_admin_portal.py`, `apps/flutter_app/test/admin/`.

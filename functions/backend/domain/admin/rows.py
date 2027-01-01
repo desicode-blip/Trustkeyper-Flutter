@@ -4,9 +4,8 @@ Read only. Money is integer paise, times are epoch milliseconds, and an
 unknown gateway fee stays None: it is never shown as zero.
 """
 
-import re
-
-from backend.domain.payments.finance.model import digest, record
+from backend.domain.admin.live import live_bank, live_payouts, live_visit, needs_review
+from backend.domain.admin.values import digest, group, last_ten, listed, ms, record, text, whole  # noqa: F401
 
 EARNED = ("done", "noShow", "customerCancelled")
 CANCELLED = ("cancelled", "customerCancelled", "customerCancelledLate")
@@ -30,34 +29,12 @@ PAPER_TITLES = {
 }
 
 
-def text(value):
-    return value.strip() if isinstance(value, str) else ""
-
-
-def whole(value):
-    return value if type(value) is int else 0
-
-
-def listed(value):
-    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
-
-
-def ms(value):
-    if type(value) in (int, float):
-        return int(value)
-    return value.toMillis() if hasattr(value, "toMillis") else 0
-
-
-def last_ten(phone):
-    digits = re.sub(r"\D", "", text(phone))
-    return digits[-10:] if len(digits) >= 10 else ""
-
-
-def group(rows, key):
-    result = {}
-    for row in rows:
-        result.setdefault(row.get(key), []).append(row)
-    return result
+def houses_of(uid, profile, saved):
+    """Managed houses, from their own records or from a profile saved before those existed."""
+    moved, profile = {row["id"] for row in saved}, record(profile)
+    old = [] if profile.get("recordSchema") == 1 else [
+        {**house, "id": text(house.get("id")) or str(index), "brokerUid": uid} for index, house in enumerate(listed(profile.get("managed")))]
+    return [*saved, *(row for row in old if row["id"] not in moved)]
 
 
 class Snapshot:
@@ -68,7 +45,9 @@ class Snapshot:
         self.truncated = data.get("truncated", [])
         rows = {name: data.get(name, []) for name in (
             "brokers", "listings", "visits", "payments", "invites", "tenantLinks", "deals",
-            "invoices", "transfers", "queue", "contracts", "controls", "notes")}
+            "invoices", "transfers", "queue", "contracts", "controls", "notes", "users", "logins", "tenants",
+            "managed", "private", "liveTransfers", "liveQueue", "beneficiaries", "onboarding")}
+        self.mode = data.get("mode", "test")
         self.visits, self.payments = rows["visits"], rows["payments"]
         self.invites, self.tenant_links, self.deals = rows["invites"], rows["tenantLinks"], rows["deals"]
         self.invoice_rows, self.transfers = rows["invoices"], rows["transfers"]
@@ -82,8 +61,41 @@ class Snapshot:
         self.payment_of = {row["id"]: row for row in rows["payments"]}
         self.lines = group(rows["transfers"], "invoiceId")
         self.listings_of = group(rows["listings"], "brokerUid")
+        def indexed(name):
+            return {row["id"]: row for row in rows[name]}
+
+        self.users, self.logins, self.private = indexed("users"), indexed("logins"), indexed("private")
+        self.logins_known = "logins" in data
+        self.live_transfers, self.live_queue = indexed("liveTransfers"), indexed("liveQueue")
+        self.beneficiaries, self.onboarding = indexed("beneficiaries"), indexed("onboarding")
+        # Record ids are only unique inside one broker's phone.
+        self.tenants = [{**row, "key": f"{row['brokerUid']}/{row['id']}"} for row in rows["tenants"]]
+        self.managed = [{**row, "key": digest([row["brokerUid"], row["id"]])} for uid, saved in group(rows["managed"], "brokerUid", [*self.profiles]).items()
+                        for row in houses_of(uid, self.profiles.get(uid), saved)]
+        self.managed_of = group(self.managed, "brokerUid")
         self.uids = sorted({uid for uid in (
-            *self.profiles, *self.listings_of, *(row.get("brokerUid") for row in self.visits)) if text(uid)})
+            *self.profiles, *self.listings_of, *(row.get("brokerUid") for row in self.visits),
+            *(uid for uid in self.users if "broker" in self.roles(uid))) if text(uid) and not self.erased(uid)})
+
+    def roles(self, uid):
+        roles = self.users.get(uid, {}).get("roles")
+        return [role for role in roles if isinstance(role, str)] if isinstance(roles, list) else []
+
+    def erased(self, uid):
+        """A deleted account leaves an empty, locked record behind."""
+        return record(self.users.get(uid, {}).get("accountClosure")).get("permanent") is True
+
+    def paused(self, uid):
+        return (self.users.get(uid, {}).get("paused") is True or self.control(uid).get("accountPaused") is True
+                or self.logins.get(uid, {}).get("disabled") is True)
+
+    def has_payout(self, uid):
+        return bool(payout_methods(self.profiles.get(uid, {})))
+
+    def bank(self, uid):
+        if self.mode == "live":
+            return live_bank(self, uid)
+        return bank_state(self.profiles.get(uid, {}), self.control(uid))
 
     def complete(self, *names):
         """False when a collection was cut short, so absence proves nothing."""
@@ -93,7 +105,8 @@ class Snapshot:
         profile = self.profiles.get(uid, {})
         if text(profile.get("name")):
             return text(profile["name"])
-        return next((text(row.get("bn")) for row in self.listings_of.get(uid, []) if text(row.get("bn"))), "")
+        return (text(self.users.get(uid, {}).get("displayName")) or text(self.logins.get(uid, {}).get("name"))
+                or next((text(row.get("bn")) for row in self.listings_of.get(uid, []) if text(row.get("bn"))), ""))
 
     def home(self, listing_id):
         listing = self.listings.get(listing_id)
@@ -172,7 +185,7 @@ def visit_stage(snapshot, visit, invoice, parts):
         return {"processed": "returned", "failed": "return_failed"}.get(refund, "returning")
     if visit.get("status") == "booked":
         return "visit_waiting"
-    if visit.get("settlementStatus") == "fee_pending":
+    if visit.get("settlementStatus") == "fee_pending" or live_visit(visit) and needs_review(snapshot, visit):
         return "checking"
     if visit.get("status") not in EARNED or not whole(visit.get("brokerEntitlementPaise")):
         return "no_payout"
@@ -189,7 +202,9 @@ def visit_stage(snapshot, visit, invoice, parts):
 
 def visit_money(snapshot, visit):
     invoice = snapshot.visit_invoice(visit["id"])
-    parts = payouts(snapshot, invoice)
+    live = live_visit(visit)
+    parts = live_payouts(snapshot, visit) if live else payouts(snapshot, invoice)
+    sent = sum(row["amountPaise"] for row in parts if row["stage"] == "sent") if live else sent_to_broker(snapshot.lines.get(invoice.get("id"), []))
     stage = visit_stage(snapshot, visit, invoice, parts)
     paid, broker = whole(visit.get("amountPaise")), whole(visit.get("brokerEntitlementPaise"))
     returned = whole(visit.get("refundAmountPaise")) if visit.get("refundStatus") != "not_required" else 0
@@ -220,8 +235,8 @@ def visit_money(snapshot, visit):
         "penaltyAppliedPaise": visit.get("penaltyAppliedPaise", 0),
         "commissionBps": visit.get("commissionBps"),
         "commissionPaise": record(invoice.get("retained")).get("commission", visit.get("commissionPaise")),
-        "brokerGetsPaise": broker, "sentPaise": sent_to_broker(snapshot.lines.get(invoice.get("id"), [])),
-        "stage": stage, "invoiceId": invoice.get("id", ""), "payouts": parts,
+        "brokerGetsPaise": broker, "sentPaise": sent, "real": live,
+        "customerUid": text(visit.get("customerUid")), "stage": stage, "invoiceId": invoice.get("id", ""), "payouts": parts,
         "paymentId": text(visit.get("gatewayPaymentId")), "orderId": text(payment.get("orderId")),
         "refundId": text(visit.get("refundId")), "visitStatus": text(visit.get("status")),
     }
@@ -264,7 +279,8 @@ def invoice_money(snapshot, invoice):
 
 def money_rows(snapshot):
     rows = [visit_money(snapshot, visit) for visit in snapshot.visits
-            if visit.get("paymentVersion") == 1 and visit.get("paymentStatus") == "captured"]
+            if visit.get("paymentVersion") == 1 and visit.get("paymentStatus") == "captured"
+            and (snapshot.mode != "live" or live_visit(visit))]
     rows += [invoice_money(snapshot, invoice) for invoice in snapshot.invoice_rows
              if not invoice.get("sourceVisitId") and invoice.get("status") in ("captured", "refunded")]
     return sorted(rows, key=lambda row: -row["atMs"])
@@ -300,11 +316,11 @@ def paper_id(uid, house, document):
     return digest([uid, house.get("id"), document.get("id"), document.get("path")])
 
 
-def papers(uid, profile):
-    """Every document in the broker's own record, with its private file path."""
+def papers(uid, houses):
+    """Every document in the broker's managed houses, with its private file path."""
     prefix = f"tk2/people/{uid}/managed/"
     rows = []
-    for house in listed(profile.get("managed")):
+    for house in houses:
         for document in listed(house.get("docs")):
             path = text(document.get("path")).removeprefix("cloud:")
             safe = text(document.get("path")).startswith("cloud:") and path.startswith(prefix) and ".." not in path
@@ -329,7 +345,7 @@ def broker_rows(snapshot, money, problems):
     rows = []
     for uid in snapshot.uids:
         profile, control = snapshot.profiles.get(uid, {}), snapshot.control(uid)
-        account = record(profile.get("account"))
+        account, user = record(profile.get("account")), snapshot.users.get(uid, {})
         homes, visits, own = snapshot.listings_of.get(uid, []), visits_of.get(uid, []), money_of.get(uid, [])
         active = [row for row in homes if row.get("active", True) is True]
         statuses = [row.get("status") for row in visits]
@@ -337,20 +353,21 @@ def broker_rows(snapshot, money, problems):
         waiting = [row for row in own if row["stage"] in WAITING_STAGES]
         rows.append({
             "uid": uid, "name": snapshot.name(uid),
-            "phone": text(profile.get("phone")) or next((text(row.get("bp")) for row in homes if row.get("bp")), ""),
-            "email": text(account.get("email")), "city": text(account.get("city")), "areas": areas[:4],
+            "phone": text(profile.get("phone")) or text(user.get("phone")) or next((text(row.get("bp")) for row in homes if row.get("bp")), ""),
+            "email": text(account.get("email")) or text(user.get("email")), "city": text(account.get("city")), "areas": areas[:4],
             "rera": text(account.get("reraNumber")), "kind": text(control.get("kind")), "note": text(control.get("note")),
             "moneyPaused": control.get("moneyPaused") is True, "moneyPausedReason": text(control.get("moneyPausedReason")),
             "bookingsStopped": control.get("bookingsStopped") is True,
-            "bookingsStoppedReason": text(control.get("bookingsStoppedReason")), "missing": uid not in snapshot.profiles,
-            "bank": bank_state(profile, control), "homes": len(homes), "activeHomes": len(active),
+            "bookingsStoppedReason": text(control.get("bookingsStoppedReason")), "missing": uid not in snapshot.profiles and not user,
+            "paused": snapshot.paused(uid),
+            "bank": snapshot.bank(uid), "homes": len(homes), "activeHomes": len(active),
             "visits": len(visits), "visitsDone": statuses.count("done"), "visitsNoShow": statuses.count("noShow"),
             "visitsUpcoming": sum(row.get("status") == "booked" and ms(row.get("at")) >= snapshot.now for row in visits),
             "visitsCancelled": sum(status in CANCELLED for status in statuses),
             "earnedPaise": sum(row["brokerGetsPaise"] for row in own if row["stage"] not in ("returning", "returned")),
             "sentPaise": sum(row["sentPaise"] for row in own),
             "waitingPaise": sum(max(0, row["brokerGetsPaise"] - row["sentPaise"]) for row in waiting),
-            "papers": len(papers(uid, profile)), "problems": len(problems_of.get(uid, [])),
+            "papers": len(papers(uid, snapshot.managed_of.get(uid, []))), "problems": len(problems_of.get(uid, [])),
             "urgent": sum(row["level"] == "urgent" for row in problems_of.get(uid, [])),
             "lastActiveMs": max([ms(profile.get("updatedAt")), *(ms(row.get("updatedAt")) for row in homes),
                                  *(ms(row.get("doneAt")) for row in visits),
@@ -392,7 +409,12 @@ ADMIN_ACTIONS = {
     "broker.kind": "Badge changed", "broker.note": "Private note changed", "broker.moneyPaused": "Money paused",
     "broker.moneyResumed": "Money started again", "broker.bookingsStopped": "New bookings stopped",
     "broker.bookingsResumed": "New bookings started again", "broker.bankChecked": "Bank marked as checked",
-    "broker.fileOpened": "Paper opened", "broker.problemNote": "Problem note added", "broker.problemSorted": "Problem marked as sorted",
+    "broker.fileOpened": "Paper opened", "account.edited": "Details changed", "account.approved": "Account approved",
+    "account.rejected": "Account rejected", "account.paused": "Account paused", "account.resumed": "Account started again",
+    "account.deleteStarted": "Account deletion started", "account.deleted": "Account deleted",
+    "tenant.edited": "Tenant details changed", "tenant.removed": "Tenant removed",
+    "broker.approved": "Account approved", "broker.rejected": "Account rejected", "user.paused": "Account paused",
+    "user.resumed": "Account started again", "broker.problemNote": "Problem note added", "broker.problemSorted": "Problem marked as sorted",
 }
 
 

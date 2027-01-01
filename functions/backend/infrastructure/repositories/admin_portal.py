@@ -2,6 +2,9 @@
 
 import asyncio
 
+from backend.infrastructure.firebase.auth import list_logins
+from backend.infrastructure.firebase.firestore import Snapshot
+from backend.domain.admin.rows import houses_of
 from backend.infrastructure.repositories.records import RecordRepository, documents
 
 # name: (collection, newest-first field or None, most rows read)
@@ -19,10 +22,33 @@ COLLECTIONS = {
     "contracts": ("tk2FinanceContracts", "createdAtMs", 1000),
     "controls": ("tk2AdminBrokers", None, 1000),
     "notes": ("tk2AdminProblems", None, 2000),
+    "users": ("users", None, 3000),
+    "private": ("tk2Private", None, 3000),
+    # Written only by the live payment service; always empty on staging.
+    "liveTransfers": ("tkLiveVisitTransfers", None, 3000),
+    "liveQueue": ("tkLiveVisitQueue", None, 3000),
+    "beneficiaries": ("tkLiveBeneficiaries", None, 1000),
+    "onboarding": ("tkLiveOnboarding", None, 1000),
 }
+# Kept under each broker: tk2Brokers/{uid}/{kind}/{id}
+BROKER_RECORDS = {"tenants": 5000, "managed": 2000}
+LOGINS = 2000
+
+
+def broker_record(document):
+    """The saved record with its broker, or None for a deleted or foreign one."""
+    path = document.reference.path.split("/")
+    data = Snapshot(document).data()
+    if len(path) != 4 or path[0] != "tk2Brokers" or data.get("deleted") is True or not isinstance(data.get("data"), dict):
+        return None
+    return {**data["data"], "id": document.id, "brokerUid": path[1]}
 
 
 class AdminPortalRepository(RecordRepository):
+    def __init__(self, database=None, *, mode="test", logins=list_logins):
+        super().__init__(database)
+        self.mode, self.logins = mode, logins
+
     async def _rows(self, collection, newest, limit):
         query = self.database.collection(collection)
         if newest:
@@ -31,10 +57,27 @@ class AdminPortalRepository(RecordRepository):
         return rows[:limit], len(rows) > limit
 
     async def everything(self):
-        results = await asyncio.gather(*(self._rows(*settings) for settings in COLLECTIONS.values()))
-        found = dict(zip(COLLECTIONS, results))
-        return {**{name: rows for name, (rows, _) in found.items()},
+        names = (*COLLECTIONS, *BROKER_RECORDS, "logins")
+        results = await asyncio.gather(*(self._rows(*settings) for settings in COLLECTIONS.values()),
+                                       *(self._broker_records(*settings) for settings in BROKER_RECORDS.items()), self.logins(LOGINS))
+        found = dict(zip(names, results))
+        return {"mode": self.mode, **{name: rows for name, (rows, _) in found.items()},
                 "truncated": [name for name, (_, cut) in found.items() if cut]}
+
+    async def _broker_records(self, kind, limit):
+        rows = await self.database.raw.collection_group(kind).limit(limit + 1).get()
+        return [row for document in rows[:limit] if (row := broker_record(document))], len(rows) > limit
+
+    async def houses(self, uid):
+        """One broker's managed houses, also from a profile saved the old way."""
+        profile = await self.read(f"tk2Brokers/{uid}")
+        rows = await self.database.raw.collection(f"tk2Brokers/{uid}/managed").limit(500).get()
+        return houses_of(uid, profile, [row for document in rows if (row := broker_record(document))])
+
+    async def rename_homes(self, uid, fields):
+        """The broker's name and number are copied onto each home tenants see."""
+        rows = await self.database.collection("tk2Listings").where("brokerUid", "==", uid).limit(500).get()
+        await asyncio.gather(*(self.database.doc(f"tk2Listings/{row.id}").update(fields) for row in rows.docs))
 
     async def broker_audits(self, uid):
         # No ordering here: it would need a composite index.

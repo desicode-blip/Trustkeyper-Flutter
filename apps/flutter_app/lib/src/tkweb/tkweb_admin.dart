@@ -10,7 +10,6 @@ import '../features/admin/presentation/admin_dashboard_screen.dart';
 import '../features/admin/presentation/broker_portal_screen.dart';
 import '../features/broker/presentation/signing_requests_screen.dart';
 import '../features/owner/presentation/owner_property_checks_screen.dart';
-import '../tk2/tk2_cloud.dart';
 
 /// The office side of the web app, opened with #admin. The login and the old
 /// tools are the main app's admin panel; the broker pages open first.
@@ -45,7 +44,6 @@ class _TkwAdminAppState extends State<TkwAdminApp> {
         builder: (context, state) => _gate(
           BrokerPortalScreen(
             gateway: _gateway,
-            adminName: Tk2Cloud.on ? Tk2Cloud.auth.currentUser?.displayName : null,
             onOpenOldTools: () => context.push('/admin/tools'),
             onLogout: () async {
               await _auth.signOut();

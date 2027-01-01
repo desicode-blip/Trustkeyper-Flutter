@@ -3,10 +3,18 @@ part of 'broker_portal_screen.dart';
 const _denied = 'This login cannot open this page';
 String _message(Object e) {
   if (e is FirebaseFunctionsException) {
+    if (e.code == 'deadline-exceeded') {
+      return 'This is taking long. Refresh and check if it worked.';
+    }
     if (['permission-denied', 'unauthenticated'].contains(e.code)) {
       return _denied;
     }
-    if (['failed-precondition', 'invalid-argument'].contains(e.code) &&
+    if ([
+          'failed-precondition',
+          'invalid-argument',
+          'already-exists',
+          'unavailable',
+        ].contains(e.code) &&
         e.message?.isNotEmpty == true) {
       return e.message!;
     }
@@ -136,11 +144,183 @@ Widget _button(String text, VoidCallback? action, {bool main = false}) {
 Widget _choices(
   List<String> labels,
   String selected,
-  ValueChanged<String> pick,
-) => _wrap([
-  for (final label in labels)
-    _button(label, () => pick(label), main: selected == label),
-]);
+  ValueChanged<String> pick, {
+  String key = 'filter',
+}) => Wrap(
+  spacing: 8,
+  runSpacing: 8,
+  children: [
+    for (final label in labels)
+      ChoiceChip(
+        key: ValueKey('$key-$label'),
+        label: Text(label),
+        selected: selected == label,
+        showCheckmark: false,
+        onSelected: (_) => pick(label),
+        labelStyle: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: selected == label ? Colors.white : AppColors.body,
+        ),
+        selectedColor: AppColors.primary,
+        backgroundColor: AppColors.background,
+        side: BorderSide(
+          color: selected == label ? AppColors.primary : AppColors.border,
+        ),
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      ),
+  ],
+);
+
+/// A small round number, for the menu.
+Widget _count(int n, Color color) => Container(
+  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+  decoration: BoxDecoration(
+    color: color,
+    borderRadius: BorderRadius.circular(20),
+  ),
+  child: Text(
+    '$n',
+    style: const TextStyle(
+      color: Colors.white,
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+    ),
+  ),
+);
+
+Widget _bottom(String label, IconData icon, bool on, VoidCallback tap) =>
+    Expanded(
+      child: InkWell(
+        onTap: tap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: on ? AppColors.primary : AppColors.muted),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: on ? AppColors.primary : AppColors.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+/// A coloured status word, such as "Paid" or "Late".
+Widget _pill(String label, Color color, Color soft) => Container(
+  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+  decoration: BoxDecoration(
+    color: soft,
+    borderRadius: BorderRadius.circular(20),
+  ),
+  child: Text(
+    label,
+    style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700),
+  ),
+);
+Widget _good(String s) => _pill(s, AppColors.success, AppColors.successSoft);
+Widget _wait(String s) => _pill(s, AppColors.warning, AppColors.warningSoft);
+Widget _bad(String s) => _pill(s, AppColors.error, AppColors.errorSoft);
+Widget _info(String s) => _pill(s, AppColors.primary, AppColors.primarySoft);
+
+Widget _quiet(String s) =>
+    Text(s, style: const TextStyle(color: AppColors.muted, fontSize: 15));
+Widget _strong(String s) => Text(
+  s,
+  style: const TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w700,
+    color: AppColors.heading,
+  ),
+);
+
+/// One person or home in a list: picture, name, details, status on the right.
+Widget _line({
+  required Widget leading,
+  required String title,
+  List<String> details = const [],
+  List<Widget> marks = const [],
+  List<Widget> below = const [],
+  VoidCallback? tap,
+}) => _card([
+  LayoutBuilder(
+    builder: (_, box) {
+      final wide = box.maxWidth >= 620;
+      final tags = Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        alignment: wide ? WrapAlignment.end : WrapAlignment.start,
+        children: marks,
+      );
+      return Row(
+        children: [
+          leading,
+          const SizedBox(width: 14),
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 3,
+              children: [
+                _strong(title),
+                for (final s in details)
+                  if (s.trim().isNotEmpty) _quiet(s),
+                if (!wide && marks.isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(top: 6), child: tags),
+              ],
+            ),
+          ),
+          if (wide && marks.isNotEmpty) Expanded(flex: 2, child: tags),
+          if (tap != null)
+            const Icon(Icons.chevron_right, color: AppColors.muted),
+        ],
+      );
+    },
+  ),
+  ...below,
+], tap: tap);
+
+/// Cards side by side when there is room for them.
+Widget _grid(List<Widget> children, {double min = 230}) => LayoutBuilder(
+  builder: (_, box) {
+    final fit = (box.maxWidth / min).floor().clamp(1, children.length);
+    final width = (box.maxWidth - 12 * (fit - 1)) / fit;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: [for (final c in children) SizedBox(width: width, child: c)],
+    );
+  },
+);
+
+/// A label with its number, for the top of a page.
+Widget _fact(
+  String label,
+  String value, {
+  VoidCallback? tap,
+  Color color = AppColors.heading,
+}) => _card([
+  _quiet(label),
+  FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Text(
+      value,
+      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: color),
+    ),
+  ),
+], tap: tap);
 Widget _private(List<Widget> body) => _card([
   _tag('Confidential · only for admins', Icons.lock, AppColors.success),
   const Text('Never share these details.'),
@@ -161,6 +341,20 @@ extension _Shared on _Portal {
 
   String _when(int ms) =>
       ms <= 0 ? 'Not known yet' : '${_day(ms)} · ${_time(_ist(ms))}';
+
+  /// "today", "3 days ago".
+  String _ago(int ms) {
+    if (ms <= 0) return '';
+    final days = DateUtils.dateOnly(
+      now,
+    ).difference(DateUtils.dateOnly(_ist(ms))).inDays;
+    return days <= 0
+        ? 'today'
+        : days == 1
+        ? 'yesterday'
+        : '$days days ago';
+  }
+
   BrokerRow? _find(String id) =>
       data?.brokers.where((b) => b.uid == id).firstOrNull;
   Widget _person(String id, String name) =>
@@ -253,6 +447,73 @@ extension _Shared on _Portal {
       ),
     );
   }
+
+  /// Several short answers at once. Returns only what was changed.
+  Future<Json?> _form(
+    String title,
+    String info,
+    List<({String key, String label, String value, TextInputType type})> fields,
+  ) {
+    final values = {for (final f in fields) f.key: f.value};
+    return showDialog<Json>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final changed = {
+            for (final f in fields)
+              if (values[f.key]!.trim() != f.value.trim())
+                f.key: values[f.key]!.trim(),
+          };
+          return AlertDialog(
+            scrollable: true,
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 20,
+            ),
+            title: Text(title),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 14,
+                children: [
+                  Text(info),
+                  for (final f in fields)
+                    TextFormField(
+                      key: ValueKey('edit-${f.key}'),
+                      initialValue: f.value,
+                      keyboardType: f.type,
+                      decoration: InputDecoration(
+                        labelText: f.label,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (s) => update(() => values[f.key] = s),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              _button('Cancel', () => Navigator.pop(ctx)),
+              _button(
+                'Save',
+                changed.isEmpty ? null : () => Navigator.pop(ctx, changed),
+                main: true,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _reach(String phone, [List<Widget> more = const []]) => _wrap([
+    if (phone.trim().isNotEmpty) ...[
+      _button('Call', () => _contact(phone)),
+      _button('WhatsApp', () => _contact(phone, chat: true)),
+    ],
+    ...more,
+  ]);
 
   void _contact(String phone, {bool chat = false}) => run(() async {
     final digits = phone.replaceAll(RegExp('[^0-9]'), '');

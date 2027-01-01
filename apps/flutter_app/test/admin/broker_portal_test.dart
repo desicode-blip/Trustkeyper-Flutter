@@ -47,6 +47,34 @@ Future<void> _start(WidgetTester t, Size size, _Fake api) async {
   await t.pumpAndSettle();
 }
 
+const _phoneMenu = ['Home', 'Brokers', 'Tenants', 'Rent'];
+
+/// Opens a page from the side menu, the bottom bar or "More".
+Future<void> _menu(WidgetTester t, String page) async {
+  if (t.view.physicalSize.width < 900 && !_phoneMenu.contains(page)) {
+    await t.tap(find.text('More'));
+    await t.pumpAndSettle();
+  }
+  // The bottom bar comes after the page, the side menu before it.
+  final onPhoneBar =
+      t.view.physicalSize.width < 900 && _phoneMenu.contains(page);
+  final entry = onPhoneBar
+      ? find.text(page).last
+      : find.widgetWithText(ListTile, page).first;
+  await t.tap(entry);
+  await t.pumpAndSettle();
+  expect(t.takeException(), isNull);
+}
+
+Future<void> _tab(WidgetTester t, String label, {String key = 'tab'}) async {
+  final tab = find.byKey(ValueKey('$key-$label'));
+  await t.ensureVisible(tab);
+  await t.pumpAndSettle();
+  await t.tap(tab);
+  await t.pumpAndSettle();
+  expect(t.takeException(), isNull);
+}
+
 Future<void> _tap(WidgetTester t, String label) async {
   final matches = find.text(label);
   if (matches.evaluate().isEmpty) {
@@ -67,6 +95,24 @@ Future<void> _tap(WidgetTester t, String label) async {
   expect(t.takeException(), isNull);
 }
 
+/// Scrolls the page until [what] shows, from wherever it is now.
+Future<void> _see(WidgetTester t, Finder what) async {
+  if (what.evaluate().isEmpty) {
+    final page = find
+        .descendant(
+          of: find.byType(ListView).last,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    t.state<ScrollableState>(page).position.jumpTo(0);
+    await t.pumpAndSettle();
+    if (what.evaluate().isEmpty) {
+      await t.scrollUntilVisible(what, 240, scrollable: page);
+    }
+  }
+  expect(what, findsWidgets);
+}
+
 Future<void> _finish(WidgetTester t) async {
   expect(t.takeException(), isNull);
   await t.pumpWidget(const SizedBox.shrink());
@@ -77,7 +123,7 @@ void main() {
     final api = _Fake();
     api.money.first.addAll({'feePaise': null, 'paidPaise': 12450000});
     await _start(t, const Size(1440, 900), api);
-    await _tap(t, 'Money');
+    await _menu(t, 'Money');
     await _tap(t, 'Guest 0 →');
     expect(find.text('− Bank fee Not known yet'), findsOneWidget);
     expect(find.text('Customer paid ₹1,24,500'), findsOneWidget);
@@ -107,7 +153,7 @@ void main() {
       (t) async {
         final api = _Fake();
         await _start(t, size, api);
-        await _tap(t, 'Commissions');
+        await _menu(t, 'Commissions');
         await _tap(t, 'Set for all brokers');
         await t.enterText(find.byKey(const ValueKey('brokerage')), '100.01');
         await t.pumpAndSettle();
@@ -161,7 +207,7 @@ void main() {
         35,
       ).millisecondsSinceEpoch;
       await _start(t, size, api);
-      await _tap(t, 'Money');
+      await _menu(t, 'Money');
       await _tap(t, 'Guest 0 →');
       expect(find.text('Today · 12:00 AM'), findsOneWidget);
       await t.tap(find.byTooltip('Back'));
@@ -178,13 +224,13 @@ void main() {
         find.text('Practice money. Nothing real is sent.'),
         findsOneWidget,
       );
-      await _tap(t, 'Brokers');
+      await _menu(t, 'Brokers');
       await _tap(t, 'Ravi Demo');
-      await _tap(t, 'Requests');
-      await _tap(t, 'Homes');
-      await _tap(t, 'Papers');
-      await _tap(t, 'History');
-      await _tap(t, 'Controls');
+      await _tab(t, 'Requests');
+      await _tab(t, 'Homes');
+      await _tab(t, 'Papers');
+      await _tab(t, 'Activity');
+      await _tab(t, 'Controls');
       await _tap(t, 'Pause money');
       expect(
         t
@@ -197,7 +243,7 @@ void main() {
       await _tap(t, 'Confirm');
       expect(api.brokers.first['moneyPaused'], isTrue);
       final readsBeforeTick = api.reads;
-      await t.pump(const Duration(seconds: 60));
+      await t.pump(const Duration(minutes: 5));
       await t.pumpAndSettle();
       expect(api.reads, greaterThan(readsBeforeTick));
       expect(find.text('Resume money'), findsOneWidget);
@@ -210,12 +256,12 @@ void main() {
     testWidgets('Payment receipt and problems at $size', (t) async {
       final api = _Fake(canMoveMoney: false);
       await _start(t, size, api);
-      await _tap(t, 'Money');
+      await _menu(t, 'Money');
       await _tap(t, 'Guest 0 →');
       expect(find.text('Broker gets ₹292.92'), findsOneWidget);
       await _tap(t, 'Payment IDs');
       expect(find.textContaining('pay0'), findsWidgets);
-      await _tap(t, 'Problems');
+      await _menu(t, 'Problems');
       expect(find.text('Ask Ajay to switch this on for you'), findsWidgets);
       expect(
         t
@@ -240,7 +286,7 @@ void main() {
         api.brokers.add({'uid': 'b$i', 'name': 'Guest $i ${'LongName' * 16}'});
       }
       await _start(t, size, api);
-      await _tap(t, 'Brokers');
+      await _menu(t, 'Brokers');
       await t.enterText(find.byType(TextField), 'Guest 499');
       await t.pumpAndSettle();
       // The editable search box contains the query too. Match the full row name.
@@ -255,9 +301,10 @@ void main() {
   testWidgets('Every admin can pause money', (t) async {
     final api = _Fake(canMoveMoney: false);
     await _start(t, const Size(1440, 900), api);
-    await _tap(t, 'Brokers');
+    await _menu(t, 'Brokers');
     await _tap(t, 'Ravi Demo');
-    await _tap(t, 'Controls');
+    await _tab(t, 'Controls');
+    await _see(t, find.textContaining(RegExp(r'^(Pause|Resume) money$')));
     final button =
         find.widgetWithText(OutlinedButton, 'Pause money').evaluate().isEmpty
         ? find.widgetWithText(OutlinedButton, 'Resume money')
@@ -269,7 +316,7 @@ void main() {
     final api = _Fake();
     api.money.first['keptPaise'] = -708;
     await _start(t, const Size(1440, 900), api);
-    await _tap(t, 'Money');
+    await _menu(t, 'Money');
     await _tap(t, 'Guest 0 →');
     expect(find.text('+ TrustKeyper added ₹7.08'), findsOneWidget);
     await _finish(t);
@@ -286,6 +333,119 @@ void main() {
     await _tap(t, 'Try again');
     expect(find.text('This login cannot open this page'), findsOneWidget);
     expect(find.text('Good morning, Aman'), findsNothing);
+    await _finish(t);
+  });
+
+  for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+    testWidgets(
+      'Unfinished sign-ups are on Home and can be approved at $size',
+      (t) async {
+        final api = _Fake();
+        await _start(t, size, api);
+        await _see(t, find.text('Still signing up'));
+        await _see(t, find.text('Waiting for your approval'));
+        await _tap(t, 'Approve');
+        await _tap(t, 'Confirm');
+        expect(api.saved.single, ('b3', 'approve', ''));
+        expect(find.text('Waiting for your approval'), findsNothing);
+        await _finish(t);
+      },
+    );
+    testWidgets('Tenant, owner, homes and rent pages at $size', (t) async {
+      final api = _Fake();
+      await _start(t, size, api);
+      await _menu(t, 'Tenants');
+      await _tab(t, 'Late rent', key: 'filter');
+      expect(find.text('Dev Sample'), findsNothing);
+      await _tap(t, 'Nisha Sample');
+      await _see(t, find.text('The journey so far'));
+      await _tab(t, 'Rent');
+      await _see(t, find.text('December 2026'));
+      expect(find.text('Not paid'), findsNWidgets(2));
+      await _tab(t, 'Visits and money');
+      await _tab(t, 'Activity');
+      await _tap(t, 'Broker: Ravi Demo');
+      await _tab(t, 'People');
+      await _tab(t, 'Rent');
+      // Back returns to the tenant and then to the same filtered list.
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.text('The journey so far'), findsNothing);
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.text('1 of 4'), findsOneWidget);
+      await _menu(t, 'Owners');
+      await _tap(t, 'Omar Demo');
+      await _tab(t, 'Homes');
+      await _menu(t, 'Homes');
+      await _tab(t, 'Hidden', key: 'filter');
+      expect(find.text('Old Town 9'), findsOneWidget);
+      await _menu(t, 'Rent');
+      expect(find.text('1 of 2 tenants paid'), findsOneWidget);
+      await t.tap(find.byTooltip('Month before'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Month before'));
+      await t.pumpAndSettle();
+      expect(find.text('Rent for October 2026'), findsOneWidget);
+      await _tab(t, 'Half paid', key: 'filter');
+      await _tap(t, 'Dev Sample');
+      await _see(t, find.text('₹9,000 missing'));
+      await _finish(t);
+    });
+    testWidgets('Edit, pause and delete an account at $size', (t) async {
+      final api = _Fake();
+      await _start(t, size, api);
+      await _menu(t, 'Brokers');
+      await _tap(t, 'Ravi Demo');
+      await _tab(t, 'Controls');
+      await _tap(t, 'Edit details');
+      await t.enterText(find.byKey(const ValueKey('edit-name')), 'Ravi New');
+      await t.pumpAndSettle();
+      await _tap(t, 'Save');
+      await _see(t, find.text('Ravi New'));
+      await _tap(t, 'Pause account');
+      await t.enterText(find.byType(TextFormField), 'Asked by phone');
+      await t.pumpAndSettle();
+      await _tap(t, 'Confirm');
+      expect(api.brokers.first['paused'], isTrue);
+      api.blockers = ['Complete or cancel booked visits first.'];
+      await _tap(t, 'Delete account');
+      expect(find.text('Ravi New cannot be deleted yet'), findsOneWidget);
+      await _tap(t, 'OK');
+      api.blockers = [];
+      await _tap(t, 'Delete account');
+      final sure = find.widgetWithText(FilledButton, 'Delete for ever');
+      await t.enterText(
+        find.byKey(const ValueKey('delete-reason')),
+        'Asked by phone',
+      );
+      await t.pumpAndSettle();
+      expect(t.widget<FilledButton>(sure).onPressed, isNull);
+      await t.enterText(find.byKey(const ValueKey('delete-word')), 'DELETE');
+      await t.pumpAndSettle();
+      await _tap(t, 'Delete for ever');
+      expect(api.saved.last, ('b0', 'delete', 'Asked by phone'));
+      expect(find.text('Ravi New'), findsNothing);
+      await _finish(t);
+    });
+  }
+  testWidgets('A tenant in a broker list can be edited and removed', (t) async {
+    final api = _Fake();
+    await _start(t, const Size(1440, 900), api);
+    await _menu(t, 'Tenants');
+    await _tap(t, 'Sana Sample');
+    await _tab(t, 'Account');
+    expect(find.text('No login yet'), findsOneWidget);
+    await _tap(t, 'Edit');
+    await t.enterText(find.byKey(const ValueKey('edit-name')), 'Sana New');
+    await t.pumpAndSettle();
+    await _tap(t, 'Save');
+    await _tap(t, 'Sana New');
+    await _tab(t, 'Account');
+    await _tap(t, 'Remove');
+    await _tap(t, 'Confirm');
+    expect(find.text('Sana New'), findsNothing);
+    expect(api.saved.last, ('t3', 'remove', ''));
     await _finish(t);
   });
 }

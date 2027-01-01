@@ -2,7 +2,17 @@ part of 'broker_portal_screen.dart';
 
 bool _needsBank(BrokerRow b) => ['changed', 'unchecked'].contains(b.bank.state);
 bool _unmarked(BrokerRow b) => !['staff', 'outside'].contains(b.kind);
-const _tabs = ['Money', 'Requests', 'Homes', 'Papers', 'History', 'Controls'];
+const _tabs = [
+  'Journey',
+  'People',
+  'Rent',
+  'Money',
+  'Requests',
+  'Homes',
+  'Papers',
+  'Activity',
+  'Controls',
+];
 
 extension _Brokers on _Portal {
   List<Widget Function()> _brokers(Overview d) {
@@ -15,7 +25,8 @@ extension _Brokers on _Portal {
               (switch (filter) {
                 'Our staff' => b.kind == 'staff',
                 'Outside' => b.kind == 'outside',
-                'Paused' => b.moneyPaused || b.bookingsStopped,
+                'Paused' => b.paused || b.moneyPaused || b.bookingsStopped,
+                'Signing up' => b.stuckAt.isNotEmpty,
                 'No bank' => b.bank.state == 'none',
                 'Waiting' => b.waitingPaise > 0,
                 'Banks to check' => _needsBank(b),
@@ -29,35 +40,38 @@ extension _Brokers on _Portal {
         'All',
         'Our staff',
         'Outside',
+        'Signing up',
         'Paused',
         'No bank',
       ], 'Search brokers'),
+      () => _quiet('${rows.length} of ${d.brokers.length}'),
       if (rows.isEmpty) () => const Text('No brokers found'),
       for (final b in rows)
-        () => _card(
-          [
-            _wrap([
-              _avatar(b.name),
-              _title(_name(b.name)),
-              _badge(b.kind),
-              if (b.problems > 0)
-                _tag(
-                  b.problems == 1 ? '1 problem' : '${b.problems} problems',
-                  Icons.circle,
-                  AppColors.error,
-                ),
-            ]),
-            _wrap([
-              for (final s in [
-                b.phone,
-                [...b.areas, b.city].where((s) => s.isNotEmpty).join(', '),
-              ])
-                if (s.isNotEmpty) Text(s),
-              Text(b.homes == 1 ? '1 home' : '${b.homes} homes'),
-              Text('${_cash(b.waitingPaise)} waiting'),
-            ]),
+        () => _line(
+          leading: _avatar(b.name),
+          title: _name(b.name),
+          details: [
+            [
+              b.phone,
+              [...b.areas, b.city].where((s) => s.isNotEmpty).join(', '),
+            ].where((s) => s.isNotEmpty).join(' · '),
+            [
+              b.homes == 1 ? '1 home' : '${b.homes} homes',
+              b.tenants == 1 ? '1 tenant' : '${b.tenants} tenants',
+              b.owners == 1 ? '1 owner' : '${b.owners} owners',
+            ].join(' · '),
+            if (b.waitingPaise > 0) '${_cash(b.waitingPaise)} waiting',
           ],
-          tap: b.uid.isEmpty ? null : () => go(1, broker: b.uid, chip: filter),
+          marks: [
+            if (b.paused) _bad('Paused'),
+            if (b.stuckAt.isNotEmpty) _wait('Signing up'),
+            if (b.problems > 0)
+              _bad(b.problems == 1 ? '1 problem' : '${b.problems} problems'),
+            _badge(b.kind),
+          ],
+          tap: b.uid.isEmpty
+              ? null
+              : () => go(_At.brokers, broker: b.uid, chip: filter),
         ),
     ];
   }
@@ -65,7 +79,6 @@ extension _Brokers on _Portal {
   List<Widget Function()> _broker(BrokerPage p) {
     final b = p.broker;
     final requests = [...p.requests];
-    final nowMs = (widget.now?.call() ?? DateTime.now()).millisecondsSinceEpoch;
     int upcoming(RequestRow r) =>
         r.status == 'booked' && r.atMs >= nowMs ? 0 : 1;
     requests.sort(
@@ -75,75 +88,90 @@ extension _Brokers on _Portal {
           ? a.atMs.compareTo(b.atMs)
           : b.createdMs.compareTo(a.createdMs),
     );
-    final history = [...p.history]..sort((a, b) => b.atMs.compareTo(a.atMs));
     final body = <Widget Function()>[
-      if (tab == 0) ...[
-        () => _card([
-          _wrap([
-            Text('Earned ${_cash(b.earnedPaise)}'),
-            Text('Sent ${_cash(b.sentPaise)}'),
-            Text('Waiting ${_cash(b.waitingPaise)}'),
-          ]),
-        ]),
-        ..._money(p.money),
-      ] else if (tab == 1) ...[
-        for (final r in requests) () => _request(r),
-      ] else if (tab == 2) ...[
-        for (final h in p.homes)
-          () => _card([
-            if (h.photo.startsWith('https://'))
-              Image.network(
-                h.photo,
-                height: 140,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const Icon(Icons.house),
-              ),
-            _title(_name(h.title)),
-            Text(h.area),
-            Text(
-              'Rent ${_cash(h.rentRupees * 100)} · Visit ${_cash(h.feeRupees * 100)}',
+      ...switch (_tabs[tab]) {
+        'Journey' => [
+          () => _grid([
+            _fact('Owners added', '${b.owners}', tap: () => _show('People')),
+            _fact('Tenants added', '${b.tenants}', tap: () => _show('People')),
+            _fact('Homes', '${b.homes}', tap: () => _show('Homes')),
+            _fact('Living there', '${b.living}', tap: () => _show('People')),
+            _fact(
+              'Visits done',
+              '${b.visitsDone}',
+              tap: () => _show('Requests'),
             ),
-            _tag(h.active ? 'Active' : 'Off', Icons.home),
-            if (h.ownerAdded) const Text('Added by owner'),
-            Text(_when(h.updatedMs)),
-          ]),
-      ] else if (tab == 3) ...[
-        () => _card([
-          _title('Profile'),
-          for (final s in [
-            b.phone,
-            b.email,
-            b.city,
-            b.areas.join(', '),
-            if (b.rera.isNotEmpty) 'RERA ${b.rera}',
-          ])
-            if (s.isNotEmpty) Text(s),
-        ]),
-        () => _bank(p),
-        () => _title('Papers'),
-        if (p.papers.isEmpty) () => const Text('No papers yet'),
-        for (final doc in p.papers)
-          () => _private([
-            _title(doc.title),
-            Text(doc.home),
-            Text(_when(doc.addedMs)),
-            _button(
-              'Open',
-              doc.canOpen && doc.id.isNotEmpty ? () => _open(b.uid, doc) : null,
+            _fact(
+              'Late rent',
+              '${b.lateRents}',
+              tap: () => _show('Rent'),
+              color: b.lateRents > 0 ? AppColors.error : AppColors.heading,
             ),
-          ]),
-      ] else if (tab == 4) ...[
-        for (final h in history)
+          ], min: 160),
+          () => _journey(p.journey),
+          for (final d in p.deals) () => _deal(d),
+          for (final problem in p.problems.where((x) => !x.sorted))
+            () => _problem(problem),
+        ],
+        'People' => [
+          for (final (role, label) in [
+            ('owner', 'Owners'),
+            ('tenant', 'Tenants'),
+          ]) ...[
+            () => _title(
+              '$label (${p.people.where((x) => x.role == role).length})',
+            ),
+            for (final x in p.people)
+              if (x.role == role) () => _personLine(x),
+          ],
+        ],
+        'Rent' => [
+          if (p.rents.isNotEmpty) () => _rentSummary(p.rents, _monthKey(0)),
+          for (final x in p.rents) () => _rentCard(x),
+        ],
+        'Money' => [
           () => _card([
-            _tag(_when(h.atMs), Icons.history),
-            Text(h.text),
             _wrap([
-              Text('${h.by} ${h.byName}'),
-              if (h.by == 'broker') _badge(b.kind),
+              Text('Earned ${_cash(b.earnedPaise)}'),
+              Text('Sent ${_cash(b.sentPaise)}'),
+              Text('Waiting ${_cash(b.waitingPaise)}'),
             ]),
           ]),
-      ] else
-        ..._controls(p),
+          ..._money(p.money),
+        ],
+        'Requests' => [for (final x in requests) () => _request(x)],
+        'Homes' => [for (final x in p.homes) () => _homeCard(x)],
+        'Papers' => [
+          () => _card([
+            _title('Profile'),
+            for (final s in [
+              b.phone,
+              b.email,
+              b.city,
+              b.areas.join(', '),
+              if (b.rera.isNotEmpty) 'RERA ${b.rera}',
+            ])
+              if (s.isNotEmpty) Text(s),
+          ]),
+          () => _bank(p),
+          () => _title('Papers'),
+          if (p.papers.isEmpty) () => const Text('No papers yet'),
+          for (final doc in p.papers)
+            () => _private([
+              _title(doc.title),
+              Text(doc.home),
+              Text(_when(doc.addedMs)),
+              _button(
+                'Open',
+                doc.canOpen && doc.id.isNotEmpty
+                    ? () => _openPaper(b.uid, doc)
+                    : null,
+              ),
+            ]),
+        ],
+        'Activity' => _activity(p.history),
+        _ => _controls(p),
+      },
     ];
     return [
       () => _card([
@@ -157,6 +185,7 @@ extension _Brokers on _Portal {
         Text('Last active · ${_when(b.lastActiveMs)}'),
       ]),
       for (final warning in [
+        if (b.paused) 'Account paused. ${p.account.pausedReason}',
         if (b.moneyPaused) 'Money paused. ${b.moneyPausedReason}',
         if (b.bookingsStopped)
           'New bookings stopped. ${b.bookingsStoppedReason}',
@@ -165,17 +194,13 @@ extension _Brokers on _Portal {
         () => _card([
           _tag(warning, Icons.warning, AppColors.warning),
         ], color: AppColors.warningSoft),
-      () => _choices(
-        _tabs,
-        _tabs[tab],
-        (s) => change(() {
-          tab = _tabs.indexOf(s);
-        }),
-      ),
+      () => _choices(_tabs, _tabs[tab], _show, key: 'tab'),
       if (body.isEmpty) () => const Text('Nothing here yet'),
       ...body,
     ];
   }
+
+  void _show(String name) => change(() => tab = _tabs.indexOf(name));
 
   Widget _request(RequestRow r) {
     const labels = {
@@ -214,8 +239,12 @@ extension _Brokers on _Portal {
         ),
         _person(r.brokerUid, r.brokerName),
       ],
-      tap: uid == null && r.brokerUid.isNotEmpty
-          ? () => go(1, broker: r.brokerUid, selected: 1)
+      tap: uid == null && person == null && r.brokerUid.isNotEmpty
+          ? () => go(
+              _At.brokers,
+              broker: r.brokerUid,
+              selected: _tabs.indexOf('Requests'),
+            )
           : null,
     );
   }
@@ -230,6 +259,9 @@ extension _Brokers on _Portal {
               'checked': 'Bank checked',
               'changed': 'Bank changed',
               'unchecked': 'Needs checking',
+              'verified': 'Checked by Razorpay',
+              'waiting': 'Razorpay is checking it',
+              'problem': 'Razorpay needs a correction',
             }[b.bank.state] ??
             'Status unknown',
       ),
@@ -256,6 +288,7 @@ extension _Brokers on _Portal {
   List<Widget Function()> _controls(BrokerPage p) {
     final b = p.broker;
     return [
+      ..._accountCards(p.account, name: _name(b.name), city: b.city),
       () => _card([
         _title('Broker type'),
         _wrap([
@@ -345,7 +378,7 @@ extension _Brokers on _Portal {
     );
   }
 
-  void _open(String id, Paper doc) => run(() async {
+  void _openPaper(String id, Paper doc) => run(() async {
     final file = await api.file(id, doc.id);
     final bytes = base64Decode(file.base64);
     if (!mounted) return;

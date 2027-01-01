@@ -8,8 +8,9 @@ problem: if they change after somebody sorted it, it comes back.
 import re
 
 from backend.domain.admin.holds import MONEY_PAUSED
+from backend.domain.admin.live import needs_review
 from backend.domain.admin.rows import (
-    DEAD, EARNED, WAITING_STAGES, bank_state, group, last_ten, ms, payout_methods, payout_target, text, whole,
+    DEAD, EARNED, WAITING_STAGES, group, last_ten, listed, ms, payout_methods, payout_target, text, whole,
 )
 from backend.domain.payments import visit_policy
 from backend.domain.payments.finance.model import digest
@@ -32,19 +33,20 @@ def rupees(paise):
 
 
 class Problems:
-    def __init__(self, snapshot, money):
+    def __init__(self, snapshot, money, rents=(), deals=()):
         self.data, self.money, self.now, self.rows = snapshot, money, snapshot.now, []
+        self.rents, self.deals = rents, deals
         self.visits_of = group(snapshot.visits, "brokerUid")
 
     def add(self, kind, subject, level, title, words, *, broker="", since=0, amount=None, action="none",
-            can_sort=False, facts=(), money="", invoice="", line=""):
+            can_sort=False, facts=(), money="", invoice="", line="", person=""):
         id = f"{kind}_{digest([kind, subject])}"
         mark = digest([kind, subject, *facts])
         saved = self.data.notes.get(id, {})
         self.rows.append({
             "id": id, "kind": kind, "level": level, "title": title, "text": words, "amountPaise": amount,
             "brokerUid": broker, "brokerName": self.data.name(broker) if broker else "", "moneyId": money,
-            "invoiceId": invoice, "lineId": line, "action": action, "canSort": can_sort, "mark": mark, "sinceMs": since,
+            "invoiceId": invoice, "lineId": line, "personId": person, "action": action, "canSort": can_sort, "mark": mark, "sinceMs": since,
             "note": {"text": text(saved.get("note")), "by": text(saved.get("byName")), "atMs": ms(saved.get("atMs"))}
                     if saved.get("note") else None,
             "sorted": can_sort and saved.get("sorted") is True and saved.get("mark") == mark,
@@ -66,11 +68,16 @@ class Problems:
             self.broker(uid)
         self.shared_details()
         self.same_homes()
+        self.monthly_rent()
+        self.repairs()
+        self.moving_in()
         return sorted(self.rows, key=lambda row: (row["sorted"], row["level"] != "urgent", row["sinceMs"] or self.now, row["id"]))
 
     # ----------------------------------------------------------------- money
 
     def payment(self, row):
+        if row.get("real"):
+            return self.real_payment(row)
         common = {"broker": row["brokerUid"], "money": row["id"], "invoice": row["invoiceId"], "since": row["atMs"]}
         visit = self.data.visit_queue(row["id"]) if row["purpose"] == "visit" else {}
         invoice = self.data.invoices.get(row["invoiceId"], {})
@@ -101,6 +108,27 @@ class Problems:
             self.add("returned_after_sent", row["id"], "urgent", "Refunded after broker was paid",
                      f"Customer got money back, but {self.who(row['brokerUid'])} also got money.",
                      amount=min(row["returnedPaise"], row["sentPaise"]), action="call_broker", **common)
+
+    def real_payment(self, row):
+        """Live money. The payment service retries by itself, so this only points at what needs a person."""
+        common = {"broker": row["brokerUid"], "money": row["id"], "since": row["atMs"], "action": "open_money"}
+        broker, waited = row["brokerName"] or "the broker", self.now - (self.visit_ended(row["id"]) or row["atMs"])
+        if row["stage"] == "checking" and needs_review(self.data, self.visit_index()[row["id"]][0]):
+            self.add("needs_review", row["id"], "urgent", "Payment needs a check in Razorpay",
+                     "The app stopped because the payment did not match. Open Razorpay and check it. Do not pay again.",
+                     amount=row["paidPaise"], **common)
+        elif row["stage"] == "failed":
+            self.add("payout_failed", row["id"], "urgent", f"Money did not reach {broker}",
+                     "Razorpay could not send it. Check the payout in Razorpay.", amount=row["brokerGetsPaise"], **common)
+        elif row["stage"] == "return_failed":
+            self.add("return_failed", row["id"], "urgent", "Refund failed", "The customer did not get the money back. Check it in Razorpay.",
+                     amount=row["returnedPaise"], **common)
+        elif row["stage"] == "returning" and waited > DAY:
+            self.add("return_slow", row["id"], "check", "Refund is taking long", "The refund started more than one day ago.",
+                     amount=row["returnedPaise"], **common)
+        elif row["stage"] in ("ready", "checking", "moving") and waited > (4 * DAY if row["stage"] == "moving" else DAY):
+            self.add("payout_checking", row["id"], "check", "Money is slow to reach the bank",
+                     f"{broker} is still waiting for this money. Check the payout in Razorpay.", amount=row["brokerGetsPaise"], **common)
 
     def visit_ended(self, id):
         visit = next((row for row in self.visit_index().get(id, [])), {})
@@ -247,11 +275,18 @@ class Problems:
 
     def broker(self, uid):
         profile, control, name = self.data.profiles.get(uid), self.data.control(uid), self.who(uid)
+        user = self.data.users.get(uid, {})
+        if (user and "broker" in self.data.roles(uid) and user.get("approvalStatus") not in ("approved", "rejected")
+                and not self.data.paused(uid)):
+            self.add("waiting_approval", uid, "check", f"{name} is waiting for approval" if self.data.name(uid) else "A broker is waiting for approval",
+                     "Look at the details, then approve or reject the account.", broker=uid, since=ms(user.get("createdAt")), action="open_broker")
         visits = self.visits_of.get(uid, [])
         upcoming = [row for row in visits if row.get("status") == "booked" and ms(row.get("at")) > self.now]
         waiting = sum(max(0, row["brokerGetsPaise"] - row["sentPaise"]) for row in self.money
                       if row["brokerUid"] == uid and row["stage"] in WAITING_STAGES)
-        if profile is None and self.data.complete("brokers"):
+        if profile is None and user:
+            pass  # A new sign-up that has not opened the app yet.
+        elif profile is None and self.data.complete("brokers"):
             self.add("broker_missing", uid, "urgent" if waiting or upcoming else "check", "Broker account is gone",
                      "The profile was deleted, but homes, visits or money are still here.",
                      broker=uid, amount=waiting or None, action="open_broker", can_sort=not waiting, facts=[len(upcoming)])
@@ -276,7 +311,14 @@ class Problems:
                          can_sort=True, facts=[len(rows)])
 
     def bank(self, uid, name, profile, control, waiting, upcoming):
-        state = bank_state(profile, control)
+        state = self.data.bank(uid)
+        if state["state"] in ("verified", "waiting"):
+            return
+        if state["state"] == "problem":
+            self.add("bank_problem", uid, "urgent" if waiting else "check", f"{name}'s bank needs a correction",
+                     "Razorpay did not accept the bank details. Ask the broker to correct them in the app.",
+                     broker=uid, amount=waiting or None, action="call_broker")
+            return
         if state["state"] == "none":
             paid_soon = any(whole(row.get("amountPaise")) for row in upcoming)
             if waiting or paid_soon:
@@ -322,5 +364,51 @@ class Problems:
                          broker=uids[0], action="open_broker", can_sort=True, facts=uids)
 
 
-def find_problems(snapshot, money):
-    return Problems(snapshot, money).all()
+    # ------------------------------------------------ rent, repairs, move-in
+
+    def monthly_rent(self):
+        for row in self.rents:
+            common = {"broker": row["brokerUid"], "person": row["tenantId"], "action": "open_person"}
+            tenant, late = row["tenantName"] or "The tenant", [month["month"] for month in row["months"] if month["state"] == "late"]
+            if late:
+                self.add("rent_late", row["id"], "urgent" if len(late) > 1 else "check", f"Rent is late: {tenant}",
+                         f"{len(late)} {'month is' if len(late) == 1 else 'months are'} not marked as paid for {row['home']}. Ask {self.who(row['brokerUid'])}.",
+                         amount=row["rentRupees"] * 100 * len(late), can_sort=True, facts=late, **common)
+            part = [month for month in row["months"] if month["state"] == "part"]
+            if part:
+                self.add("rent_part", row["id"], "check", f"Rent is half paid: {tenant}",
+                         f"Only a part came for {row['home']}.", can_sort=True, facts=[[month["month"], month["amountRupees"]] for month in part],
+                         amount=sum(row["rentRupees"] - month["amountRupees"] for month in part) * 100, **common)
+            kept = [month for month in row["months"] if row["brokerCollects"] and month["state"] == "paid"
+                    and not month["ownerPaidMs"] and month["atMs"] and self.now - month["atMs"] > 7 * DAY]
+            if kept:
+                self.add("rent_not_passed", row["id"], "urgent", "Owner did not get the rent",
+                         f"{self.who(row['brokerUid'])} got the rent for {row['home']} but did not mark it as sent to {row['ownerName'] or 'the owner'}.",
+                         broker=row["brokerUid"], person=row["ownerId"], since=min(month["atMs"] for month in kept), action="open_person" if row["ownerId"] else "call_broker",
+                         amount=sum(month["amountRupees"] or row["rentRupees"] for month in kept) * 100, can_sort=True,
+                         facts=[month["month"] for month in kept])
+            if row["endsMs"] and row["endsMs"] - self.now < 45 * DAY:
+                over = row["endsMs"] + DAY < self.now
+                self.add("agreement_ending", row["id"], "check", "Rent agreement is over" if over else "Rent agreement ends soon",
+                         f"{tenant} at {row['home']}. Ask {self.who(row['brokerUid'])} if it will be renewed.",
+                         since=row["endsMs"], can_sort=True, facts=[row["endsMs"]], **common)
+
+    def repairs(self):
+        for house in self.data.managed:
+            for repair in listed(house.get("repairs")):
+                at = ms(repair.get("createdAt"))
+                if repair.get("status") != "closed" and at and self.now - at > 10 * DAY:
+                    self.add("repair_open", [house["key"], repair.get("id")], "check", f"Repair is still open: {text(repair.get('title')) or 'repair'}",
+                             f"{text(house.get('title')) or text(house.get('address')) or 'A home'} has waited {(self.now - at) // DAY} days.",
+                             broker=house["brokerUid"], since=at, action="call_broker", can_sort=True, facts=[repair.get("status")])
+
+    def moving_in(self):
+        for row in self.deals:
+            if not row["ended"] and row["waitingFor"] and self.now - row["lastMs"] > 3 * DAY:
+                self.add("deal_stuck", row["id"], "check", f"Move-in is stuck: {row['home']}",
+                         f"Step {row['stageNo']} of 10, {row['stage']}. Waiting for the {row['waitingFor']}.",
+                         broker=row["brokerUid"], since=row["lastMs"], action="call_broker", can_sort=True, facts=[row["stageNo"], row["lastMs"]])
+
+
+def find_problems(snapshot, money, rents=(), deals=()):
+    return Problems(snapshot, money, rents, deals).all()

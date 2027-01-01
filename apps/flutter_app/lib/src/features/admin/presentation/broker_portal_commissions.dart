@@ -29,7 +29,7 @@ extension _Commissions on _Portal {
     return [
       () => _card([
         _wrap([
-          _tag('Test mode', Icons.science_outlined),
+          if (d.mode == 'test') _tag('Test mode', Icons.science_outlined),
           _title('Default rates'),
         ]),
         _summaryRates(d.commissionDefaults),
@@ -39,9 +39,7 @@ extension _Commissions on _Portal {
         const Text(
           'The broker can receive a share of TrustKeyper’s existing rent fee and consultancy fee. Owner proceeds, deposits, maintenance and repairs stay unchanged.',
         ),
-        const Text(
-          'These editable rates apply only to new invoices.',
-        ),
+        const Text('These editable rates apply only to new invoices.'),
         _button(
           'Set for all brokers',
           busy || d.commissionRevision == null ? null : () => _editRate(d),
@@ -127,7 +125,8 @@ extension _Commissions on _Portal {
                     _summaryRates(all ? {} : d.commissionDefaults)
                   else
                     for (final k in _sources.keys) ...[
-                      if (k == 'brokerage') _title('TrustKeyper takes from broker'),
+                      if (k == 'brokerage')
+                        _title('TrustKeyper takes from broker'),
                       if (k == 'rent')
                         _title('Broker receives from TrustKeyper'),
                       const SizedBox(height: 14),
@@ -198,7 +197,10 @@ extension _Commissions on _Portal {
         'revision': d.commissionRevision,
         'rates': reset
             ? null
-            : {'visit': 500, for (final e in inputs.entries) e.key: _parseRate(e.value)!},
+            : {
+                'visit': 500,
+                for (final e in inputs.entries) e.key: _parseRate(e.value)!,
+              },
       }),
     );
   }

@@ -16,6 +16,10 @@ part 'broker_portal_brokers.dart';
 part 'broker_portal_money.dart';
 part 'broker_portal_problems.dart';
 part 'broker_portal_commissions.dart';
+part 'broker_portal_home.dart';
+part 'broker_portal_people.dart';
+part 'broker_portal_rent.dart';
+part 'broker_portal_accounts.dart';
 
 class BrokerPortalScreen extends StatefulWidget {
   const BrokerPortalScreen({
@@ -34,36 +38,74 @@ class BrokerPortalScreen extends StatefulWidget {
   State<BrokerPortalScreen> createState() => _Portal();
 }
 
-const _menu = ['Home', 'Brokers', 'Money', 'Problems', 'Commissions'];
+/// The pages, in menu order.
+abstract final class _At {
+  static const home = 0, brokers = 1, tenants = 2, owners = 3, homes = 4;
+  static const rent = 5, money = 6, problems = 7;
+
+  /// On a phone these sit at the bottom; the rest opens under "More".
+  static const phone = [home, brokers, tenants, rent];
+}
+
+const _menu = [
+  'Home',
+  'Brokers',
+  'Tenants',
+  'Owners',
+  'Homes',
+  'Rent',
+  'Money',
+  'Problems',
+  'Commissions',
+];
 const _icons = [
   Icons.home_outlined,
+  Icons.badge_outlined,
   Icons.people_outline,
+  Icons.vpn_key_outlined,
+  Icons.apartment_outlined,
+  Icons.calendar_month_outlined,
   Icons.wallet_outlined,
   Icons.report_problem_outlined,
   Icons.percent_rounded,
 ];
 
+/// Where the admin is, kept so that Back returns to the same spot.
+typedef _Place = ({
+  int section,
+  int tab,
+  String filter,
+  String query,
+  String? uid,
+  String? person,
+  String? receipt,
+});
+
 class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
   Overview? data;
   BrokerPage? page;
-  String? uid, receipt, error;
+  PersonPage? human;
+  String? uid, person, receipt, error;
+  final trail = <_Place>[];
+  int month = 0;
   int section = 0, tab = 0, version = 0;
   String filter = 'All', query = '';
+  bool signupsOpen = false;
   bool sortedOpen = false, loading = false, busy = false, visible = true;
   DateTime? updated;
   late final Timer timer;
   final search = TextEditingController();
-  DateTime get now =>
-      _ist((widget.now?.call() ?? DateTime.now()).millisecondsSinceEpoch);
-  String get admin => widget.adminName?.trim().isNotEmpty == true
-      ? widget.adminName!.trim()
-      : 'Admin';
+  DateTime get now => _ist(nowMs);
+  String get admin => widget.adminName?.trim() ?? '';
+  int get nowMs =>
+      (widget.now?.call() ?? DateTime.now()).millisecondsSinceEpoch;
   BrokerPortalGateway get api => widget.gateway;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    timer = Timer.periodic(const Duration(seconds: 60), (_) {
+    // Each refresh reads every record, so an open page stays modest.
+    timer = Timer.periodic(const Duration(minutes: 5), (_) {
       if (visible &&
           !loading &&
           !busy &&
@@ -77,7 +119,10 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     visible = state == AppLifecycleState.resumed;
-    if (visible && !busy && !loading) refresh();
+    final age = updated == null ? null : now.difference(updated!);
+    if (visible && !busy && !loading && (age == null || age.inMinutes >= 5)) {
+      refresh();
+    }
   }
 
   @override
@@ -100,60 +145,106 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
     }
   }
 
+  _Place get here => (
+    section: section,
+    tab: tab,
+    filter: filter,
+    query: query,
+    uid: uid,
+    person: person,
+    receipt: receipt,
+  );
+
+  /// Opens a page. [inside] keeps the way back to this one.
   void go(
     int index, {
     String chip = 'All',
     String? broker,
+    String? someone,
     int selected = 0,
     String? payment,
+    bool inside = false,
   }) {
     if (busy) return;
-    tkHideKeyboard();
-    search.clear();
-    change(() {
-      section = index;
-      filter = chip;
-      query = '';
-      tab = selected;
-      uid = broker;
-      receipt = payment;
-      page = null;
-      if (broker != null) updated = null;
-      sortedOpen = false;
-      error = null;
-    });
-    refresh();
+    final from = here;
+    if (!inside && broker == null && someone == null && payment == null) {
+      trail.clear();
+    } else {
+      trail.add(from);
+    }
+    _open((
+      section: index,
+      tab: selected,
+      filter: chip,
+      query: '',
+      uid: broker,
+      person: someone,
+      receipt: payment,
+    ));
   }
 
   void back() {
-    if (receipt != null) {
-      change(() {
-        receipt = null;
-      });
-      refresh();
-    } else {
-      go(section, chip: filter);
+    if (busy) return;
+    _open(
+      trail.isEmpty
+          ? (
+              section: section,
+              tab: 0,
+              filter: 'All',
+              query: '',
+              uid: null,
+              person: null,
+              receipt: null,
+            )
+          : trail.removeLast(),
+    );
+  }
+
+  void _open(_Place to) {
+    tkHideKeyboard();
+    search.text = to.query;
+    final samePage = to.uid == uid && to.person == person;
+    change(() {
+      section = to.section;
+      filter = to.filter;
+      query = to.query;
+      tab = to.tab;
+      uid = to.uid;
+      person = to.person;
+      receipt = to.receipt;
+      if (!samePage) {
+        page = null;
+        human = null;
+      }
+      sortedOpen = false;
+      error = null;
+    });
+    // Lists are already here; only a person's own page is fetched.
+    if (data == null || (!samePage && (uid != null || person != null))) {
+      refresh(lists: data == null);
     }
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool lists = true}) async {
     final key = ++version;
     change(() {
       loading = true;
     });
     try {
-      final next = await api.overview();
+      final next = lists || data == null ? await api.overview() : data!;
       if (!mounted || key != version) return;
       final gone =
           uid != null &&
           !next.brokers.any((b) => b.uid == uid) &&
           next.truncated.isEmpty;
       final detail = uid == null || gone ? null : await api.broker(uid!);
+      final someone = person == null ? null : await api.person(person!);
       if (!mounted || key != version) return;
       change(() {
         data = next;
         page = detail;
-        updated = now;
+        human = someone;
+        if (lists) updated = now;
         error = null;
         if (gone || detail?.broker.uid == '') {
           uid = null;
@@ -168,11 +259,11 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
       });
     } catch (e) {
       if (!mounted || key != version) return;
-      if (uid != null &&
+      if ((uid != null || person != null) &&
           e is FirebaseFunctionsException &&
           e.code == 'not-found') {
-        tell('Broker no longer listed');
-        go(1);
+        tell(uid != null ? 'Broker no longer listed' : 'No longer listed');
+        go(uid != null ? _At.brokers : section);
         return;
       }
       change(() {
@@ -180,6 +271,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
         if (error == _denied) {
           data = null;
           page = null;
+          human = null;
           updated = null;
         }
       });
@@ -192,16 +284,21 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
     }
   }
 
-  MoneyRow? get paymentRow => (page?.money ?? data?.money ?? <MoneyRow>[])
-      .where((r) => r.id == receipt)
-      .firstOrNull;
-  Future<void> run(Future<void> Function() fn, {bool save = true}) async {
-    if (busy) return;
+  MoneyRow? get paymentRow => <MoneyRow>[
+    ...?data?.money,
+    ...?page?.money,
+  ].where((r) => r.id == receipt).firstOrNull;
+
+  /// Returns whether it worked.
+  Future<bool> run(Future<void> Function() fn, {bool save = true}) async {
+    if (busy) return false;
+    var worked = false;
     change(() {
       busy = true;
     });
     try {
       await fn();
+      worked = true;
       if (save && mounted) tell('Saved');
     } catch (e) {
       tell(_message(e));
@@ -211,21 +308,35 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
         busy = false;
       });
     }
+    return worked;
   }
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
+    final open = data?.problems.where((p) => !p.sorted).length ?? 0;
+    final counts = {
+      _At.home: data?.signups.length ?? 0,
+      _At.problems: open,
+      _At.rent: data?.rents.where((r) => r.lateMonths > 0).length ?? 0,
+    };
+    Widget entry(int i, VoidCallback tap) => ListTile(
+      selected: section == i,
+      selectedColor: AppColors.primary,
+      selectedTileColor: AppColors.primarySoft,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      leading: Icon(_icons[i]),
+      title: Text(_menu[i]),
+      trailing: (counts[i] ?? 0) == 0
+          ? null
+          : _count(
+              counts[i]!,
+              i == _At.home ? AppColors.primary : AppColors.error,
+            ),
+      onTap: tap,
+    );
     final items = [
-      for (int i = 0; i < _menu.length; i++)
-        ListTile(
-          selected: section == i,
-          selectedColor: AppColors.primary,
-          selectedTileColor: AppColors.primarySoft,
-          leading: Icon(_icons[i]),
-          title: Text(_menu[i]),
-          onTap: () => go(i),
-        ),
+      for (int i = 0; i < _menu.length; i++) entry(i, () => go(i)),
     ];
     final tools = [
       ListTile(
@@ -246,7 +357,7 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
         () => _card([
           _tag(error!, Icons.error_outline, AppColors.error),
           if (updated != null) Text('Not updated since ${_time(updated!)}'),
-          _button('Try again', refresh),
+          _button('Try again', () => refresh()),
         ]),
       if (data != null) ...[
         if (data!.truncated.isNotEmpty)
@@ -255,12 +366,18 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
           ..._receipt(paymentRow!)
         else if (uid != null) ...[
           if (page != null) ..._broker(page!),
+        ] else if (person != null) ...[
+          if (human != null) ..._personPage(human!),
         ] else
           ...switch (section) {
-            0 => _home(data!),
-            1 => _brokers(data!),
-            2 => _money(data!.money, searchable: true),
-            3 => _problems(data!.problems),
+            _At.home => _home(data!),
+            _At.brokers => _brokers(data!),
+            _At.tenants => _people(data!, 'tenant'),
+            _At.owners => _people(data!, 'owner'),
+            _At.homes => _homes(data!),
+            _At.rent => _rent(data!),
+            _At.money => _moneyPage(data!),
+            _At.problems => _problems(data!.problems),
             _ => _commissions(data!),
           },
       ],
@@ -289,47 +406,53 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                     top: false,
                     child: Row(
                       children: [
-                        for (int i = 0; i < _menu.length; i++)
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => go(i),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
+                        for (final i in _At.phone)
+                          _bottom(
+                            _menu[i],
+                            _icons[i],
+                            i == section,
+                            () => go(i),
+                          ),
+                        _bottom(
+                          'More',
+                          Icons.menu,
+                          !_At.phone.contains(section),
+                          () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            showDragHandle: true,
+                            builder: (ctx) => SafeArea(
+                              child: ListView(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  12,
+                                  12,
                                 ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      _icons[i],
-                                      color: i == section
-                                          ? AppColors.primary
-                                          : AppColors.muted,
+                                children: [
+                                  for (int i = 0; i < _menu.length; i++)
+                                    if (!_At.phone.contains(i))
+                                      entry(i, () {
+                                        Navigator.pop(ctx);
+                                        go(i);
+                                      }),
+                                  const Divider(),
+                                  for (final tool in tools)
+                                    ListTile(
+                                      leading: tool.leading,
+                                      title: tool.title,
+                                      enabled: tool.enabled,
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        tool.onTap?.call();
+                                      },
                                     ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 2,
-                                      ),
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          _menu[i],
-                                          maxLines: 1,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            color: i == section
-                                                ? AppColors.primary
-                                                : AppColors.muted,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                ],
                               ),
                             ),
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -347,7 +470,12 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                           padding: EdgeInsets.all(24),
                           child: AppBrand(height: 30),
                         ),
-                        Expanded(child: ListView(children: items)),
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            children: items,
+                          ),
+                        ),
                         ...tools,
                       ],
                     ),
@@ -359,7 +487,10 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                         color: AppColors.background,
                         child: Row(
                           children: [
-                            if (uid != null || receipt != null)
+                            if (uid != null ||
+                                person != null ||
+                                receipt != null ||
+                                trail.isNotEmpty)
                               IconButton(
                                 tooltip: 'Back',
                                 onPressed: busy ? null : back,
@@ -371,31 +502,18 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                                 receipt != null ? 'Receipt' : _menu[section],
                               ),
                             ),
+                            if (wide && updated != null)
+                              Text(
+                                'Updated ${_time(updated!)}',
+                                style: const TextStyle(color: AppColors.muted),
+                              ),
                             IconButton(
                               tooltip: 'Refresh',
-                              onPressed: loading || busy ? null : refresh,
+                              onPressed: loading || busy
+                                  ? null
+                                  : () => refresh(),
                               icon: const Icon(Icons.refresh),
                             ),
-                            if (!wide)
-                              PopupMenuButton<int>(
-                                tooltip: 'Admin menu',
-                                onSelected: (i) => [
-                                  widget.onOpenOldTools,
-                                  widget.onLogout,
-                                ][i]?.call(),
-                                itemBuilder: (_) => [
-                                  for (int i = 0; i < 2; i++)
-                                    PopupMenuItem(
-                                      value: i,
-                                      enabled: tools[i].enabled,
-                                      child: tools[i].title!,
-                                    ),
-                                ],
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: _avatar(admin),
-                                ),
-                              ),
                           ],
                         ),
                       ),
@@ -421,7 +539,9 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 1100),
                               child: ListView.builder(
-                                key: ValueKey('$section/$uid/$tab/$receipt'),
+                                key: ValueKey(
+                                  '$section/$uid/$person/$tab/$receipt',
+                                ),
                                 padding: const EdgeInsets.all(16),
                                 itemCount: rows.length,
                                 itemBuilder: (_, i) => Padding(
@@ -442,109 +562,5 @@ class _Portal extends State<BrokerPortalScreen> with WidgetsBindingObserver {
         ),
       ),
     );
-  }
-
-  List<Widget Function()> _home(Overview d) {
-    final jobs = [
-      (
-        'Urgent problems',
-        d.problems.where((p) => !p.sorted && p.level == 'urgent').length,
-        3,
-        'Act now',
-        Icons.error,
-        AppColors.error,
-      ),
-      (
-        'Things to check',
-        d.problems.where((p) => !p.sorted && p.level != 'urgent').length,
-        3,
-        'Check',
-        Icons.warning,
-        AppColors.warning,
-      ),
-      (
-        'Brokers waiting for money',
-        d.brokers.where((b) => b.waitingPaise > 0).length,
-        1,
-        'Waiting',
-        Icons.wallet,
-        AppColors.primary,
-      ),
-      (
-        'Banks to check',
-        d.brokers.where(_needsBank).length,
-        1,
-        'Banks to check',
-        Icons.account_balance,
-        AppColors.warning,
-      ),
-      (
-        'Choose Our staff or Outside',
-        d.brokers.where(_unmarked).length,
-        1,
-        'Unmarked',
-        Icons.people,
-        AppColors.primary,
-      ),
-    ];
-    final visits =
-        d.requests
-            .where((r) => r.type == 'visit' && r.status == 'booked')
-            .toList()
-          ..sort((a, b) => a.atMs.compareTo(b.atMs));
-    return [
-      () => _title(
-        'Good ${now.hour < 12
-            ? 'morning'
-            : now.hour < 17
-            ? 'afternoon'
-            : 'evening'}, $admin',
-      ),
-      if (jobs.every((j) => j.$2 == 0))
-        () => _card([
-          _tag('All good today', Icons.check_circle, AppColors.success),
-        ], color: AppColors.successSoft),
-      for (final j in jobs)
-        if (j.$2 > 0)
-          () => _card([
-            Row(
-              children: [
-                Expanded(child: _tag(j.$1, j.$5, j.$6)),
-                _title('${j.$2}'),
-                const Icon(Icons.chevron_right),
-              ],
-            ),
-          ], tap: () => go(j.$3, chip: j.$4)),
-      () => _card([
-        _wrap([
-          for (final pair in [
-            ('Customers paid', d.totals.paidPaise),
-            ('Bank fee', d.totals.feePaise),
-            ('Brokers get', d.totals.brokersGetPaise),
-            ('Already sent', d.totals.sentPaise),
-          ])
-            SizedBox(
-              width: 150,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [Text(pair.$1), _title(_cash(pair.$2))],
-              ),
-            ),
-        ]),
-        if (d.totals.feeUnknown > 0)
-          Text(
-            'Bank fee not known yet for ${d.totals.feeUnknown} '
-            '${d.totals.feeUnknown == 1 ? 'payment' : 'payments'}',
-          ),
-      ], tap: () => go(2)),
-      for (final day in ['Today', 'Tomorrow']) ...[
-        () => _title('$day’s visits'),
-        if (!visits.any((r) => _day(r.atMs) == day))
-          () => const Text('No visits'),
-        for (final r in visits)
-          if (_day(r.atMs) == day) () => _request(r),
-      ],
-    ];
   }
 }

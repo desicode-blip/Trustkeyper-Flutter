@@ -2,15 +2,18 @@ import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'broker_portal.dart';
 
-class SampleBrokerPortalGateway implements BrokerPortalGateway {
+part 'portal_people_sample.dart';
+
+class SampleBrokerPortalGateway
+    with _SamplePeople
+    implements BrokerPortalGateway {
   int _revision = 0;
   Json? _defaultRates;
   final bool canMoveMoney;
-  final List<Json> brokers = [],
-      money = [],
-      requests = [],
-      problems = [],
-      history = [];
+  @override
+  final List<Json> brokers = [];
+  final List<Json> money = [], requests = [], problems = [], history = [];
+  @override
   final int now;
   SampleBrokerPortalGateway({this.canMoveMoney = true, DateTime? now})
     : now = (now ?? DateTime.now()).millisecondsSinceEpoch {
@@ -36,6 +39,7 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
         'lastActiveMs': this.now,
       });
     }
+    _seed();
     Json link(int i) => {
       'brokerUid': brokers[i % 5]['uid'],
       'brokerName': brokers[i % 5]['name'],
@@ -180,6 +184,7 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
       'earnedPaise': _sum(rows, 'brokerGetsPaise'),
       'sentPaise': _sum(rows, 'sentPaise'),
       'waitingPaise': _sum(rows, 'brokerGetsPaise') - _sum(rows, 'sentPaise'),
+      ..._counts(b['uid']),
     };
   }
 
@@ -193,7 +198,11 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
     'brokers': brokers.map(_row).toList(),
     'money': money,
     'requests': requests,
-    'problems': problems,
+    'problems': [..._rentProblems, ...problems],
+    'signups': signups,
+    'people': people,
+    'rents': rents,
+    'homes': homes,
     'totals': {
       for (final k in [
         'paidPaise',
@@ -208,10 +217,16 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
       'waitingPaise': _sum(money, 'brokerGetsPaise') - _sum(money, 'sentPaise'),
     },
   });
+  @override
   Json _find(String uid) => brokers.firstWhere((b) => b['uid'] == uid);
   @override
   Future<BrokerPage> broker(String uid) async => BrokerPage.fromJson({
     'broker': _row(_find(uid)),
+    'account': _account(uid),
+    'journey': _brokerSteps,
+    'people': _peopleOf(uid),
+    'rents': _for(rents, uid),
+    'deals': uid == 'b0' ? [_deal] : [],
     'money': _for(money, uid),
     'requests': _for(requests, uid),
     'problems': _for(problems, uid),
@@ -246,6 +261,7 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
       {'by': 'broker', 'text': 'Added Lake View', 'atMs': now},
     ],
   });
+  @override
   void _log(String uid, String text) => history.insert(0, {
     'brokerUid': uid,
     'by': 'admin',
@@ -254,7 +270,9 @@ class SampleBrokerPortalGateway implements BrokerPortalGateway {
   });
   @override
   Future<void> reviewAbsence(String visitId, bool confirm) async {
-    throw StateError('Only a signed-in administrator can review a real report.');
+    throw StateError(
+      'Only a signed-in administrator can review a real report.',
+    );
   }
 
   @override

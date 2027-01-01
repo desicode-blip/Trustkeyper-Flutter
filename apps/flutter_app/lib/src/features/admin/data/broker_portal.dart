@@ -1,5 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
+part 'portal_people.dart';
+
 typedef Json = Map<String, dynamic>;
 dynamic _deep(dynamic v) => v is Map
     ? {for (final e in v.entries) e.key.toString(): _deep(e.value)}
@@ -23,6 +25,10 @@ class Overview {
   final List<MoneyRow> money;
   final List<RequestRow> requests;
   final List<Problem> problems;
+  final List<SignupRow> signups;
+  final List<PersonRow> people;
+  final List<RentRow> rents;
+  final List<PortalHome> homes;
   Overview.fromJson(Json j)
     : mode = _str(j['mode']),
       nowMs = _int(j['nowMs']) ?? 0,
@@ -37,6 +43,10 @@ class Overview {
       money = List.unmodifiable(
         _list(j['money']).map((e) => MoneyRow.fromJson(_map(e))),
       ),
+      signups = _rows(j['signups'], SignupRow.fromJson),
+      people = _rows(j['people'], PersonRow.fromJson),
+      rents = _rows(j['rents'], RentRow.fromJson),
+      homes = _rows(j['homes'], PortalHome.fromJson),
       requests = List.unmodifiable(
         _list(j['requests']).map((e) => RequestRow.fromJson(_map(e))),
       ),
@@ -81,7 +91,9 @@ class BrokerRow {
   final String moneyPausedReason;
   final bool bookingsStopped;
   final String bookingsStoppedReason;
-  final bool missing;
+  final bool missing, paused;
+  final String stuckAt;
+  final int tenants, owners, living, managed, lateRents;
   final BankStatus bank;
   final int homes;
   final int activeHomes;
@@ -114,6 +126,13 @@ class BrokerRow {
       bookingsStopped = j['bookingsStopped'] == true,
       bookingsStoppedReason = _str(j['bookingsStoppedReason']),
       missing = j['missing'] == true,
+      paused = j['paused'] == true,
+      stuckAt = _str(j['stuckAt']),
+      tenants = _int(j['tenants']) ?? 0,
+      owners = _int(j['owners']) ?? 0,
+      living = _int(j['living']) ?? 0,
+      managed = _int(j['managed']) ?? 0,
+      lateRents = _int(j['lateRents']) ?? 0,
       bank = BankStatus.fromJson(_map(j['bank'])),
       homes = _int(j['homes']) ?? 0,
       activeHomes = _int(j['activeHomes']) ?? 0,
@@ -247,6 +266,7 @@ class Problem {
   final String moneyId;
   final String invoiceId;
   final String lineId;
+  final String personId;
   final String action;
   final bool canSort;
   final String mark;
@@ -265,6 +285,7 @@ class Problem {
       moneyId = _str(j['moneyId']),
       invoiceId = _str(j['invoiceId']),
       lineId = _str(j['lineId']),
+      personId = _str(j['personId']),
       action = _str(j['action']),
       canSort = j['canSort'] == true,
       mark = _str(j['mark']),
@@ -292,8 +313,18 @@ class BrokerPage {
   final List<Bank> banks;
   final List<Paper> papers;
   final List<HistoryEntry> history;
+  final Account account;
+  final List<JourneyStep> journey;
+  final List<PersonRow> people;
+  final List<RentRow> rents;
+  final List<DealRow> deals;
   BrokerPage.fromJson(Json j)
     : broker = BrokerRow.fromJson(_map(j['broker'])),
+      account = Account.fromJson(_map(j['account'])),
+      journey = _rows(j['journey'], JourneyStep.fromJson),
+      people = _rows(j['people'], PersonRow.fromJson),
+      rents = _rows(j['rents'], RentRow.fromJson),
+      deals = _rows(j['deals'], DealRow.fromJson),
       money = List.unmodifiable(
         _list(j['money']).map((e) => MoneyRow.fromJson(_map(e))),
       ),
@@ -318,6 +349,8 @@ class BrokerPage {
 }
 
 class PortalHome {
+  /// On the Homes page only. [state]: open · moving · rented · hidden · empty.
+  final String brokerUid, brokerName, ownerId, ownerName, tenantName, state;
   final String id;
   final String title;
   final String area;
@@ -329,6 +362,12 @@ class PortalHome {
   final int updatedMs;
   PortalHome.fromJson(Json j)
     : id = _str(j['id']),
+      brokerUid = _str(j['brokerUid']),
+      brokerName = _str(j['brokerName']),
+      ownerId = _str(j['ownerId']),
+      ownerName = _str(j['ownerName']),
+      tenantName = _str(j['tenantName']),
+      state = _str(j['state']),
       title = _str(j['title']),
       area = _str(j['area']),
       rentRupees = _int(j['rentRupees']) ?? 0,
@@ -392,6 +431,20 @@ class PortalFile {
 abstract interface class BrokerPortalGateway {
   Future<Overview> overview();
   Future<BrokerPage> broker(String uid);
+  Future<PersonPage> person(String id);
+
+  /// [action]: edit (with [changes]) · approve · reject · pause · resume.
+  Future<void> saveAccount(
+    String uid,
+    String action, {
+    String reason,
+    Json changes,
+  });
+  Future<DeleteCheck> checkDelete(String uid);
+  Future<void> deleteAccount(String uid, String reason);
+
+  /// No [changes] removes the tenant from that broker's list.
+  Future<void> saveTenant(TenantRecord record, Json? changes);
   Future<void> reviewAbsence(String visitId, bool confirm);
   Future<void> saveCommission(Json changes);
   Future<void> saveBroker(String uid, Json changes);
@@ -402,11 +455,11 @@ abstract interface class BrokerPortalGateway {
 }
 
 class CallableBrokerPortalGateway implements BrokerPortalGateway {
-  Future<Json> _call(String name, Json body) async {
+  Future<Json> _call(String name, Json body, {int seconds = 60}) async {
     final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
         .httpsCallable(
           name,
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
+          options: HttpsCallableOptions(timeout: Duration(seconds: seconds)),
         )
         .call(body);
     return _map(_deep(result.data));
@@ -423,12 +476,57 @@ class CallableBrokerPortalGateway implements BrokerPortalGateway {
   }
 
   @override
+  Future<PersonPage> person(String id) async =>
+      PersonPage.fromJson(await _call('tk2AdminPerson', {'id': id}));
+
+  @override
+  Future<void> saveAccount(
+    String uid,
+    String action, {
+    String reason = '',
+    Json changes = const {},
+  }) => _call('tk2AdminSaveAccount', {
+    'uid': uid,
+    'action': action,
+    if (reason.isNotEmpty) 'reason': reason,
+    if (changes.isNotEmpty) 'changes': changes,
+  });
+
+  @override
+  Future<DeleteCheck> checkDelete(String uid) async {
+    final answer = await _call('tk2AdminDeleteAccount', {'uid': uid});
+    return (
+      allowed: answer['canDelete'] == true,
+      blockers: _list(answer['blockers']).whereType<String>().toList(),
+    );
+  }
+
+  @override
+  Future<void> deleteAccount(String uid, String reason) async {
+    final answer = await _call('tk2AdminDeleteAccount', {
+      'uid': uid,
+      'confirm': 'DELETE',
+      'reason': reason,
+    }, seconds: 300);
+    if (answer['deleted'] != true) throw StateError('Not confirmed.');
+  }
+
+  @override
+  Future<void> saveTenant(TenantRecord record, Json? changes) =>
+      _call('tk2AdminSaveTenant', {
+        'brokerUid': record.brokerUid,
+        'recordId': record.recordId,
+        if (changes == null) 'remove': true else 'changes': changes,
+      });
+
+  @override
   Future<void> reviewAbsence(String visitId, bool confirm) async {
     final result = await _call('tk2CancelVisit', {
       'visitId': visitId,
       'status': confirm ? 'confirmBrokerAbsent' : 'rejectBrokerAbsent',
     });
-    if (result['reviewed'] != true) throw StateError('Check the latest visit status.');
+    if (result['reviewed'] != true)
+      throw StateError('Check the latest visit status.');
   }
 
   @override

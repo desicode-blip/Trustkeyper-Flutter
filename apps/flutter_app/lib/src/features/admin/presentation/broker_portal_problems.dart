@@ -68,12 +68,15 @@ extension _Problems on _Portal {
       'open_broker': 'Open broker',
       'open_money': 'Open payment',
       'check_bank': 'Check bank',
+      'open_person': 'Open person',
     }[p.action];
     final ready = finance
         ? p.invoiceId.isNotEmpty &&
               (p.action != 'retry_payout' || p.lineId.isNotEmpty)
         : p.action == 'open_money'
         ? p.moneyId.isNotEmpty
+        : p.action == 'open_person'
+        ? p.personId.isNotEmpty
         : p.action == 'call_broker'
         ? b?.phone.trim().isNotEmpty == true
         : p.brokerUid.isNotEmpty;
@@ -117,10 +120,22 @@ extension _Problems on _Portal {
       case 'call_broker':
         _contact(_find(p.brokerUid)!.phone);
       case 'open_money':
-        go(2, payment: p.moneyId);
+        go(_At.money, payment: p.moneyId);
+      case 'open_person':
+        go(
+          data?.people.any((x) => x.id == p.personId && x.role == 'owner') ==
+                  true
+              ? _At.owners
+              : _At.tenants,
+          someone: p.personId,
+        );
       case 'open_broker':
       case 'check_bank':
-        go(1, broker: p.brokerUid, selected: p.action == 'check_bank' ? 3 : 0);
+        go(
+          _At.brokers,
+          broker: p.brokerUid,
+          selected: p.action == 'check_bank' ? _tabs.indexOf('Papers') : 0,
+        );
       case 'retry_payout':
       case 'check_again':
         final retry = p.action == 'retry_payout';

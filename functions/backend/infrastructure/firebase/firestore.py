@@ -89,6 +89,8 @@ class Query:
         self.raw = query
 
     def where(self, field, operator, value, *_):
+        # Services keep the JavaScript spelling; the Python client refuses it.
+        operator = {"array-contains": "array_contains"}.get(operator, operator)
         return Query(self.raw.where(filter=FieldFilter(field, operator, value)))
 
     def orderBy(self, field, direction="asc", *_):

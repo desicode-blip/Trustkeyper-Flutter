@@ -38,6 +38,11 @@ Widget _stage(String stage) {
 }
 
 extension _Money on _Portal {
+  List<Widget Function()> _moneyPage(Overview d) => [
+    () => _moneySummary(d),
+    ..._money(d.money, searchable: true),
+  ];
+
   List<Widget Function()> _money(
     List<MoneyRow> source, {
     bool searchable = false,
@@ -97,18 +102,20 @@ extension _Money on _Portal {
               _person(r.brokerUid, r.brokerName),
             ]),
             Text(r.home),
-            if (r.brokerAbsence == 'reported') _tag('Review broker no-show', Icons.report_outlined),
-            if (r.penaltyAppliedPaise > 0) _tag('Free visit · ₹0 to broker', Icons.info_outline),
+            if (r.brokerAbsence == 'reported')
+              _tag('Review broker no-show', Icons.report_outlined),
+            if (r.penaltyAppliedPaise > 0)
+              _tag('Free visit · ₹0 to broker', Icons.info_outline),
             _wrap([_title(_cash(r.paidPaise)), _stage(r.stage)]),
           ],
           tap: r.id.isEmpty
               ? null
               : () {
                   tkHideKeyboard();
+                  trail.add(here);
                   change(() {
                     receipt = r.id;
                   });
-                  refresh();
                 },
         ),
       ],
@@ -119,17 +126,28 @@ extension _Money on _Portal {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(confirm ? 'Confirm broker no-show?' : 'Dismiss this report?'),
-        content: Text(confirm
-            ? 'After verifying the absence, request a full ${_cash(r.paidPaise)} refund. The broker earns ₹0 now and owes one free paid visit. This cannot be undone.'
-            : 'The booking will reopen for code confirmation. No refund or penalty will be applied.'),
+        title: Text(
+          confirm ? 'Confirm broker no-show?' : 'Dismiss this report?',
+        ),
+        content: Text(
+          confirm
+              ? 'After verifying the absence, request a full ${_cash(r.paidPaise)} refund. The broker earns ₹0 now and owes one free paid visit. This cannot be undone.'
+              : 'The booking will reopen for code confirmation. No refund or penalty will be applied.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Go back')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(confirm ? 'Confirm and refund' : 'Dismiss report')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Go back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(confirm ? 'Confirm and refund' : 'Dismiss report'),
+          ),
         ],
       ),
     );
-    if (ok == true && mounted) await run(() => api.reviewAbsence(r.id, confirm));
+    if (ok == true && mounted)
+      await run(() => api.reviewAbsence(r.id, confirm));
   }
 
   List<Widget Function()> _receipt(MoneyRow r) {
@@ -147,17 +165,34 @@ extension _Money on _Portal {
       if (r.brokerAbsence == 'reported')
         () => _card([
           _title('Tenant reported a broker no-show'),
-          const Text('Check with both parties before deciding. Code confirmation is paused.'),
+          const Text(
+            'Check with both parties before deciding. Code confirmation is paused.',
+          ),
           _wrap([
-            OutlinedButton(onPressed: () => _reviewAbsence(r, false), child: const Text('Dismiss report')),
-            FilledButton(onPressed: () => _reviewAbsence(r, true), child: const Text('Confirm absence')),
+            OutlinedButton(
+              onPressed: () => _reviewAbsence(r, false),
+              child: const Text('Dismiss report'),
+            ),
+            FilledButton(
+              onPressed: () => _reviewAbsence(r, true),
+              child: const Text('Confirm absence'),
+            ),
           ]),
         ]),
       () => _card([
-        if (r.penaltyAppliedPaise > 0) const Text('Free visit after broker cancellation. TrustKeyper keeps the full fee before costs.'),
+        if (r.penaltyAppliedPaise > 0)
+          const Text(
+            'Free visit after broker cancellation. TrustKeyper keeps the full fee before costs.',
+          ),
         Text('Customer paid ${_cash(r.paidPaise)}'),
         Text('− Bank fee ${_cash(r.feePaise)}'),
-        Text('− ${switch (r.refundStatus) {'pending' => 'Refund pending', 'failed' => 'Refund failed · review', _ => 'Returned to customer'}} ${_cash(r.returnedPaise)}'),
+        Text(
+          '− ${switch (r.refundStatus) {
+            'pending' => 'Refund pending',
+            'failed' => 'Refund failed · review',
+            _ => 'Returned to customer',
+          }} ${_cash(r.returnedPaise)}',
+        ),
         // Below zero when TrustKeyper paid the bank fee itself.
         if ((r.keptPaise ?? 0) < 0)
           Text('+ TrustKeyper added ${_cash(-r.keptPaise!)}')
@@ -166,10 +201,14 @@ extension _Money on _Portal {
         const Divider(),
         if (r.commissionPaise != null && r.commissionBps != null)
           Text(
-            r.purpose == 'visit' ? 'TrustKeyper before costs · ${_cash(r.commissionPaise)}' : 'TrustKeyper commission (${_rate(r.commissionBps)}) · ${_cash(r.commissionPaise)}',
+            r.purpose == 'visit'
+                ? 'TrustKeyper before costs · ${_cash(r.commissionPaise)}'
+                : 'TrustKeyper commission (${_rate(r.commissionBps)}) · ${_cash(r.commissionPaise)}',
           ),
         if (r.brokerShareBps != null)
-          Text('Broker share of TrustKeyper’s fee · ${_rate(r.brokerShareBps)}'),
+          Text(
+            'Broker share of TrustKeyper’s fee · ${_rate(r.brokerShareBps)}',
+          ),
         _title('Broker gets ${_cash(r.brokerGetsPaise)}'),
       ]),
       () => _card([

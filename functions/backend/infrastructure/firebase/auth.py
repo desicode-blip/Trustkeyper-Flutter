@@ -54,6 +54,9 @@ async def _auth_call(operation, *args):
         if operation == "revokeRefreshTokens":
             await asyncio.to_thread(auth.revoke_refresh_tokens, *args)
             return UNDEFINED
+        if operation == "deleteUser":
+            await asyncio.to_thread(auth.delete_user, *args)
+            return UNDEFINED
         raise ValueError("Unsupported identity operation")
     except auth.UserNotFoundError as error:
         raise DomainError("auth/user-not-found", "Identity not found.") from error
@@ -67,6 +70,19 @@ async def _auth_call(operation, *args):
         ) from error
 
 
+async def list_logins(limit):
+    """Newest facts about every login, and whether some were left out. Free of charge."""
+    def work():
+        rows, page = [], auth.list_users()
+        while page and len(rows) <= limit:
+            rows += [{"id": user.uid, "email": user.email or "", "phone": user.phone_number or "", "name": user.display_name or "",
+                      "disabled": user.disabled, "createdMs": user.user_metadata.creation_timestamp or 0,
+                      "lastSeenMs": user.user_metadata.last_sign_in_timestamp or 0} for user in page.users]
+            page = page.get_next_page()
+        return rows[:limit], len(rows) > limit
+    return await asyncio.to_thread(work)
+
+
 def getAuth(*_):
     return {
         name: partial(_auth_call, name)
@@ -77,5 +93,6 @@ def getAuth(*_):
             "updateUser",
             "createCustomToken",
             "revokeRefreshTokens",
+            "deleteUser",
         ]
     }

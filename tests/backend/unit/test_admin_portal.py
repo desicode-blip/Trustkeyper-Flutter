@@ -9,6 +9,7 @@ import pytest
 from backend.domain.admin.holds import BOOKINGS_STOPPED, MONEY_PAUSED
 from backend.domain.admin.portal import AdminError, AdminPortal
 from backend.domain.admin.problems import rupees
+from backend.domain.admin.rows import houses_of
 from backend.domain.payments.finance.model import FinanceError, digest
 from backend.domain.payments.visit_payments import VisitPaymentError, VisitPaymentService
 from tests.backend.unit import test_finance as finance
@@ -20,7 +21,9 @@ ADMIN = {"uid": "boss", "token": {"email": "boss@example.invalid", "firebase": {
 COLLECTIONS = {"brokers": "tk2Brokers", "listings": "tk2Listings", "visits": "tk2Visits", "payments": "tk2VisitPayments",
                "invites": "tk2Invites", "tenantLinks": "tk2TenantLinks", "deals": "tk2Deals", "invoices": "tk2FinanceInvoices",
                "transfers": "tk2FinanceTransfers", "queue": "tk2FinanceQueue", "contracts": "tk2FinanceContracts",
-               "controls": "tk2AdminBrokers", "notes": "tk2AdminProblems"}
+               "controls": "tk2AdminBrokers", "notes": "tk2AdminProblems", "users": "users", "private": "tk2Private",
+               "liveTransfers": "tkLiveVisitTransfers", "liveQueue": "tkLiveVisitQueue", "beneficiaries": "tkLiveBeneficiaries",
+               "onboarding": "tkLiveOnboarding"}
 
 
 def bank(number="001122334821", holder="Ravi Kumar"):
@@ -30,10 +33,10 @@ def bank(number="001122334821", holder="Ravi Kumar"):
 
 class Store:
     def __init__(self):
-        self.truncated = []
+        self.truncated, self.mode, self.logins = [], "test", []
         self.rows = {
             "users/boss": {"roles": ["admin"], "displayName": "Asha"},
-            "users/ravi": {"roles": ["broker"]},
+            "users/ravi": {"roles": ["broker"], "approvalStatus": "approved"},
             "tk2FinanceOperators/boss": {"enabled": True, "mode": "test"},
             "tk2Brokers/ravi": {"name": "Ravi Kumar", "phone": "+919000000001", "account": {**bank(), "city": "Hyderabad"},
                                 "managed": [{"id": "h1", "title": "Flat 4", "docs": [
@@ -61,15 +64,32 @@ class Store:
             wrote.append(path)
             rows[path] = deepcopy(value)
 
-        result = await handler(SimpleNamespace(get=get, set=set_))
+        def update(path, value):
+            assert path in rows, "Firestore update needs a saved document"
+            set_(path, {**rows[path], **value})
+
+        result = await handler(SimpleNamespace(get=get, set=set_, update=update))
         self.rows = rows
         return result
 
     def under(self, collection):
-        return [{**deepcopy(value), "id": key.split("/")[1]} for key, value in self.rows.items() if key.split("/")[0] == collection]
+        return [{**deepcopy(value), "id": key.split("/")[1]} for key, value in self.rows.items() if key.split("/")[0] == collection and key.count("/") == 1]
+
+    def records(self, kind):
+        return [{**deepcopy(row["data"]), "id": key.split("/")[3], "brokerUid": key.split("/")[1]} for key, row in self.rows.items()
+                if key.startswith("tk2Brokers/") and key.count("/") == 3 and key.split("/")[2] == kind and not row["deleted"]]
+
+    async def houses(self, uid):
+        return houses_of(uid, self.rows.get(f"tk2Brokers/{uid}"), [row for row in self.records("managed") if row["brokerUid"] == uid])
+
+    async def rename_homes(self, uid, fields):
+        for key, row in self.rows.items():
+            if key.startswith("tk2Listings/") and row.get("brokerUid") == uid:
+                row.update(fields)
 
     async def everything(self):
-        return {**{name: self.under(collection) for name, collection in COLLECTIONS.items()}, "truncated": self.truncated}
+        return {"mode": self.mode, "tenants": self.records("tenants"), "managed": self.records("managed"), "logins": deepcopy(self.logins),
+                **{name: self.under(collection) for name, collection in COLLECTIONS.items()}, "truncated": self.truncated}
 
     async def broker_audits(self, uid):
         return [row for row in self.under("adminAuditLogs") if row["brokerUid"] == uid]
@@ -140,7 +160,7 @@ async def test_a_paused_admin_is_out_and_money_buttons_need_the_finance_role(sto
 # ---------------------------------------------------------------- numbers
 
 async def test_an_empty_business_and_half_filled_records_still_open(store):
-    for key in [key for key in store.rows if key.startswith("tk2") and "Operators" not in key]:
+    for key in [key for key in store.rows if key.startswith(("tk2", "users/ravi")) and "Operators" not in key]:
         del store.rows[key]
     empty = await look(store)
     assert empty["brokers"] == [] and empty["problems"] == [] and empty["totals"]["paidPaise"] == 0
@@ -445,7 +465,27 @@ def test_the_repository_reads_newest_first_and_says_when_it_cut_rows():
             assert many is False or self.steps == [("order", "createdAt", "desc")]
             return SimpleNamespace(docs=[SimpleNamespace(id=str(i), data=dict) for i in range(self.count if many else 1)])
 
-    data = asyncio.run(repository.AdminPortalRepository(SimpleNamespace(collection=Query)).everything())
+    def saved(path, **data):
+        return SimpleNamespace(id=path.split("/")[-1], exists=True, reference=SimpleNamespace(path=path), to_dict=lambda: data)
+
+    class Group:
+        def __init__(self, kind):
+            self.kind = kind
+
+        def limit(self, count):
+            return self
+
+        async def get(self):
+            return [saved(f"tk2Brokers/ravi/{self.kind}/a", deleted=False, data={"name": "Meera"}),
+                    saved(f"tk2Brokers/ravi/{self.kind}/b", deleted=True), saved(f"other/x/{self.kind}/c", deleted=False, data={})]
+
+    async def logins(limit):
+        return [{"id": "ravi"}], False
+
+    database = SimpleNamespace(collection=Query, raw=SimpleNamespace(collection_group=Group))
+    data = asyncio.run(repository.AdminPortalRepository(database, mode="live", logins=logins).everything())
+    assert data["mode"] == "live" and data["logins"] == [{"id": "ravi"}]
+    assert data["tenants"] == [{"name": "Meera", "id": "a", "brokerUid": "ravi"}]
     assert data["truncated"] == ["visits"] and len(data["visits"]) == 3000 and len(data["brokers"]) == 1
 
 
