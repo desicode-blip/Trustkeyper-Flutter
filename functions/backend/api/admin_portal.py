@@ -16,6 +16,11 @@ from backend.infrastructure.repositories.accounts import AccountRepository
 from backend.infrastructure.repositories.admin_portal import AdminFiles, AdminPortalRepository
 
 SETTINGS = {**DOCUMENT, "timeoutSeconds": 60, "memory": "512MiB"}
+# On live the portal has its own server account: it may change and delete logins,
+# which the account shared by the other functions must not.
+RUNTIME = "tk-admin-portal@trustkeyper.iam.gserviceaccount.com"
+if target(os.environ) == PRODUCTION:
+    SETTINGS["serviceAccount"] = RUNTIME
 ACCOUNTS = ("save_account", "delete_account")
 
 

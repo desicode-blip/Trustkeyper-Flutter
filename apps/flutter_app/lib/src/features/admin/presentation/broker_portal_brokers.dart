@@ -306,7 +306,9 @@ extension _Brokers on _Portal {
             ),
         ]),
       ]),
-      for (final money in [true, false]) () => _pause(b, money),
+      // The live booking server reads the account pause, not a bookings switch.
+      for (final money in [true, if (data?.mode != 'live') false])
+        () => _pause(b, money),
       () => _bank(p),
       () => _private([
         _title('Private note'),

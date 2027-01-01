@@ -45,6 +45,8 @@ The browser never reads TK2 records directly, so **no Firestore rules change is 
 
 Needs Aman's yes each time. It only adds things: no rules, no Razorpay, no change to an existing function or site.
 
+0. Once: create the server account `tk-admin-portal` with Firebase Authentication Admin, Cloud Datastore User, and Storage Object Admin
+   on the app's own bucket only. The shared account of the other functions cannot delete logins or open the agents' papers, and stays as it is.
 1. Server: package `functions/backend`, `requirements.txt`, `constraints.txt` and `functions/admin_portal_main.py` as `main.py`.
    Deploy only the ten `tk2Admin*` names in the table, by name, to project `trustkeyper`. Never deploy the whole registry there.
 2. Web: from `apps/flutter_app`, `flutter build web --release --no-pub --target lib/main_admin_web.dart --output build/admin_live_web`,
@@ -52,7 +54,7 @@ Needs Aman's yes each time. It only adds things: no rules, no Razorpay, no chang
 3. Add the new address to Firebase Auth > Authorized domains, or Google sign-in is refused.
 4. The admin login needs `roles: ["admin"]` on its own `users/{uid}`.
 
-On live, the agent no-show decision is hidden: `tk2CancelVisit` belongs to the Test payment service and is never published there.
+On live, the bookings switch is hidden, because the live booking server does not read it; pausing the account stops bookings. The agent no-show decision is hidden too: `tk2CancelVisit` belongs to the Test payment service and is never published there.
 
 ## The two switches
 
