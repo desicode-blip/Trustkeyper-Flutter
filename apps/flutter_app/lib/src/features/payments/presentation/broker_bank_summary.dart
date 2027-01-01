@@ -30,7 +30,7 @@ class BankStatus {
     'review' => 'Review required',
     'error' => 'Status unavailable',
     'correction' => 'Registration failed',
-    'profile' => 'Broker approval pending',
+    'profile' => 'Agent approval pending',
     'paused' => 'Payouts paused',
     'loading' => 'Checking status…',
     'new' => 'Bank account needed',
@@ -49,9 +49,9 @@ class BankStatus {
     }
     return switch (state) {
       'verified' => 'Ready to receive visit payouts.',
-      'profile' => 'You can add a bank account after broker approval.',
+      'profile' => 'You can add a bank account after property agent approval.',
       'pending' =>
-        'Razorpay is verifying your bank. Refresh here to check when your broker tools unlock.',
+        'Razorpay is verifying your bank. Refresh here to check when your property agent tools unlock.',
       'changing' =>
         'We are waiting for confirmation of the change. Payouts are paused.',
       'review' =>

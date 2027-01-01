@@ -62,7 +62,7 @@ void main() {
     expect(keys(d, DealRole.tenant), isEmpty);
   });
 
-  test('documents: broker checks each person; "ask again" stands until they resend', () {
+  test('documents: property agent checks each person; "ask again" stands until they resend', () {
     final d = deal()..t['tokenPaid'] = true;
     expect(keys(d, DealRole.tenant), ['docs']);
     expect(keys(d, DealRole.owner), ['docs']);
@@ -173,7 +173,7 @@ void main() {
     expect(d.handover['keys'], 3);
   });
 
-  test('repairs: tenant raises → broker quotes → owner approves → broker fixes → owner pays; 7-day window', () {
+  test('repairs: tenant raises → property agent quotes → owner approves → agent fixes → owner pays; 7-day window', () {
     final d = handedOver();
     expect(d.repairWindowOpen(now.add(const Duration(days: 6))), isTrue);
     expect(d.repairWindowOpen(now.add(const Duration(days: 7, minutes: 1))), isFalse);

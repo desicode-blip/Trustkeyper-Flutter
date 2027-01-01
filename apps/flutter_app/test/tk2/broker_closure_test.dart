@@ -21,7 +21,7 @@ void main() {
     booked: booked,
   );
 
-  test('closure requires a recent sign-in by the same broker', () {
+  test('closure requires a recent sign-in by the same property agent', () {
     expect(check(auth: now)['canClose'], true);
     for (final result in [
       check(),

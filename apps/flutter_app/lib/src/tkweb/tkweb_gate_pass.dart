@@ -58,8 +58,8 @@ class _TkwGatePassState extends State<TkwGatePass> {
   Widget _failure(Object error) {
     final message = switch (error) {
       PrivateFileError(status: 401 || 403) => 'Reopen your booking with the phone number you used to book this visit.',
-      PrivateFileError(status: 404) => 'This gate pass is unavailable. Ask your broker to add it again.',
-      PrivateFileError(status: 413) => 'Ask your broker for a gate pass of 10 MB or smaller.',
+      PrivateFileError(status: 404) => 'This gate pass is unavailable. Ask your property agent to add it again.',
+      PrivateFileError(status: 413) => 'Ask your property agent for a gate pass of 10 MB or smaller.',
       _ => 'Could not load the gate pass. Check your connection and try again.',
     };
     return Center(

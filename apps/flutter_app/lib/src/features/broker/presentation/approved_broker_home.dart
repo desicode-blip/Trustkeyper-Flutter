@@ -46,7 +46,7 @@ class ApprovedBrokerHome extends StatelessWidget {
     }
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Agreement creation unlocks after broker approval.'),
+        content: Text('Agreement creation unlocks after property agent approval.'),
       ),
     );
   }

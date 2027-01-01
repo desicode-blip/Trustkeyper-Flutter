@@ -58,7 +58,7 @@ class _PaymentAgreementPickerState extends State<PaymentAgreementPicker> {
                 (record) => record.data['agreementCopy'] is Map,
               ))
             const Text(
-              'Your broker must finish the reviewed agreement copy first. If you received a private agreement link, reopen it and verify your tenant phone.',
+              'Your property agent must finish the reviewed agreement copy first. If you received a private agreement link, reopen it and verify your tenant phone.',
             ),
         ],
       ),

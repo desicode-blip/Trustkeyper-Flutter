@@ -498,7 +498,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
     if (_num(fee) == 1)
       const Padding(
         padding: EdgeInsets.only(top: 8),
-        child: Text('₹1 tests checkout only. Both broker shares (95p and 50p) are below the ₹1 Route minimum. Use ₹10 in Test mode to check refunds and transfers without spending money.'),
+        child: Text('₹1 tests checkout only. Both property agent shares (95p and 50p) are below the ₹1 Route minimum. Use ₹10 in Test mode to check refunds and transfers without spending money.'),
       ),
     const SizedBox(height: 28),
     const Text(

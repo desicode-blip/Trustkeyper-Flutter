@@ -6,7 +6,7 @@ void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final role in ['owner', 'tenant']) {
       testWidgets(
-        '$platform $role uses the shared broker document flow',
+        '$platform $role uses the shared property agent document flow',
         (tester) async {
           tester.view.physicalSize = const Size(390, 844);
           tester.view.devicePixelRatio = 1;

@@ -411,7 +411,7 @@ class OfflineMoveOutFixture implements InspectionGateway {
   Future<Map<String, dynamic>> begin(Map<String, dynamic> input) async => {
     'checkId': 'offline-after-${++captures}',
     'startedAtMs': DateTime.now().millisecondsSinceEpoch,
-    'actorName': 'TEST broker',
+    'actorName': 'TEST agent',
     'actorRole': role,
     'request': input,
   };

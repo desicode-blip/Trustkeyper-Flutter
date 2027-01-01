@@ -50,7 +50,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(GuidedJourneyScreen), findsNothing);
-      expect(find.text('Broker move-out'), findsOneWidget);
+      expect(find.text('Agent move-out'), findsOneWidget);
       await tester.tap(find.text('Tenant move-out'));
       await tester.pumpAndSettle();
       expect(find.text('Actual /tenant/move-out'), findsOneWidget);

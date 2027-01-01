@@ -54,7 +54,7 @@ class ApprovalInfo {
     });
     if (draft.validationError != null) {
       throw const DocumentFailure(
-        'This agreement could not be read. Ask the broker to check it.',
+        'This agreement could not be read. Ask the property agent to check it.',
       );
     }
     return draft;

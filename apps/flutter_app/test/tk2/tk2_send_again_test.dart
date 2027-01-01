@@ -95,7 +95,7 @@ void main() {
     expect({for (final v in store.visits) v.id}, hasLength(store.visits.length));
   });
 
-  testWidgets('broker: warned with the earlier visits before sending again; No stops, Yes sends', (tester) async {
+  testWidgets('property agent: warned with the earlier visits before sending again; No stops, Yes sends', (tester) async {
     final store = Tk2Store.forTest();
     await store.load();
     final home = Tk2Listing.example;

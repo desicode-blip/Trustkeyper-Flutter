@@ -78,7 +78,7 @@ abstract final class AgreementTemplates {
     id: 'nri_hybrid',
     fileName: 'nri_hybrid.md',
     name: 'Owner lives outside India (NRI)',
-    when: 'The owner is an NRI. TrustKeyper is the broker, collects the rent and pays the owner.',
+    when: 'The owner is an NRI. TrustKeyper is the property agent, collects the rent and pays the owner.',
     driveDocId: '13cdao3RgQ5r8VaH5Tepk6S4Ri28qr-P6fKV5XcBX0EQ',
     rentThroughPlatform: true,
   );
@@ -93,7 +93,7 @@ abstract final class AgreementTemplates {
     required bool brokerIsTrustkeyper,
   }) {
     if (!brokerIsTrustkeyper) {
-      return const TemplateChoice(null, warning: 'Templates for other brokers are not added yet. Our team will pick one.');
+      return const TemplateChoice(null, warning: 'Templates for other property agents are not added yet. Our team will pick one.');
     }
     if (answers.feeType.isEmpty) return const TemplateChoice(null);
     if (answers.feeHasNoAmount) {

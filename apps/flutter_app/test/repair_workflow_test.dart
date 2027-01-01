@@ -177,7 +177,7 @@ void main() {
       await tester.tap(find.text('Add another role'));
       await tester.pumpAndSettle();
       expect(
-        find.text('This does not link new homes or approve a broker.'),
+        find.text('This does not link new homes or approve a property agent.'),
         findsOneWidget,
       );
       await tester.tap(find.text('Tenant'));

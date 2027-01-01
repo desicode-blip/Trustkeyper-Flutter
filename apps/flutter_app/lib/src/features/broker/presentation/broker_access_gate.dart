@@ -264,12 +264,12 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
                         color: AppColors.primaryDark,
                       ),
                       Text(
-                        'Unlock your broker account',
+                        'Unlock your agent account',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'Complete both checks here in Payments to unlock all broker tools.',
+                        'Complete both checks here in Payments to unlock all property agent tools.',
                       ),
                     ],
                   ),

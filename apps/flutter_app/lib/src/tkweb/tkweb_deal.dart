@@ -62,7 +62,7 @@ class TkwDeal extends StatelessWidget {
     if (early && context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('We already have your documents. Sent to the broker.')));
+      ).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('We already have your documents. Sent to the property agent.')));
     }
   }
 
@@ -104,7 +104,7 @@ class _TkwDealStartState extends State<TkwDealStart> {
     setState(() => busy = false);
     if (role == null || store.deal(widget.dealId) == null) {
       nav.popUntil((r) => r.isFirst);
-      return setState(() => error = 'Use the phone number or email your broker has for this deal.');
+      return setState(() => error = 'Use the phone number or email your property agent has for this deal.');
     }
     nav.popUntil((r) => r.isFirst);
     nav.pushReplacement(
@@ -143,7 +143,7 @@ class _TkwDealStartState extends State<TkwDealStart> {
           const SizedBox(height: 8),
           Text(
             d == null
-                ? 'Your broker sent you the next step. Sign in to see it.'
+                ? 'Your property agent sent you the next step. Sign in to see it.'
                 : owner
                 ? '${d.nameOf(DealRole.tenant)} has blocked ${d.title} with a token of ${Tk2Store.money(d.token)}. A few steps are yours: documents, the agreement, and signing.'
                 : '${d.nameOf(DealRole.broker)} is taking you from the token to the keys for ${d.title}, one step at a time.',

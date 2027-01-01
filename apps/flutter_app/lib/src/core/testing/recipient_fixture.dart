@@ -14,7 +14,7 @@ class OfflineRecipientFixture implements RecipientDocumentGateway {
     'verified': true,
     'phone': '+919000000001',
     'partyName': 'Offline Test Person',
-    'brokerName': 'Offline Test Broker',
+    'brokerName': 'Offline Test Agent',
     'address': 'OFFLINE FIXTURE · NO LIVE PROPERTY',
     'role': [RequestedPaper.bank, RequestedPaper.all].contains(paper)
         ? 'owner'

@@ -817,7 +817,7 @@ class _DealAgreementState extends State<DealAgreement> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              tk2SheetTitle('Ask for a change', 'The broker changes it and sends it again.'),
+              tk2SheetTitle('Ask for a change', 'The property agent changes it and sends it again.'),
               OnbTextField(
                 label: 'What should change?',
                 controller: note,
@@ -828,7 +828,7 @@ class _DealAgreementState extends State<DealAgreement> {
               ),
               const SizedBox(height: 14),
               PrimaryButton(
-                label: 'Send to the broker',
+                label: 'Send to the agent',
                 onPressed: () => note.text.trim().length < 3 ? set(() => error = 'Say what should change') : Navigator.of(sheet).pop(note.text.trim()),
               ),
             ],
@@ -848,7 +848,7 @@ class _DealAgreementState extends State<DealAgreement> {
         icon: d.signed(r) ? Icons.draw_outlined : (ok == true ? Icons.check : (ok == false ? Icons.edit_note : Icons.hourglass_top)),
         tone: ok == true ? 'ok' : (ok == false ? 'need' : 'wait'),
         chevron: false,
-        title: '$name · ${Tk2Deal.who(r)}',
+        title: '$name · ${Tk2Deal.whoLabel(r)}',
         subtitle: d.signed(r) ? 'Signed' : (ok == true ? 'Said yes' : (ok == false ? 'Asked for a change: ${d.replyNote(r)}' : 'Has not replied yet')),
       ),
     );
@@ -915,7 +915,7 @@ class _DealAgreementState extends State<DealAgreement> {
         _who(DealRole.tenant),
         _who(DealRole.owner),
         if (widget.role != DealRole.broker && d.replyOk(widget.role) == null)
-          dealText('Talk to the broker or the other person if you want something changed. Here you only say yes, or note what you asked for.'),
+          dealText('Talk to the property agent or the other person if you want something changed. Here you only say yes, or note what you asked for.'),
       ],
     );
   }

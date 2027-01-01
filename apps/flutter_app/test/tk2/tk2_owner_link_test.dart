@@ -65,7 +65,7 @@ void main() {
     expect(tkwPayloadLink(''), isFalse);
   });
 
-  test('a link already sent to an owner decodes to the broker name', () {
+  test('a link already sent to an owner decodes to the property agent name', () {
     const fragment = 'owner-pmrge3rchirec3lbnyrcyitiei5cevdfon2hi5duej6q';
     final j = jsonDecode(tk2Base32Decode(fragment.substring(6))) as Map<String, dynamic>;
     expect(j['bn'], isA<String>());

@@ -938,7 +938,7 @@ class _MoveOutScreenState extends State<MoveOutScreen> {
   List<Widget> _booking() => [
     Text(data!.text('address'), style: const TextStyle(color: AppColors.muted)),
     _hint(
-      'The check is on or after ${data!.map('notice')?['date']}. A requested slot is not confirmation from the broker.',
+      'The check is on or after ${data!.map('notice')?['date']}. A requested slot is not confirmation from the property agent.',
     ),
     OutlinedButton.icon(
       onPressed: busy
@@ -1394,7 +1394,7 @@ class _MoveOutScreenState extends State<MoveOutScreen> {
             ),
           ),
           _hint(
-            'Tell this code only to your broker after checking the keys. Expires ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}.',
+            'Tell this code only to your property agent after checking the keys. Expires ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}.',
           ),
         ],
       ],
@@ -2283,7 +2283,7 @@ class _MoveOutScreenState extends State<MoveOutScreen> {
         'Saved: ${data!.map('destination')!['method']} ${data!.map('destination')!['maskedAccount'] ?? ''} · ${data!.map('destination')!['verificationStatus']}',
       ),
     _hint(
-      'Full account details are private. Other tenants, owners and brokers cannot read them.',
+      'Full account details are private. Other tenants, owners and property agents cannot read them.',
     ),
   ];
 

@@ -62,7 +62,7 @@ class _AdminTenantSetupQueueState extends State<AdminTenantSetupQueue> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Resolve this correction?'),
         content: const Text(
-          'First correct the agreement with the broker and participants, then publish its externally signed new revision. The server will check it. This button does not change rent or home membership.',
+          'First correct the agreement with the property agent and participants, then publish its externally signed new revision. The server will check it. This button does not change rent or home membership.',
         ),
         actions: [
           TextButton(

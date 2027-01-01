@@ -51,7 +51,7 @@ Future<void> pickPhoto(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'repair photo preview explains report sending, not document delivery to a broker',
+    'repair photo preview explains report sending, not document delivery to a property agent',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -70,7 +70,7 @@ void main() {
       );
       expect(find.text('Review selected photo'), findsOneWidget);
       expect(find.textContaining('press Send on the report'), findsOneWidget);
-      expect(find.textContaining('Send to broker'), findsNothing);
+      expect(find.textContaining('Send to agent'), findsNothing);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Selected · Not sent'), findsNothing);

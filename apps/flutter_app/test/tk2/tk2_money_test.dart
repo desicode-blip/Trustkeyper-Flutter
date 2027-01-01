@@ -112,7 +112,7 @@ void main() {
     expect(entry.note, contains('pending'));
   });
 
-  test('automatic refunds never warn the broker of a penalty or create a booking alert', () async {
+  test('automatic refunds never warn the property agent of a penalty or create a booking alert', () async {
     final store = await fresh();
     const v = Tk2Visit(id: 'late', listingId: 'sample', customerName: 'Tenant', customerPhone: '',
       at: 1, createdAt: 1, fee: 500, code: '', status: VisitStatus.cancelled, paymentMode: 'test',

@@ -89,7 +89,7 @@ class _BrokerDeskGateState extends State<BrokerDeskGate> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'You are not authorised as a broker yet',
+              'You are not authorised as a property agent yet',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 26,
@@ -113,7 +113,7 @@ class _BrokerDeskGateState extends State<BrokerDeskGate> {
               label: 'WhatsApp the admin · $adminPhoneDisplay',
               onPressed: () => _open(
                 Uri.https('wa.me', '/$adminPhoneDigits', {
-                  'text': 'Hi TrustKeyper, please authorise me as a broker.',
+                  'text': 'Hi TrustKeyper, please authorise me as a property agent.',
                 }),
               ),
             ),

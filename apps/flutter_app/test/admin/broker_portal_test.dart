@@ -108,7 +108,7 @@ void main() {
         final api = _Fake();
         await _start(t, size, api);
         await _tap(t, 'Commissions');
-        await _tap(t, 'Set for all brokers');
+        await _tap(t, 'Set for all agents');
         await t.enterText(find.byKey(const ValueKey('brokerage')), '100.01');
         await t.pumpAndSettle();
         expect(find.text('Enter a valid percentage'), findsOneWidget);
@@ -170,7 +170,7 @@ void main() {
       expect(find.text('19 Dec 2026 · 12:05 PM'), findsOneWidget);
       await _finish(t);
     });
-    testWidgets('Home, broker tabs and pause at $size', (t) async {
+    testWidgets('Home, agent tabs and pause at $size', (t) async {
       final api = _Fake();
       await _start(t, size, api);
       expect(find.text('Good morning, Aman'), findsOneWidget);
@@ -178,7 +178,7 @@ void main() {
         find.text('Practice money. Nothing real is sent.'),
         findsOneWidget,
       );
-      await _tap(t, 'Brokers');
+      await _tap(t, 'Agents');
       await _tap(t, 'Ravi Demo');
       await _tap(t, 'Requests');
       await _tap(t, 'Homes');
@@ -204,7 +204,7 @@ void main() {
       api.brokers.removeAt(0);
       await t.tap(find.byTooltip('Refresh'));
       await t.pumpAndSettle();
-      expect(find.text('Broker no longer listed'), findsOneWidget);
+      expect(find.text('Agent no longer listed'), findsOneWidget);
       await _finish(t);
     });
     testWidgets('Payment receipt and problems at $size', (t) async {
@@ -212,7 +212,7 @@ void main() {
       await _start(t, size, api);
       await _tap(t, 'Money');
       await _tap(t, 'Guest 0 →');
-      expect(find.text('Broker gets ₹292.92'), findsOneWidget);
+      expect(find.text('Agent gets ₹292.92'), findsOneWidget);
       await _tap(t, 'Payment IDs');
       expect(find.textContaining('pay0'), findsWidgets);
       await _tap(t, 'Problems');
@@ -232,7 +232,7 @@ void main() {
       expect(api.problems.first['note']['text'], 'Called today');
       await _finish(t);
     });
-    testWidgets('Search 500 brokers, empty results and long names at $size', (
+    testWidgets('Search 500 agents, empty results and long names at $size', (
       t,
     ) async {
       final api = _Fake();
@@ -240,7 +240,7 @@ void main() {
         api.brokers.add({'uid': 'b$i', 'name': 'Guest $i ${'LongName' * 16}'});
       }
       await _start(t, size, api);
-      await _tap(t, 'Brokers');
+      await _tap(t, 'Agents');
       await t.enterText(find.byType(TextField), 'Guest 499');
       await t.pumpAndSettle();
       // The editable search box contains the query too. Match the full row name.
@@ -248,14 +248,14 @@ void main() {
       expect(find.text('Ravi Demo'), findsNothing);
       await t.enterText(find.byType(TextField), 'nobody');
       await t.pumpAndSettle();
-      expect(find.text('No brokers found'), findsOneWidget);
+      expect(find.text('No agents found'), findsOneWidget);
       await _finish(t);
     });
   }
   testWidgets('Every admin can pause money', (t) async {
     final api = _Fake(canMoveMoney: false);
     await _start(t, const Size(1440, 900), api);
-    await _tap(t, 'Brokers');
+    await _tap(t, 'Agents');
     await _tap(t, 'Ravi Demo');
     await _tap(t, 'Controls');
     final button =

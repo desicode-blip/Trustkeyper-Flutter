@@ -768,7 +768,7 @@ String _brokerName() {
   } catch (_) {
     // Not signed in (or not available): use a plain word instead.
   }
-  return 'You (the broker)';
+  return 'You (the agent)';
 }
 
 // ---------------------------------------------------------------------------
@@ -1066,15 +1066,15 @@ class _AgreementReader extends StatelessWidget {
     final feeClause = !decided
         ? <InlineSpan>[const TextSpan(text: '3. The fee: '), v('', known: false), const TextSpan(text: ' It will be written here once you tell us.')]
         : a.feeType == 'none'
-            ? <InlineSpan>[const TextSpan(text: '3. '), v('The broker does not charge the owner any fee', group: 'fee'), const TextSpan(text: ' under this agreement.')]
+            ? <InlineSpan>[const TextSpan(text: '3. '), v('The property agent does not charge the owner any fee', group: 'fee'), const TextSpan(text: ' under this agreement.')]
             : a.feeType == 'later'
                 ? <InlineSpan>[
                     const TextSpan(text: '3. '),
                     v('The fee is not fixed now', group: 'fee'),
-                    const TextSpan(text: '. The broker and the owner agree it for every deal, in writing, before that deal starts.'),
+                    const TextSpan(text: '. The property agent and the owner agree it for every deal, in writing, before that deal starts.'),
                   ]
                 : <InlineSpan>[
-                    const TextSpan(text: '3. The owner will pay the broker a fee of '),
+                    const TextSpan(text: '3. The owner will pay the property agent a fee of '),
                     v(a.feeSummary(item.rent), group: 'fee'),
                     const TextSpan(text: '. '),
                     v(a.payWayText, group: 'fee'),
@@ -1106,7 +1106,7 @@ class _AgreementReader extends StatelessWidget {
         para([
           v(broker),
           const TextSpan(text: ', hereafter called the '),
-          const TextSpan(text: '“BROKER”', style: TextStyle(fontWeight: FontWeight.w700)),
+          const TextSpan(text: '“AGENT”', style: TextStyle(fontWeight: FontWeight.w700)),
           const TextSpan(text: '.'),
         ]),
         heading('THE PROPERTY'),
@@ -1117,18 +1117,18 @@ class _AgreementReader extends StatelessWidget {
         ]),
         heading('NOW IT IS AGREED AS FOLLOWS'),
         para([
-          const TextSpan(text: '1. The broker ('),
+          const TextSpan(text: '1. The agent ('),
           v(broker),
           const TextSpan(text: ') finds and checks tenants, takes tenant calls and complaints, and coordinates small repairs and the move-in and move-out checks. The owner picks the tenant and signs the tenant\'s agreement in their own name.'),
         ]),
-        para([const TextSpan(text: '2. The owner gives true documents, answers approval requests on time, pays the broker fee and the costs that are valid, and is responsible for any dispute about who owns the house.')]),
+        para([const TextSpan(text: '2. The owner gives true documents, answers approval requests on time, pays the property agent fee and the costs that are valid, and is responsible for any dispute about who owns the house.')]),
         para(feeClause),
         para([
           const TextSpan(text: '4. The tenant\'s rent of '),
           v('${onbMoney(item.rent)} every month'),
           const TextSpan(text: ' and deposit of '),
           v(onbMoney(item.deposit)),
-          const TextSpan(text: ' are for the owner. The broker does not keep them unless the owner agrees in writing.'),
+          const TextSpan(text: ' are for the owner. The property agent does not keep them unless the owner agrees in writing.'),
         ]),
         para([
           const TextSpan(text: '5. This agreement is for '),
@@ -1137,7 +1137,7 @@ class _AgreementReader extends StatelessWidget {
           const TextSpan(text: '. After that it ends, unless both sides renew in writing.'),
         ]),
         para([const TextSpan(text: '6. Both sides keep names, numbers, money and tenant details private. This continues for 3 years after the agreement ends.')]),
-        para([const TextSpan(text: '7. Each side is responsible for its own mistakes. The broker\'s total responsibility is limited to the fees paid in the last 12 months. Neither side pays for indirect loss.')]),
+        para([const TextSpan(text: '7. Each side is responsible for its own mistakes. The property agent\'s total responsibility is limited to the fees paid in the last 12 months. Neither side pays for indirect loss.')]),
         para([const TextSpan(text: '8. Either side can end the agreement by telling the other in writing. The notice time is set in the final draft.')]),
         if (a.notes.trim().isNotEmpty)
           para([const TextSpan(text: '9. Other things agreed: '), v(a.notes.trim(), group: 'notes')]),

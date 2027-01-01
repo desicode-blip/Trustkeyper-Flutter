@@ -39,7 +39,7 @@ class BundleRequests extends RequestsFake {
 
 void main() {
   testWidgets(
-    'broker Add dialog really uploads both pages, views and deletes without sending a link',
+    'property agent Add dialog really uploads both pages, views and deletes without sending a link',
     (tester) async {
       tester.view.physicalSize = const Size(440, 956);
       tester.view.devicePixelRatio = 1;
