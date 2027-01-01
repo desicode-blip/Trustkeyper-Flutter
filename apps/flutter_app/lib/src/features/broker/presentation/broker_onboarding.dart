@@ -1195,6 +1195,16 @@ class _SelfieStepState extends State<SelfieStepScreen> {
                   ),
                 ),
               ),
+              if (busy && photo != null) ...[
+                const SizedBox(height: 14),
+                const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
               const SizedBox(height: 22),
               Semantics(
                 button: true,

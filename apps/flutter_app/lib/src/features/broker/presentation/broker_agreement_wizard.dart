@@ -1828,6 +1828,7 @@ class _BrokerAgreementWizardState extends State<BrokerAgreementWizard> {
       }
       if (!mounted) return;
       dirty = false;
+      setState(() => saving = false);
       await showDialog<void>(
         context: context,
         barrierDismissible: false,

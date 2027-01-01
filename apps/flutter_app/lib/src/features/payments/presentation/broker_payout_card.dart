@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/widgets/primary_button.dart' show WaitingLabel;
 import '../../../core/media/cheque_reader.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../tk2/tk2_payout.dart'
@@ -321,6 +322,12 @@ class _PayoutState extends State<BrokerPayoutCard>
           helperStyle: key == 'ifsc' && branch == 'found'
               ? const TextStyle(color: AppColors.success)
               : null,
+          suffix: key == 'ifsc' && branch == 'busy'
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
           suffixIcon: key == 'number'
               ? IconButton(
                   tooltip: showNumber ? 'Hide number' : 'Show number',
@@ -570,12 +577,12 @@ class _PayoutState extends State<BrokerPayoutCard>
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       onPressed: widget.busy || reading ? null : _cheque,
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: Text(
-                        reading
-                            ? 'Reading your cheque…'
-                            : 'Upload cheque instead',
-                      ),
+                      icon: reading
+                          ? null
+                          : const Icon(Icons.photo_camera_outlined),
+                      label: reading
+                          ? const WaitingLabel('Reading your cheque…')
+                          : const Text('Upload cheque instead'),
                     ),
                   ),
                 if (typed && cheque != null) _chequeAdded(),
@@ -772,17 +779,17 @@ class _PayoutState extends State<BrokerPayoutCard>
                             widget.submit(data);
                           }
                         },
-                  child: Text(
-                    widget.busy
-                        ? 'Submitting…'
-                        : register
-                        ? 'Continue'
-                        : changing
-                        ? 'Verify new bank account'
-                        : widget.direct
-                        ? 'Save bank account'
-                        : 'Submit for verification',
-                  ),
+                  child: widget.busy
+                      ? const WaitingLabel('Submitting…')
+                      : Text(
+                          register
+                              ? 'Continue'
+                              : changing
+                              ? 'Verify new bank account'
+                              : widget.direct
+                              ? 'Save bank account'
+                              : 'Submit for verification',
+                        ),
                 ),
               if (widget.busy && bank) ...[
                 const SizedBox(height: 12),

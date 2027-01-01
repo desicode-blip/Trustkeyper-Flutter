@@ -1,6 +1,26 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
+/// A moving loader beside what the app is doing now, such as "Checking…".
+class WaitingLabel extends StatelessWidget {
+  const WaitingLabel(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      const SizedBox.square(
+        dimension: 18,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      const SizedBox(width: 12),
+      Flexible(child: Text(label, textAlign: TextAlign.center)),
+    ],
+  );
+}
+
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     required this.label,
@@ -21,7 +41,11 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = loading
+    // "Checking…" on a button that can't be pressed means the app is busy. A
+    // tick or arrow there would read as done.
+    final child = onPressed == null && label.endsWith('…')
+        ? WaitingLabel(label)
+        : loading
         ? const SizedBox.square(
             dimension: 20,
             child: CircularProgressIndicator(strokeWidth: 2),

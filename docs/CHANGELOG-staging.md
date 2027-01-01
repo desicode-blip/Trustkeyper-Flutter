@@ -2250,3 +2250,12 @@ New: 14 `tkRent…` functions, 7 `tkRent…` collections with deny-all rules. No
 
 Update 31 Dec 2026 (same branch, still not on staging): one total can go to several owners and to TrustKeyper's own account, paid one after
 the other with a row of steps. The office confirms only TrustKeyper's own part. Details: "One total, several receivers" in `docs/DIRECT-RENT.md`.
+
+## Change 123 – A moving loader while the app waits
+Date: 2027-01-01 · Branch: `claude/project-thread-v8pvab`, on top of `claude/project-thread-xizp5x`, not on staging yet
+
+Asked by Aman: "Checking…" had a tick beside it, which reads as already checked.
+
+- `PrimaryButton`: a button that can't be pressed and whose label ends in "…" shows a moving loader instead of its tick or arrow. This covers every screen that uses it, including OTP, login, name, role and Aadhaar.
+- The same loader (`WaitingLabel`) on "Send again", "Resend verification email", bank submission and reading a cheque; a loader also while the IFSC is looked up and the selfie is saved.
+- Test: `test/waiting_button_test.dart`.

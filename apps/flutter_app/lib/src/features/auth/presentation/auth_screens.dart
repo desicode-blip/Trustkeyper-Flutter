@@ -762,8 +762,10 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: checking || resending ? null : _resendVerification,
-              icon: const Icon(Icons.refresh),
-              label: Text(resending ? 'Sending…' : 'Resend verification email'),
+              icon: resending ? null : const Icon(Icons.refresh),
+              label: resending
+                  ? const WaitingLabel('Sending…')
+                  : const Text('Resend verification email'),
             ),
           ),
           const SizedBox(height: 8),
@@ -1013,7 +1015,9 @@ class _OtpScreenState extends State<OtpScreen> {
           else
             TextButton(
               onPressed: resending || verifying ? null : _resend,
-              child: Text(resending ? 'Sending…' : 'Send again'),
+              child: resending
+                  ? const WaitingLabel('Sending…')
+                  : const Text('Send again'),
             ),
         ],
       ),
