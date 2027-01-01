@@ -13,6 +13,7 @@
 .tkl-text strong { display: block; font-size: 20px; line-height: 1.25; font-weight: 600; color: #0d1a48; }
 .tkl-text > span { display: block; margin-top: 4px; font: 400 15px/1.45 Roboto, system-ui, sans-serif; color: #5b6b7f; }
 .tkl-card .tkl-arrow { width: 20px; height: 20px; }
+.tkl-main { border-color: #48d08c; background: #f3fcf7; }
 .tkl-foot { margin: 44px 0 0; font: 400 13px/1 Roboto, system-ui, sans-serif; }
 .tkl-foot a { display: inline-block; padding: 12px; color: #66758a; text-decoration: none; }
 .tkl-foot a:hover { text-decoration: underline; }

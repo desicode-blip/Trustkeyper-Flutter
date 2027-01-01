@@ -2158,8 +2158,8 @@ Date: 2027-01-01 · Status: LIVE on trustkeyper.com since 1 Jan 2027, Hosting ve
 What & why: Aman asked that Sign Up/Login on trustkeyper.com lets people choose a product. Before, it opened trustkeyper.web.app directly.
 
 Behaviour
-- Sign Up/Login in the header of every website page opens `/login`, with cards for Rental Desk, App for property agents, App for tenants and App for homeowners. The cards' links are in `links` in `website/site/site.config.json`.
-- App for property agents always leads to `/get-app`. While `agentApp.ios` and `agentApp.android` are empty, that page is not built and the host answers with the new `404.html` (real HTTP 404). Once a store link is set and the site is published, phones go straight to their store and computers see the store buttons.
+- Sign Up/Login in the header of every website page opens `/login`, with cards for Rental Desk, "You are a property agent (app only)", "You are a tenant" and "You are a homeowner" (Aman's wording, 1 Jan; the homeowner card has a light green tint). The cards' links are in `links` in `website/site/site.config.json`.
+- The property agent card always leads to `/get-app`. While `agentApp.ios` and `agentApp.android` are empty, that page is not built and the host answers with the new `404.html` (real HTTP 404). Once a store link is set and the site is published, phones go straight to their store and computers see the store buttons.
 - "Build notes" at the bottom opens the office portal through `/build-notes` (noindex). The name only hides it; the portal's own login protects it.
 - The "Register" buttons on the property agents page are unchanged.
 
