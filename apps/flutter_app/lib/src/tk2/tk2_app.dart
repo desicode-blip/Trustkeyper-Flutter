@@ -716,7 +716,11 @@ class _Tk2PropertiesTabState extends State<Tk2PropertiesTab> {
       children: [
         Row(
           children: [
-            const Expanded(child: Tk2Title('Properties')),
+            // Shrinks on a small phone with large letters instead of breaking the word.
+            const Expanded(
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Tk2Title('Properties')),
+            ),
+            const SizedBox(width: 12),
             FilledButton.icon(
               onPressed: () => mine ? openTk2ManagedForm(context, store) : context.push('/add'),
               icon: const Icon(Icons.add),
@@ -728,6 +732,13 @@ class _Tk2PropertiesTabState extends State<Tk2PropertiesTab> {
         SegmentedButton<bool>(
           key: const ValueKey('properties-segments'),
           showSelectedIcon: false,
+          // The same blue as the selected tab in the bottom bar.
+          style: SegmentedButton.styleFrom(
+            side: const BorderSide(color: AppColors.border),
+            foregroundColor: AppColors.muted,
+            selectedForegroundColor: AppColors.primaryDark,
+            selectedBackgroundColor: AppColors.primarySoft,
+          ),
           segments: [
             const ButtonSegment(value: false, label: Text('All properties')),
             ButtonSegment(value: true, label: Text(store.managed.isEmpty ? 'My Properties' : 'My Properties · ${store.managed.length}')),

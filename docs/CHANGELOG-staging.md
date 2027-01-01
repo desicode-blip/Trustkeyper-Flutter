@@ -2289,3 +2289,13 @@ Asked by Aman: people who pay the broker get to see the UPI ID, so "Confidential
 
 - The UPI, bank and saved-accounts pages keep the green lock panel, now with "Your details are safe. Encrypted, and used only to pay you. We never ask for your UPI PIN or bank password." The live bank form has the same line.
 - "Confidential · only for you" stays where details are never shared. Keep the new text true: no other use of these details, and never ask for a PIN.
+
+## Change 127 – My Properties has one add button and a cleaner page
+Date: 2027-01-01 · Branch: `claude/project-thread-93piz6`, on top of `claude/project-thread-xizp5x`, not on staging yet
+
+Asked by Aman: "Add house", "+ Add" and "Add a managed house" all did the same job on Properties → My Properties.
+
+- Only "Add house" at the top stays (`Tk2PropertiesTab`). It opens the managed house form (`openTk2ManagedForm`), as all three did. On "All properties" the same button still says "Add property" and lists a home.
+- The repeated "My Properties" heading and its long text are gone; the count is on the switch. The empty page is one card with three short lines and icons (`_NoManagedHouses`).
+- Managed house cards are white; before, their own shadow made them look grey. The switch uses the app's blue, on both tabs. "Properties" stays on one line on small phones with large letters.
+- No data, server or payment change. Test: `test/tk2/tk2_manage_test.dart`.

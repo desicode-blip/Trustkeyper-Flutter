@@ -179,51 +179,73 @@ class Tk2RemindersScreen extends StatelessWidget {
 // -------------------------------------------------------------- my properties
 
 /// "My Properties" in the Properties tab: houses the owner signed us to manage.
+/// The tab's own "Add house" button at the top is the only way to add one here.
 class Tk2MyProperties extends StatelessWidget {
   const Tk2MyProperties({required this.store, super.key});
   final Tk2Store store;
 
   @override
-  Widget build(BuildContext context) {
-    final houses = store.managed;
-    return Column(
+  Widget build(BuildContext context) => store.managed.isEmpty
+      ? const _NoManagedHouses()
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final m in store.managed) Tk2ManagedCard(store: store, house: m)],
+        );
+}
+
+/// Nothing managed yet: what this page is for, in pictures more than words.
+class _NoManagedHouses extends StatelessWidget {
+  const _NoManagedHouses();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: AppColors.border),
+      boxShadow: _cardShadow,
+    ),
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text(houses.isEmpty ? 'My Properties' : 'My Properties · ${houses.length}', style: _h2)),
-            TextButton.icon(
-              key: const ValueKey('managed-add'),
-              onPressed: () => openTk2ManagedForm(context, store),
-              icon: const Icon(Icons.add, size: 20),
-              label: const Text('Add'),
-            ),
-          ],
-        ),
-        const Text('Houses whose owner signed you as property manager: rent, owner payments, repairs and all the work you do for them.', style: _muted),
-        const SizedBox(height: 14),
-        if (houses.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(18)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'No managed houses yet',
-                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: AppColors.heading),
-                ),
-                const SizedBox(height: 4),
-                const Text('When an owner signs you to manage their house, add it here. You can pick one of your properties.', style: _body),
-                const SizedBox(height: 12),
-                FilledButton.icon(onPressed: () => openTk2ManagedForm(context, store), icon: const Icon(Icons.add), label: const Text('Add a managed house')),
-              ],
-            ),
+        Center(
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(22)),
+            child: const Icon(Icons.home_work_outlined, size: 36, color: AppColors.primaryDark),
           ),
-        for (final m in houses) Tk2ManagedCard(store: store, house: m),
+        ),
+        const SizedBox(height: 16),
+        const Text('No managed houses yet', textAlign: TextAlign.center, style: _h2),
+        const SizedBox(height: 6),
+        const Text('Add a house when its owner signs you to manage it.', textAlign: TextAlign.center, style: _muted),
+        const SizedBox(height: 20),
+        const Divider(height: 1, color: AppColors.border),
+        const SizedBox(height: 18),
+        for (final (i, (icon, text)) in const [
+          (Icons.currency_rupee, 'See who has paid rent'),
+          (Icons.build_outlined, 'Keep track of repairs'),
+          (Icons.autorenew, 'Know when to renew'),
+        ].indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(12)),
+                child: Icon(icon, size: 20, color: AppColors.primaryDark),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(text, style: _body)),
+            ],
+          ),
+        ],
       ],
-    );
-  }
+    ),
+  );
 }
 
 /// A managed house in the list: who lives there, this month's rent with a
@@ -242,10 +264,12 @@ class Tk2ManagedCard extends StatelessWidget {
     final lateRent = store.reminders.isOn(Tk2Reminders.rent) ? m.overdue(Tk2Paid.rent, now, store.reminders.lateDay) : const <String>[];
     final repairs = m.openRepairs.length;
     final days = m.daysToEnd(now);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      // White behind the shadow, or the shadow shows through and the card looks grey.
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: _cardShadow),
       child: Material(
-        color: Colors.white,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           key: ValueKey('managed-${m.id}'),
@@ -256,7 +280,6 @@ class Tk2ManagedCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.border),
-              boxShadow: _cardShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:trustkeyper/src/tk2/tk2_app.dart';
 import 'package:trustkeyper/src/tk2/tk2_manage.dart';
 import 'package:trustkeyper/src/tk2/tk2_manage_screens.dart';
 import 'package:trustkeyper/src/tk2/tk2_store.dart';
@@ -161,11 +162,13 @@ void main() {
           home: Scaffold(
             body: ListenableBuilder(
               listenable: s,
-              builder: (_, _) => ListView(children: [Tk2MyProperties(store: s)]),
+              builder: (_, _) => Tk2PropertiesTab(store: s),
             ),
           ),
         ),
       );
+      await tester.tap(find.text('My Properties · 1'));
+      await tester.pumpAndSettle();
       expect(find.text('My Properties · 1'), findsOneWidget);
       await tester.tap(find.byKey(ValueKey('mark-rent-${m.id}')));
       await tester.pumpAndSettle();
@@ -173,6 +176,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(s.managedHouse(m.id)!.paidFor(tk2MonthKey(now), Tk2Paid.rent)?.amount, 30000);
       expect(find.byKey(ValueKey('mark-rent-${m.id}')), findsNothing);
+    });
+
+    testWidgets('My Properties: one add button, at the top, opens the managed house form', (tester) async {
+      final s = Tk2Store.forTest();
+      await s.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: Tk2PropertiesTab(store: s)),
+        ),
+      );
+      await tester.tap(find.text('My Properties'));
+      await tester.pumpAndSettle();
+      expect(find.text('No managed houses yet'), findsOneWidget);
+      expect(find.byIcon(Icons.add), findsOneWidget);
+      await tester.tap(find.text('Add house'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Tk2ManagedForm), findsOneWidget);
     });
 
     testWidgets('managed page: add a repair and move it on', (tester) async {
