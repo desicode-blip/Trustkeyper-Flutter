@@ -2153,7 +2153,7 @@ rules_change: none
 ```
 
 ## Change 126 – Website: one Sign Up/Login page for every product
-Date: 2027-01-01 · Status: staging
+Date: 2027-01-01 · Status: LIVE on trustkeyper.com since 1 Jan 2027, Hosting version f8546f70eabc99ca (rollback 576a8e7ec43d9ba9)
 
 What & why: Aman asked that Sign Up/Login on trustkeyper.com lets people choose a product. Before, it opened trustkeyper.web.app directly.
 
