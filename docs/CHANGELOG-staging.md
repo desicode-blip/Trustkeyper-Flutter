@@ -2197,3 +2197,14 @@ new_callables: none
 rules_change: none
 functions_deploy: needed for the server texts
 ```
+
+## Change 133 – Admin portal on the live project
+Date: 2027-01-01 · Status: on a feature branch, not deployed. The live release needs Aman's yes.
+
+What & why: the portal read only the staging project, so people who joined in the live app were missing from it.
+- New web entry `lib/main_admin_web.dart` and `firebase.admin.json`: the portal gets its own address on the live project.
+- `functions/admin_portal_main.py`: deploy source with only the ten `tk2Admin*` functions.
+- An owner whose account was saved with the agent role is shown as an owner, under the agent who invited them.
+- The agent no-show decision is hidden on live, because its server step exists only in the Test payment service.
+
+How to release: `docs/ADMIN-PORTAL.md`, "Deploy (live)". Tests: `test_admin_people.py`, `test_admin_portal.py`, `test/admin/`.

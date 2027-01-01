@@ -392,3 +392,17 @@ async def test_nothing_is_erased_or_paused_when_the_login_cannot_be_changed(stor
         with pytest.raises(AdminError):
             await action
     assert store.rows == before
+
+
+async def test_an_owner_saved_with_an_agent_role_shows_as_an_owner_of_their_agent(store):
+    store.broker_login()
+    store.rows["tk2Invites/link"] = {"brokerUid": "ravi", "recipient": "+919000000080", "ownerName": "Tara", "houseName": "Green 4",
+                                     "ownerUid": "halfway", "listingId": "", "createdAt": NOW}
+    store.rows["tk2Brokers/halfway"] = {"name": "", "phone": ""}  # Opening the app once leaves an empty one.
+    data = await look(store)
+    assert "halfway" not in {row["uid"] for row in (*data["signups"], *data["brokers"])}
+    owner, = [row for row in data["people"] if row["role"] == "owner" and row["name"] == "Tara"]
+    assert owner["brokerUids"] == ["ravi"]
+    # A real agent who also lets a home stays an agent.
+    store.rows["users/halfway"]["approvalStatus"] = "approved"
+    assert "halfway" in {row["uid"] for row in (await look(store))["brokers"]}

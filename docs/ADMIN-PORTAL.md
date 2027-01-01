@@ -1,6 +1,6 @@
 # Admin portal
 
-Status 1 Jan 2027: full dashboard for brokers, tenants and owners (Change 123). Staging only. The live project needs Aman's yes first.
+Status 1 Jan 2027: full dashboard for brokers, tenants and owners (Change 123). On staging. The live version is ready and needs Aman's yes, see Deploy (live).
 
 ## What is in it
 
@@ -41,6 +41,19 @@ The browser never reads TK2 records directly, so **no Firestore rules change is 
 3. Web: `scripts/tk2-build.sh web staging`, then `deploy-web`.
 4. Give one account the `admin` role as above. No rules or index change.
 
+## Deploy (live)
+
+Needs Aman's yes each time. It only adds things: no rules, no Razorpay, no change to an existing function or site.
+
+1. Server: package `functions/backend`, `requirements.txt`, `constraints.txt` and `functions/admin_portal_main.py` as `main.py`.
+   Deploy only the ten `tk2Admin*` names in the table, by name, to project `trustkeyper`. Never deploy the whole registry there.
+2. Web: from `apps/flutter_app`, `flutter build web --release --no-pub --target lib/main_admin_web.dart --output build/admin_live_web`,
+   then publish with `firebase.admin.json` to its own Hosting site. Keep `trustkeyper-website` and `trustkeyper-visits` untouched.
+3. Add the new address to Firebase Auth > Authorized domains, or Google sign-in is refused.
+4. The admin login needs `roles: ["admin"]` on its own `users/{uid}`.
+
+On live, the agent no-show decision is hidden: `tk2CancelVisit` belongs to the Test payment service and is never published there.
+
 ## The two switches
 
 - **Pause money** is read inside the transactions that claim a payout (`dispatch`) and release a held one (`release`).
@@ -49,6 +62,7 @@ The browser never reads TK2 records directly, so **no Firestore rules change is 
 
 ## Things to know
 
+- The app saves everyone who signs up in it as an agent. A person who owns a home and never worked as an agent is shown as an owner (`really_owners` in `rows.py`). The saved record is not changed.
 - Problems are worked out fresh on every load. Money problems close only when the records agree; they take a note but cannot be ticked away.
 - An unknown gateway fee is `null`, never 0. The fee is known only after the visit enters finance.
 - Today's payment code does not follow the "no profit, no loss" rule yet: the platform pays the gateway fee on done visits, a no-show

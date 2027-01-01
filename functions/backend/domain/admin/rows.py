@@ -73,13 +73,23 @@ class Snapshot:
         self.managed = [{**row, "key": digest([row["brokerUid"], row["id"]])} for uid, saved in group(rows["managed"], "brokerUid", [*self.profiles]).items()
                         for row in houses_of(uid, self.profiles.get(uid), saved)]
         self.managed_of = group(self.managed, "brokerUid")
+        # An owner who first signed up as an agent, by mistake or before the
+        # owner link came, keeps that role in the record but never worked as one.
+        owners = {row.get("ownerUid") for row in (*self.invites, *self.private.values())} | {row.get("verifiedOwnerUid") for row in self.deals}
+        working = {row.get("brokerUid") for row in (*self.listings.values(), *self.private.values(), *self.visits, *self.invites, *self.tenant_links,
+                                                    *self.deals, *self.tenants, *self.managed)}
+        self.really_owners = {uid for uid in owners - working if text(uid) and self.users.get(uid, {}).get("approvalStatus") != "approved"}
         self.uids = sorted({uid for uid in (
             *self.profiles, *self.listings_of, *(row.get("brokerUid") for row in self.visits),
-            *(uid for uid in self.users if "broker" in self.roles(uid))) if text(uid) and not self.erased(uid)})
+            *(uid for uid in self.users if "broker" in self.roles(uid)))
+            if text(uid) and uid not in self.really_owners and not self.erased(uid)})
 
     def roles(self, uid):
         roles = self.users.get(uid, {}).get("roles")
-        return [role for role in roles if isinstance(role, str)] if isinstance(roles, list) else []
+        roles = [role for role in roles if isinstance(role, str)] if isinstance(roles, list) else []
+        if "broker" in roles and uid in self.really_owners:
+            return [*(role for role in roles if role not in ("broker", "owner")), "owner"]
+        return roles
 
     def erased(self, uid):
         """A deleted account leaves an empty, locked record behind."""
@@ -405,6 +415,7 @@ def bank_rows(profile):
 
 
 ADMIN_ACTIONS = {
+    "broker.approvedAfterOnboarding": "Approved after onboarding",
     "broker.commission": "Commission changed",
     "broker.kind": "Badge changed", "broker.note": "Private note changed", "broker.moneyPaused": "Money paused",
     "broker.moneyResumed": "Money started again", "broker.bookingsStopped": "New bookings stopped",

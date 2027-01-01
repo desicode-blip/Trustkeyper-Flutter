@@ -168,16 +168,22 @@ extension _Money on _Portal {
           const Text(
             'Check with both parties before deciding. Code confirmation is paused.',
           ),
-          _wrap([
-            OutlinedButton(
-              onPressed: () => _reviewAbsence(r, false),
-              child: const Text('Dismiss report'),
-            ),
-            FilledButton(
-              onPressed: () => _reviewAbsence(r, true),
-              child: const Text('Confirm absence'),
-            ),
-          ]),
+          // The live app has no server step for this decision yet.
+          if (data?.mode == 'live')
+            const Text(
+              'This cannot be decided here yet. Ask the TrustKeyper tech team.',
+            )
+          else
+            _wrap([
+              OutlinedButton(
+                onPressed: () => _reviewAbsence(r, false),
+                child: const Text('Dismiss report'),
+              ),
+              FilledButton(
+                onPressed: () => _reviewAbsence(r, true),
+                child: const Text('Confirm absence'),
+              ),
+            ]),
         ]),
       () => _card([
         if (r.penaltyAppliedPaise > 0)
@@ -206,9 +212,7 @@ extension _Money on _Portal {
                 : 'TrustKeyper commission (${_rate(r.commissionBps)}) · ${_cash(r.commissionPaise)}',
           ),
         if (r.brokerShareBps != null)
-          Text(
-            'Agent share of TrustKeyper’s fee · ${_rate(r.brokerShareBps)}',
-          ),
+          Text('Agent share of TrustKeyper’s fee · ${_rate(r.brokerShareBps)}'),
         _title('Agent gets ${_cash(r.brokerGetsPaise)}'),
       ]),
       () => _card([
