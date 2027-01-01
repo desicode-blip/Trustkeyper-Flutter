@@ -609,6 +609,7 @@ class _ApprovedPhoneFieldState extends State<ApprovedPhoneField> {
                   ),
                   decoration: InputDecoration(
                     hintText: dial == '+91' ? '00000 00000' : 'Phone number',
+                    hintStyle: const TextStyle(color: Color(0xFF98A2B3)),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 18,

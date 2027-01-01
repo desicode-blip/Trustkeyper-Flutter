@@ -430,7 +430,11 @@ class FirebaseAuthService {
       return;
     }
     final digits = phoneNumber.replaceAll(RegExp(r'\D'), '');
-    final normalized = digits.length == 10 ? '+91$digits' : '+$digits';
+    // A number with its country code starts with "+", even when it has only
+    // ten digits in all, as in Singapore.
+    final normalized = digits.length == 10 && !phoneNumber.startsWith('+')
+        ? '+91$digits'
+        : '+$digits';
     final requestId = ++_phoneRequestId;
     _verificationId = null;
     _phoneLinkUid = linkingUser?.uid;

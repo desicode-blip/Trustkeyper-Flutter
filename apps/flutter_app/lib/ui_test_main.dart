@@ -48,6 +48,7 @@ import 'src/features/document_requests/presentation/recipient_document_screen.da
 import 'src/core/widgets/approved_navigation.dart';
 import 'src/features/auth/presentation/auth_screens.dart';
 import 'src/features/auth/data/account_roles.dart';
+import 'src/core/widgets/phone_frame.dart';
 import 'src/features/auth/presentation/login_method.dart';
 import 'src/features/broker/data/broker_property_repository.dart';
 import 'src/features/broker/data/broker_repository.dart';
@@ -582,7 +583,11 @@ class UiTestApp extends StatelessWidget {
         GoRoute(
           path: '/login',
           builder: (context, state) =>
-              const AbsorbPointer(child: LoginScreen()),
+              AbsorbPointer(
+                child: LoginScreen(
+                  ownerEntry: state.uri.queryParameters['as'] == 'owner',
+                ),
+              ),
         ),
         GoRoute(
           path: '/broker/start',
@@ -844,6 +849,8 @@ class UiTestApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
     routerConfig: router,
+    builder: (context, child) =>
+        PhoneFrame(router: router, child: child ?? const SizedBox.shrink()),
   );
 }
 

@@ -2382,3 +2382,13 @@ Asked by Aman: a homeowner who logs in from the website landed on the property a
 - Later: photos of the house at move-in, as part of onboarding.
 - Release: `docs/owner-page-release.md`.
 - Tests: `test/owner_homes_test.dart`, `tests/backend/unit/test_owner_homes.py`.
+
+## Change 134 – The homeowner login looks like the tenant login
+Date: 2027-01-01 · Branch: `claude/project-thread-ezj1cx`, on top of Change 133. Not on staging
+
+Asked by Aman: on a computer the homeowner login was stretched across the whole screen, while the tenant login looked far better.
+
+- On a computer, the login pages (login, OTP, name, "Who are you?", paused account) and the owner's pages are now a centred phone-width column on a pale grey page (`PhoneFrame`). Phones and every other page are unchanged.
+- The live login gets the colourful houses, a back button to trustkeyper.com/login, a line that says which phone number to use, and the country list. Phone or email and "Keep me logged in" stay.
+- While typing on a phone, the picture folds away so the button stays above the keyboard.
+- Fixed: a foreign number that has ten digits together with its country code (Singapore, for example) was sent as an Indian number.

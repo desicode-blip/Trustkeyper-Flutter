@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -486,6 +487,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (widget.ownerEntry && !oldWidget.ownerEntry) _enterAsOwner();
   }
 
+  /// On the website, back returns to the page where people choose who they are.
+  VoidCallback? get _websiteBack => kIsWeb
+      ? () => launchUrl(
+          Uri.parse('https://trustkeyper.com/login'),
+          webOnlyWindowName: '_self',
+        )
+      : null;
+
   Future<void> _enterAsOwner() async {
     FirebaseAuthService.ownerEntry = true;
     try {
@@ -505,10 +514,32 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // While typing, the picture folds away so everything stays above the keyboard.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final back = widget.onBack ?? _websiteBack;
     return ApprovedAuthScaffold(
       showBack: false,
-      header: ApprovedLoginHero(onBack: widget.onBack),
-      bodyPadding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
+      header: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: typing
+            ? SizedBox(
+                width: double.infinity,
+                child: back == null
+                    ? null
+                    : Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                          child: ApprovedBackButton(onPressed: back),
+                        ),
+                      ),
+              )
+            : ApprovedLoginHero(onBack: back),
+      ),
+      bodyPadding: EdgeInsets.fromLTRB(24, typing ? 12 : 18, 24, 16),
+      footerPadding: EdgeInsets.fromLTRB(24, 12, 24, typing ? 12 : 28),
       footer: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -534,6 +565,17 @@ class _LoginScreenState extends State<LoginScreen> {
           Text(
             'Log in or sign up',
             style: Theme.of(context).textTheme.displaySmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.ownerEntry
+                ? 'Use the same phone number your property agent has for you to see your home.'
+                : 'Use your phone number or email to continue.',
+            style: const TextStyle(
+              fontSize: 16,
+              height: 23 / 16,
+              color: AppColors.muted,
+            ),
           ),
           const SizedBox(height: 18),
           if (widget.emailOtpEnabled) ...[
@@ -672,7 +714,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     // India keeps the 10-digit form; other countries go with their code.
-    final digits = dial == '+91' ? local : '${dial.substring(1)}$local';
+    final number = dial == '+91' ? local : '$dial$local';
     setState(() {
       sending = true;
       errorMessage = null;
@@ -680,12 +722,12 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await auth.configureSessionPersistence(keepLoggedIn: keepLoggedIn);
       await auth.requestPhoneOtp(
-        phoneNumber: digits,
+        phoneNumber: number,
         onCodeSent: () {
           if (!mounted) return;
           setState(() => sending = false);
           context.go(
-            '/otp?destination=$digits&method=${LoginMethod.phone.name}',
+            '/otp?destination=${Uri.encodeQueryComponent(number)}&method=${LoginMethod.phone.name}',
           );
         },
         onError: (message) {
@@ -957,7 +999,9 @@ class _OtpScreenState extends State<OtpScreen> {
     }
     final digits = widget.destination.replaceAll(RegExp(r'\D'), '');
     final destinationLabel =
-        widget.method == LoginMethod.phone && digits.length == 10
+        widget.method == LoginMethod.phone &&
+            digits.length == 10 &&
+            !widget.destination.startsWith('+')
         ? '+91 ${digits.substring(0, 5)} ${digits.substring(5)}'
         : widget.destination;
 

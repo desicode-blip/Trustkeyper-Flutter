@@ -1,3 +1,31 @@
+diff --git a/apps/flutter_app/lib/src/app.dart b/apps/flutter_app/lib/src/app.dart
+index 58126aa..98df523 100644
+--- a/apps/flutter_app/lib/src/app.dart
++++ b/apps/flutter_app/lib/src/app.dart
+@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
+ 
+ import 'core/routing/app_router.dart';
+ import 'core/theme/app_theme.dart';
++import 'core/widgets/phone_frame.dart';
+ 
+ class TrustKeyperApp extends StatelessWidget {
+   const TrustKeyperApp({super.key});
+@@ -13,6 +14,15 @@ class TrustKeyperApp extends StatelessWidget {
+       debugShowCheckedModeBanner: false,
+       theme: AppTheme.light,
+       routerConfig: appRouter,
++      // Tap on empty space closes the keyboard.
++      builder: (context, child) => GestureDetector(
++        behavior: HitTestBehavior.translucent,
++        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
++        child: PhoneFrame(
++          router: appRouter,
++          child: child ?? const SizedBox.shrink(),
++        ),
++      ),
+     );
+   }
+ }
 diff --git a/apps/flutter_app/lib/src/core/routing/app_router.dart b/apps/flutter_app/lib/src/core/routing/app_router.dart
 index 101f9a0..69fd2f3 100644
 --- a/apps/flutter_app/lib/src/core/routing/app_router.dart
@@ -162,6 +190,116 @@ index 61ff69c..04396cb 100644
      'request': input,
    };
    @override
+diff --git a/apps/flutter_app/lib/src/core/widgets/phone_frame.dart b/apps/flutter_app/lib/src/core/widgets/phone_frame.dart
+new file mode 100644
+index 0000000..59278a4
+--- /dev/null
++++ b/apps/flutter_app/lib/src/core/widgets/phone_frame.dart
+@@ -0,0 +1,104 @@
++import 'package:flutter/material.dart';
++import 'package:flutter/scheduler.dart';
++import 'package:go_router/go_router.dart';
++
++import '../theme/app_colors.dart';
++
++/// On a computer, the login pages and the owner's pages stay a phone-width
++/// white column in the middle of a pale grey page, like the tenant pages.
++/// Phones and every other page keep the full width.
++class PhoneFrame extends StatefulWidget {
++  const PhoneFrame({required this.router, required this.child, super.key});
++
++  final GoRouter router;
++  final Widget child;
++
++  static const maxWidth = 460.0;
++  static const _pages = {
++    '/login',
++    '/otp',
++    '/verify-email',
++    '/profile-setup',
++    '/roles',
++    '/account-paused',
++  };
++
++  static bool framed(String path) =>
++      _pages.contains(path) || path == '/owner' || path.startsWith('/owner/');
++
++  @override
++  State<PhoneFrame> createState() => _PhoneFrameState();
++}
++
++class _PhoneFrameState extends State<PhoneFrame> {
++  @override
++  void initState() {
++    super.initState();
++    widget.router.routerDelegate.addListener(_pageChanged);
++  }
++
++  @override
++  void didUpdateWidget(PhoneFrame oldWidget) {
++    super.didUpdateWidget(oldWidget);
++    if (oldWidget.router == widget.router) return;
++    oldWidget.router.routerDelegate.removeListener(_pageChanged);
++    widget.router.routerDelegate.addListener(_pageChanged);
++  }
++
++  @override
++  void dispose() {
++    widget.router.routerDelegate.removeListener(_pageChanged);
++    super.dispose();
++  }
++
++  void _pageChanged() {
++    // The first page is announced while the app is still being built.
++    if (SchedulerBinding.instance.schedulerPhase ==
++        SchedulerPhase.persistentCallbacks) {
++      SchedulerBinding.instance.addPostFrameCallback((_) {
++        if (mounted) setState(() {});
++      });
++    } else if (mounted) {
++      setState(() {});
++    }
++  }
++
++  String get _path {
++    final current = widget.router.routerDelegate.currentConfiguration;
++    return current.isNotEmpty
++        ? current.uri.path
++        : widget.router.routeInformationProvider.value.uri.path;
++  }
++
++  // The tree keeps one shape, so nothing typed is lost between pages.
++  @override
++  Widget build(BuildContext context) {
++    final media = MediaQuery.of(context);
++    final narrow =
++        media.size.width > PhoneFrame.maxWidth + 40 && PhoneFrame.framed(_path);
++    final width = narrow ? PhoneFrame.maxWidth : media.size.width;
++    return ColoredBox(
++      color: const Color(0xFFEEF2F7),
++      child: Center(
++        child: Container(
++          width: width,
++          decoration: BoxDecoration(
++            color: Colors.white,
++            boxShadow: [
++              if (narrow)
++                BoxShadow(
++                  color: AppColors.heading.withValues(alpha: 0.08),
++                  blurRadius: 40,
++                  offset: const Offset(0, 12),
++                ),
++            ],
++          ),
++          child: MediaQuery(
++            data: media.copyWith(size: Size(width, media.size.height)),
++            child: ClipRect(child: widget.child),
++          ),
++        ),
++      ),
++    );
++  }
++}
 diff --git a/apps/flutter_app/lib/src/features/account/presentation/account_screens.dart b/apps/flutter_app/lib/src/features/account/presentation/account_screens.dart
 index ee967f2..c235a8f 100644
 --- a/apps/flutter_app/lib/src/features/account/presentation/account_screens.dart
@@ -337,7 +475,7 @@ index 46b10af..44a787a 100644
      }
      result.draft;
 diff --git a/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart b/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart
-index 2f400d4..5b6c809 100644
+index 2f400d4..fba433d 100644
 --- a/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart
 +++ b/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart
 @@ -91,6 +91,12 @@ class FirebaseAuthService {
@@ -353,7 +491,20 @@ index 2f400d4..5b6c809 100644
    String? get pendingName => _pendingName;
    String? get pendingEmail => _pendingEmail;
  
-@@ -674,6 +680,7 @@ class FirebaseAuthService {
+@@ -387,7 +393,11 @@ class FirebaseAuthService {
+       return;
+     }
+     final digits = phoneNumber.replaceAll(RegExp(r'\D'), '');
+-    final normalized = digits.length == 10 ? '+91$digits' : '+$digits';
++    // A number with its country code starts with "+", even when it has only
++    // ten digits in all, as in Singapore.
++    final normalized = digits.length == 10 && !phoneNumber.startsWith('+')
++        ? '+91$digits'
++        : '+$digits';
+     final requestId = ++_phoneRequestId;
+     _verificationId = null;
+     _phoneLinkUid = linkingUser?.uid;
+@@ -674,6 +684,7 @@ class FirebaseAuthService {
    }
  
    Future<void> signOut() async {
@@ -361,7 +512,7 @@ index 2f400d4..5b6c809 100644
      _emailRequestId++;
      _pendingName = null;
      _pendingEmail = null;
-@@ -751,11 +758,26 @@ class FirebaseAuthService {
+@@ -751,11 +762,26 @@ class FirebaseAuthService {
      }
      if (data['paused'] == true) return '/account-paused';
      final roles = List<String>.from(data['roles'] as List? ?? const []);
@@ -390,11 +541,661 @@ index 2f400d4..5b6c809 100644
      if (roles
              .where((role) => ['broker', 'owner', 'tenant'].contains(role))
              .length >
+diff --git a/apps/flutter_app/lib/src/features/auth/presentation/approved_auth_widgets.dart b/apps/flutter_app/lib/src/features/auth/presentation/approved_auth_widgets.dart
+index 4c0f897..fbe7503 100644
+--- a/apps/flutter_app/lib/src/features/auth/presentation/approved_auth_widgets.dart
++++ b/apps/flutter_app/lib/src/features/auth/presentation/approved_auth_widgets.dart
+@@ -7,7 +7,18 @@ import '../../../core/widgets/app_brand.dart';
+ import 'login_method.dart';
+ 
+ class ApprovedLoginHero extends StatelessWidget {
+-  const ApprovedLoginHero({super.key});
++  const ApprovedLoginHero({super.key, this.onBack});
++
++  /// Shows the standard back button at the top-left when provided.
++  final VoidCallback? onBack;
++
++  // left, width, height, wall colour, door colour (design units out of 440).
++  static const _buildings = [
++    (14.0, 78.0, 84.0, 0xFF9DB8FF, 0xFF5F82E8),
++    (104.0, 92.0, 118.0, 0xFF8FDDB0, 0xFF3FA574),
++    (232.0, 82.0, 96.0, 0xFFFFC48A, 0xFFE58A3A),
++    (326.0, 100.0, 76.0, 0xFFC3AEFF, 0xFF8A66F0),
++  ];
+ 
+   @override
+   Widget build(BuildContext context) {
+@@ -17,77 +28,127 @@ class ApprovedLoginHero extends StatelessWidget {
+         gradient: LinearGradient(
+           begin: Alignment.topCenter,
+           end: Alignment.bottomCenter,
+-          colors: [AppColors.primarySoft, AppColors.surfaceMuted],
++          colors: [Color(0xFFD9E6FF), Color(0xFFFFF1E0)],
+         ),
+       ),
+       child: LayoutBuilder(
+-        builder: (context, constraints) => Stack(
+-          children: [
+-            for (final building in [
+-              (20.0, 70.0, 70.0, 0xFFC9D6F2),
+-              (110.0, 90.0, 110.0, 0xFFB6C7EE),
+-              (230.0, 80.0, 90.0, 0xFFC9D6F2),
+-              (330.0, 70.0, 70.0, 0xFFB6C7EE),
+-            ])
++        builder: (context, constraints) {
++          final unit = constraints.maxWidth / 440;
++          return Stack(
++            children: [
+               Positioned(
+-                left: building.$1 * constraints.maxWidth / 440,
+-                width: building.$2 * constraints.maxWidth / 440,
+-                height: building.$3,
+-                bottom: 0,
++                right: 30 * unit,
++                top: 16,
+                 child: Container(
+-                  decoration: BoxDecoration(
+-                    color: Color(building.$4),
+-                    borderRadius: const BorderRadius.vertical(
+-                      top: Radius.circular(6),
++                  width: 34,
++                  height: 34,
++                  decoration: const BoxDecoration(
++                    color: Color(0xFFFFD36B),
++                    shape: BoxShape.circle,
++                  ),
++                ),
++              ),
++              for (final cloud in [(40.0, 22.0, 54.0), (300.0, 52.0, 44.0)])
++                Positioned(
++                  left: cloud.$1 * unit,
++                  top: cloud.$2,
++                  child: Container(
++                    width: cloud.$3,
++                    height: 14,
++                    decoration: BoxDecoration(
++                      color: Colors.white.withValues(alpha: 0.85),
++                      borderRadius: BorderRadius.circular(8),
+                     ),
+                   ),
+-                  alignment: Alignment.bottomCenter,
++                ),
++              for (final b in _buildings)
++                Positioned(
++                  left: b.$1 * unit,
++                  width: b.$2 * unit,
++                  height: b.$3,
++                  bottom: 6,
+                   child: Container(
+-                    width: 18,
+-                    height: 28,
+-                    decoration: const BoxDecoration(
+-                      color: Color(0xFF8EA6E6),
+-                      borderRadius: BorderRadius.vertical(
+-                        top: Radius.circular(4),
++                    decoration: BoxDecoration(
++                      color: Color(b.$4),
++                      borderRadius: const BorderRadius.vertical(
++                        top: Radius.circular(8),
+                       ),
+                     ),
++                    child: Column(
++                      mainAxisAlignment: MainAxisAlignment.end,
++                      children: [
++                        Wrap(
++                          spacing: 6,
++                          runSpacing: 6,
++                          alignment: WrapAlignment.center,
++                          children: [
++                            for (var i = 0; i < 4; i++)
++                              Container(
++                                width: 10,
++                                height: 10,
++                                decoration: BoxDecoration(
++                                  color: Colors.white.withValues(alpha: 0.75),
++                                  borderRadius: BorderRadius.circular(3),
++                                ),
++                              ),
++                          ],
++                        ),
++                        const SizedBox(height: 8),
++                        Container(
++                          width: 18,
++                          height: 26,
++                          decoration: BoxDecoration(
++                            color: Color(b.$5),
++                            borderRadius: const BorderRadius.vertical(
++                              top: Radius.circular(5),
++                            ),
++                          ),
++                        ),
++                      ],
++                    ),
+                   ),
+                 ),
++              const Positioned(
++                left: 0,
++                right: 0,
++                bottom: 0,
++                height: 6,
++                child: ColoredBox(color: Color(0xFF7FD1A5)),
+               ),
+-            const Positioned(
+-              left: 0,
+-              right: 0,
+-              bottom: 0,
+-              height: 6,
+-              child: ColoredBox(color: Color(0xFFB6C7EE)),
+-            ),
+-            Positioned(
+-              left: 0,
+-              right: 0,
+-              top: 34,
+-              child: Center(
+-                child: Container(
+-                  padding: const EdgeInsets.symmetric(
+-                    horizontal: 18,
+-                    vertical: 10,
+-                  ),
+-                  decoration: BoxDecoration(
+-                    color: Colors.white,
+-                    borderRadius: BorderRadius.circular(14),
+-                    boxShadow: [
+-                      BoxShadow(
+-                        color: AppColors.heading.withValues(alpha: 0.12),
+-                        blurRadius: 18,
+-                        offset: const Offset(0, 6),
+-                      ),
+-                    ],
++              Positioned(
++                left: 0,
++                right: 0,
++                top: 34,
++                child: Center(
++                  child: Container(
++                    padding: const EdgeInsets.symmetric(
++                      horizontal: 18,
++                      vertical: 10,
++                    ),
++                    decoration: BoxDecoration(
++                      color: Colors.white,
++                      borderRadius: BorderRadius.circular(14),
++                      boxShadow: [
++                        BoxShadow(
++                          color: AppColors.heading.withValues(alpha: 0.12),
++                          blurRadius: 18,
++                          offset: const Offset(0, 6),
++                        ),
++                      ],
++                    ),
++                    child: const AppBrand(height: 40),
+                   ),
+-                  child: const AppBrand(height: 40),
+                 ),
+               ),
+-            ),
+-          ],
+-        ),
++              if (onBack != null)
++                Positioned(
++                  left: 24,
++                  top: 14,
++                  child: ApprovedBackButton(onPressed: onBack!),
++                ),
++            ],
++          );
++        },
+       ),
+     );
+   }
+@@ -193,16 +254,74 @@ class ApprovedPhoneField extends StatefulWidget {
+     super.key,
+     this.enabled = true,
+     this.error,
++    this.dialCode = '+91',
++    this.onDialCodeChanged,
+   });
+ 
+   final TextEditingController controller;
+   final bool enabled;
+   final String? error;
+ 
++  /// Country calling code, e.g. "+91". Any code can be picked or typed.
++  final String dialCode;
++  final ValueChanged<String>? onDialCodeChanged;
++
+   @override
+   State<ApprovedPhoneField> createState() => _ApprovedPhoneFieldState();
+ }
+ 
++/// A country for the phone field.
++class PhoneCountry {
++  const PhoneCountry(this.name, this.code, this.flag);
++  final String name;
++  final String code;
++  final String flag;
++
++  static const all = [
++    PhoneCountry('India', '+91', '🇮🇳'),
++    PhoneCountry('United Arab Emirates', '+971', '🇦🇪'),
++    PhoneCountry('United States', '+1', '🇺🇸'),
++    PhoneCountry('United Kingdom', '+44', '🇬🇧'),
++    PhoneCountry('Canada', '+1', '🇨🇦'),
++    PhoneCountry('Australia', '+61', '🇦🇺'),
++    PhoneCountry('Singapore', '+65', '🇸🇬'),
++    PhoneCountry('Saudi Arabia', '+966', '🇸🇦'),
++    PhoneCountry('Qatar', '+974', '🇶🇦'),
++    PhoneCountry('Kuwait', '+965', '🇰🇼'),
++    PhoneCountry('Oman', '+968', '🇴🇲'),
++    PhoneCountry('Bahrain', '+973', '🇧🇭'),
++    PhoneCountry('Germany', '+49', '🇩🇪'),
++    PhoneCountry('France', '+33', '🇫🇷'),
++    PhoneCountry('Netherlands', '+31', '🇳🇱'),
++    PhoneCountry('Ireland', '+353', '🇮🇪'),
++    PhoneCountry('Switzerland', '+41', '🇨🇭'),
++    PhoneCountry('Sweden', '+46', '🇸🇪'),
++    PhoneCountry('Italy', '+39', '🇮🇹'),
++    PhoneCountry('Spain', '+34', '🇪🇸'),
++    PhoneCountry('New Zealand', '+64', '🇳🇿'),
++    PhoneCountry('Malaysia', '+60', '🇲🇾'),
++    PhoneCountry('Japan', '+81', '🇯🇵'),
++    PhoneCountry('Hong Kong', '+852', '🇭🇰'),
++    PhoneCountry('South Africa', '+27', '🇿🇦'),
++    PhoneCountry('Kenya', '+254', '🇰🇪'),
++    PhoneCountry('Nepal', '+977', '🇳🇵'),
++    PhoneCountry('Sri Lanka', '+94', '🇱🇰'),
++    PhoneCountry('Bangladesh', '+880', '🇧🇩'),
++  ];
++
++  static String flagFor(String code) =>
++      all.where((c) => c.code == code).firstOrNull?.flag ?? '🌐';
++
++  /// India needs 10 digits; other countries 6 to 14.
++  static bool valid(String code, String digits) =>
++      code == '+91' ? digits.length == 10 : digits.length >= 6 && digits.length <= 14;
++
++  /// "+91 98765 43210" style, for showing and saving.
++  static String format(String code, String digits) => code == '+91' && digits.length == 10
++      ? '+91 ${digits.substring(0, 5)} ${digits.substring(5)}'
++      : '$code $digits';
++}
++
+ class ApprovedEmailField extends StatelessWidget {
+   const ApprovedEmailField({
+     required this.controller,
+@@ -248,33 +367,57 @@ class AuthMethodSelector extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    return Material(
++    final phone = selected == LoginMethod.phone;
++    // Only the white thumb slides; nothing else on the screen moves.
++    return Container(
+       key: const ValueKey('auth-method-selector'),
+-      color: AppColors.surfaceMuted,
+-      shape: const StadiumBorder(),
+-      clipBehavior: Clip.antiAlias,
+-      child: SizedBox(
+-        height: 52,
+-        child: Padding(
+-          padding: const EdgeInsets.all(4),
+-          child: Row(
++      height: 52,
++      padding: const EdgeInsets.all(4),
++      decoration: const ShapeDecoration(
++        color: AppColors.surfaceMuted,
++        shape: StadiumBorder(),
++      ),
++      child: Stack(
++        children: [
++          AnimatedAlign(
++            duration: const Duration(milliseconds: 260),
++            curve: Curves.easeOutCubic,
++            alignment: phone ? Alignment.centerLeft : Alignment.centerRight,
++            child: FractionallySizedBox(
++              widthFactor: 0.5,
++              heightFactor: 1,
++              child: DecoratedBox(
++                decoration: BoxDecoration(
++                  color: AppColors.background,
++                  borderRadius: BorderRadius.circular(22),
++                  boxShadow: [
++                    BoxShadow(
++                      color: AppColors.heading.withValues(alpha: 0.10),
++                      blurRadius: 6,
++                      offset: const Offset(0, 1),
++                    ),
++                  ],
++                ),
++              ),
++            ),
++          ),
++          Row(
+             children: [
+               _MethodButton(
+                 icon: Icons.phone_outlined,
+                 label: 'Phone',
+-                selected: selected == LoginMethod.phone,
++                selected: phone,
+                 onPressed: enabled ? () => onChanged(LoginMethod.phone) : null,
+               ),
+-              const SizedBox(width: 2),
+               _MethodButton(
+                 icon: Icons.mail_outline,
+                 label: 'Email',
+-                selected: selected == LoginMethod.email,
++                selected: !phone,
+                 onPressed: enabled ? () => onChanged(LoginMethod.email) : null,
+               ),
+             ],
+           ),
+-        ),
++        ],
+       ),
+     );
+   }
+@@ -295,35 +438,30 @@ class _MethodButton extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) {
++    final color = selected ? AppColors.primaryDark : AppColors.muted;
+     return Expanded(
+-      child: Material(
+-        color: selected ? AppColors.background : AppColors.surfaceMuted,
+-        elevation: selected ? 1 : 0,
+-        shadowColor: AppColors.heading.withValues(alpha: 0.12),
+-        borderRadius: BorderRadius.circular(22),
+-        clipBehavior: Clip.antiAlias,
++      child: Semantics(
++        button: true,
++        selected: selected,
+         child: InkWell(
++          key: ValueKey('auth-method-${label.toLowerCase()}'),
++          borderRadius: BorderRadius.circular(22),
+           onTap: onPressed,
+-          child: Ink(
+-            key: ValueKey('auth-method-${label.toLowerCase()}'),
+-            color: selected ? AppColors.background : AppColors.surfaceMuted,
++          child: SizedBox(
+             height: 44,
+             child: Row(
+               mainAxisAlignment: MainAxisAlignment.center,
+               children: [
+-                Icon(
+-                  icon,
+-                  size: 16,
+-                  color: selected ? AppColors.primaryDark : AppColors.muted,
+-                ),
++                Icon(icon, size: 16, color: color),
+                 const SizedBox(width: 6),
+-                Text(
+-                  label,
++                AnimatedDefaultTextStyle(
++                  duration: const Duration(milliseconds: 200),
+                   style: TextStyle(
+-                    color: selected ? AppColors.primaryDark : AppColors.muted,
++                    color: color,
+                     fontSize: 15,
+                     fontWeight: FontWeight.w600,
+                   ),
++                  child: Text(label),
+                 ),
+               ],
+             ),
+@@ -334,6 +472,27 @@ class _MethodButton extends StatelessWidget {
+   }
+ }
+ 
++/// Swaps the phone and email fields with a quick fade; the rest stays still.
++class AuthFieldSwitcher extends StatelessWidget {
++  const AuthFieldSwitcher({required this.child, super.key});
++  final Widget child;
++
++  @override
++  Widget build(BuildContext context) => AnimatedSize(
++    duration: const Duration(milliseconds: 200),
++    curve: Curves.easeOutCubic,
++    alignment: Alignment.topCenter,
++    child: AnimatedSwitcher(
++      duration: const Duration(milliseconds: 200),
++      switchInCurve: Curves.easeOut,
++      switchOutCurve: Curves.easeIn,
++      // Only the new field is shown; it fades in.
++      layoutBuilder: (current, previous) => current ?? const SizedBox.shrink(),
++      child: child,
++    ),
++  );
++}
++
+ class LoginLegalNotice extends StatelessWidget {
+   const LoginLegalNotice({super.key});
+ 
+@@ -369,6 +528,29 @@ class LoginLegalNotice extends StatelessWidget {
+ 
+ class _ApprovedPhoneFieldState extends State<ApprovedPhoneField> {
+   bool focused = false;
++  late String dial = widget.dialCode;
++
++  @override
++  void didUpdateWidget(covariant ApprovedPhoneField oldWidget) {
++    super.didUpdateWidget(oldWidget);
++    if (oldWidget.dialCode != widget.dialCode) dial = widget.dialCode;
++  }
++
++  Future<void> _pickCountry() async {
++    final picked = await showModalBottomSheet<String>(
++      context: context,
++      isScrollControlled: true,
++      showDragHandle: true,
++      backgroundColor: Colors.white,
++      builder: (sheet) => _CountrySheet(current: dial),
++    );
++    if (picked == null || !mounted) return;
++    setState(() => dial = picked);
++    // Re-format what is typed for the new country.
++    final digits = widget.controller.text.replaceAll(RegExp(r'\D'), '');
++    widget.controller.text = _PhoneFormatter(dial).format(digits);
++    widget.onDialCodeChanged?.call(picked);
++  }
+ 
+   @override
+   Widget build(BuildContext context) {
+@@ -382,18 +564,30 @@ class _ApprovedPhoneFieldState extends State<ApprovedPhoneField> {
+       children: [
+         Row(
+           children: [
+-            Container(
+-              width: 96,
+-              height: 60,
+-              padding: const EdgeInsets.symmetric(horizontal: 14),
+-              alignment: Alignment.centerLeft,
+-              decoration: BoxDecoration(
+-                border: Border.all(color: AppColors.border),
++            Material(
++              color: Colors.white,
++              shape: RoundedRectangleBorder(
+                 borderRadius: BorderRadius.circular(10),
++                side: const BorderSide(color: AppColors.border),
+               ),
+-              child: const Text(
+-                '+91',
+-                style: TextStyle(fontSize: 18, color: AppColors.heading),
++              child: InkWell(
++                key: const ValueKey('phone-country'),
++                borderRadius: BorderRadius.circular(10),
++                onTap: widget.enabled ? _pickCountry : null,
++                child: Container(
++                  height: 60,
++                  padding: const EdgeInsets.only(left: 12, right: 6),
++                  alignment: Alignment.center,
++                  child: Row(
++                    mainAxisSize: MainAxisSize.min,
++                    children: [
++                      Text(PhoneCountry.flagFor(dial), style: const TextStyle(fontSize: 18)),
++                      const SizedBox(width: 6),
++                      Text(dial, style: const TextStyle(fontSize: 18, color: AppColors.heading)),
++                      const Icon(Icons.arrow_drop_down, color: AppColors.muted),
++                    ],
++                  ),
++                ),
+               ),
+             ),
+             const SizedBox(width: 10),
+@@ -405,8 +599,8 @@ class _ApprovedPhoneFieldState extends State<ApprovedPhoneField> {
+                   enabled: widget.enabled,
+                   keyboardType: TextInputType.phone,
+                   textInputAction: TextInputAction.done,
+-                  autofillHints: const [AutofillHints.telephoneNumber],
+-                  inputFormatters: const [_IndianPhoneFormatter()],
++                  autofillHints: const [AutofillHints.telephoneNumberNational],
++                  inputFormatters: [_PhoneFormatter(dial)],
+                   style: const TextStyle(
+                     fontSize: 20,
+                     fontWeight: FontWeight.w600,
+@@ -414,7 +608,8 @@ class _ApprovedPhoneFieldState extends State<ApprovedPhoneField> {
+                     color: AppColors.heading,
+                   ),
+                   decoration: InputDecoration(
+-                    hintText: '00000 00000',
++                    hintText: dial == '+91' ? '00000 00000' : 'Phone number',
++                    hintStyle: const TextStyle(color: Color(0xFF98A2B3)),
+                     contentPadding: const EdgeInsets.symmetric(
+                       horizontal: 14,
+                       vertical: 18,
+@@ -445,23 +640,109 @@ class _ApprovedPhoneFieldState extends State<ApprovedPhoneField> {
+   }
+ }
+ 
+-class _IndianPhoneFormatter extends TextInputFormatter {
+-  const _IndianPhoneFormatter();
++/// Country list with search; any other code can be typed at the top.
++class _CountrySheet extends StatefulWidget {
++  const _CountrySheet({required this.current});
++  final String current;
++
++  @override
++  State<_CountrySheet> createState() => _CountrySheetState();
++}
++
++class _CountrySheetState extends State<_CountrySheet> {
++  final query = TextEditingController();
++
++  @override
++  void dispose() {
++    query.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final q = query.text.trim().toLowerCase();
++    final typedCode = RegExp(r'^\+?\d{1,4}$').hasMatch(q) ? '+${q.replaceAll('+', '')}' : null;
++    final list = PhoneCountry.all
++        .where((c) => q.isEmpty || c.name.toLowerCase().contains(q) || c.code.contains(q.replaceAll('+', '')))
++        .toList();
++    return SizedBox(
++      height: MediaQuery.of(context).size.height * 0.75,
++      child: Padding(
++        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
++        child: Column(
++          crossAxisAlignment: CrossAxisAlignment.stretch,
++          children: [
++            Padding(
++              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
++              child: Text('Country code', style: Theme.of(context).textTheme.titleLarge),
++            ),
++            Padding(
++              padding: const EdgeInsets.symmetric(horizontal: 24),
++              child: TextField(
++                controller: query,
++                autofocus: false,
++                onChanged: (_) => setState(() {}),
++                decoration: const InputDecoration(
++                  labelText: 'Search country or type a code',
++                  prefixIcon: Icon(Icons.search),
++                ),
++              ),
++            ),
++            const SizedBox(height: 8),
++            Expanded(
++              child: ListView(
++                children: [
++                  if (typedCode != null && !PhoneCountry.all.any((c) => c.code == typedCode))
++                    ListTile(
++                      contentPadding: const EdgeInsets.symmetric(horizontal: 24),
++                      leading: const Text('🌐', style: TextStyle(fontSize: 22)),
++                      title: Text('Use $typedCode'),
++                      onTap: () => Navigator.pop(context, typedCode),
++                    ),
++                  for (final c in list)
++                    ListTile(
++                      contentPadding: const EdgeInsets.symmetric(horizontal: 24),
++                      leading: Text(c.flag, style: const TextStyle(fontSize: 22)),
++                      title: Text(c.name, style: const TextStyle(fontSize: 16, color: AppColors.heading)),
++                      trailing: Text(
++                        c.code,
++                        style: TextStyle(
++                          fontSize: 16,
++                          fontWeight: FontWeight.w600,
++                          color: c.code == widget.current ? AppColors.primary : AppColors.muted,
++                        ),
++                      ),
++                      onTap: () => Navigator.pop(context, c.code),
++                    ),
++                ],
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
++
++/// India: "98765 43210" (10 digits). Others: digits only, up to 14.
++class _PhoneFormatter extends TextInputFormatter {
++  const _PhoneFormatter(this.dial);
++  final String dial;
++
++  String format(String raw) {
++    final max = dial == '+91' ? 10 : 14;
++    final digits = raw.replaceAll(RegExp(r'\D'), '');
++    final cut = digits.substring(0, digits.length.clamp(0, max));
++    if (dial != '+91' || cut.length <= 5) return cut;
++    return '${cut.substring(0, 5)} ${cut.substring(5)}';
++  }
+ 
+   @override
+   TextEditingValue formatEditUpdate(
+     TextEditingValue oldValue,
+     TextEditingValue newValue,
+   ) {
+-    final digits = newValue.text
+-        .replaceAll(RegExp(r'\D'), '')
+-        .substring(
+-          0,
+-          newValue.text.replaceAll(RegExp(r'\D'), '').length.clamp(0, 10),
+-        );
+-    final formatted = digits.length <= 5
+-        ? digits
+-        : '${digits.substring(0, 5)} ${digits.substring(5)}';
++    final formatted = format(newValue.text);
+     return TextEditingValue(
+       text: formatted,
+       selection: TextSelection.collapsed(offset: formatted.length),
 diff --git a/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart b/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
-index 35077e8..2c47cdd 100644
+index 35077e8..dbcc4f6 100644
 --- a/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
 +++ b/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
-@@ -187,7 +187,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
+@@ -2,6 +2,7 @@ import 'dart:async';
+ import 'package:cloud_functions/cloud_functions.dart';
+ import 'package:firebase_auth/firebase_auth.dart';
+ 
++import 'package:flutter/foundation.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_svg/flutter_svg.dart';
+ import 'package:go_router/go_router.dart';
+@@ -187,7 +188,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
        background: AppColors.successSoft,
        title: 'Rent on time, every month',
        body:
@@ -403,7 +1204,7 @@ index 35077e8..2c47cdd 100644
      ),
      (
        icon: 'welcome-home',
-@@ -201,7 +201,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
+@@ -201,7 +202,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
        icon: 'welcome-trust',
        color: Color(0xFF7A4DFF),
        background: Color(0xFFF1EAFF),
@@ -412,7 +1213,7 @@ index 35077e8..2c47cdd 100644
        body: 'Everyone sees the same truth. No confusion, no fights.',
      ),
    ];
-@@ -359,8 +359,11 @@ class LoginScreen extends StatefulWidget {
+@@ -359,8 +360,11 @@ class LoginScreen extends StatefulWidget {
      super.key,
      this.authService,
      this.emailOtpEnabled = AuthCapabilities.emailOtpEnabled,
@@ -424,7 +1225,15 @@ index 35077e8..2c47cdd 100644
    final FirebaseAuthService? authService;
    final bool emailOtpEnabled;
  
-@@ -378,6 +381,29 @@ class _LoginScreenState extends State<LoginScreen> {
+@@ -371,6 +375,7 @@ class LoginScreen extends StatefulWidget {
+ class _LoginScreenState extends State<LoginScreen> {
+   final identityController = TextEditingController();
+   LoginMethod method = LoginMethod.phone;
++  String dial = '+91';
+   bool keepLoggedIn = true;
+   bool sending = false;
+   String? errorMessage;
+@@ -378,6 +383,37 @@ class _LoginScreenState extends State<LoginScreen> {
    FirebaseAuthService get auth =>
        widget.authService ?? FirebaseAuthService.instance;
  
@@ -440,6 +1249,14 @@ index 35077e8..2c47cdd 100644
 +    if (widget.ownerEntry && !oldWidget.ownerEntry) _enterAsOwner();
 +  }
 +
++  /// On the website, back returns to the page where people choose who they are.
++  VoidCallback? get _websiteBack => kIsWeb
++      ? () => launchUrl(
++          Uri.parse('https://trustkeyper.com/login'),
++          webOnlyWindowName: '_self',
++        )
++      : null;
++
 +  Future<void> _enterAsOwner() async {
 +    FirebaseAuthService.ownerEntry = true;
 +    try {
@@ -454,7 +1271,141 @@ index 35077e8..2c47cdd 100644
    @override
    void dispose() {
      identityController.dispose();
-@@ -1259,10 +1285,22 @@ class RoleSelectionScreen extends StatefulWidget {
+@@ -386,10 +422,32 @@ class _LoginScreenState extends State<LoginScreen> {
+ 
+   @override
+   Widget build(BuildContext context) {
++    // While typing, the picture folds away so everything stays above the keyboard.
++    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
++    final back = _websiteBack;
+     return ApprovedAuthScaffold(
+       showBack: false,
+-      header: const ApprovedLoginHero(),
+-      bodyPadding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
++      header: AnimatedSize(
++        duration: const Duration(milliseconds: 220),
++        curve: Curves.easeOutCubic,
++        alignment: Alignment.topCenter,
++        child: typing
++            ? SizedBox(
++                width: double.infinity,
++                child: back == null
++                    ? null
++                    : Align(
++                        alignment: Alignment.centerLeft,
++                        child: Padding(
++                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
++                          child: ApprovedBackButton(onPressed: back),
++                        ),
++                      ),
++              )
++            : ApprovedLoginHero(onBack: back),
++      ),
++      bodyPadding: EdgeInsets.fromLTRB(24, typing ? 12 : 18, 24, 16),
++      footerPadding: EdgeInsets.fromLTRB(24, 12, 24, typing ? 12 : 28),
+       footer: Column(
+         mainAxisSize: MainAxisSize.min,
+         children: [
+@@ -416,6 +474,17 @@ class _LoginScreenState extends State<LoginScreen> {
+             'Log in or sign up',
+             style: Theme.of(context).textTheme.displaySmall,
+           ),
++          const SizedBox(height: 6),
++          Text(
++            widget.ownerEntry
++                ? 'Use the same phone number your property agent has for you to see your home.'
++                : 'Use your phone number or email to continue.',
++            style: const TextStyle(
++              fontSize: 16,
++              height: 23 / 16,
++              color: AppColors.muted,
++            ),
++          ),
+           const SizedBox(height: 18),
+           AuthMethodSelector(
+             selected: method,
+@@ -429,18 +498,23 @@ class _LoginScreenState extends State<LoginScreen> {
+             },
+           ),
+           const SizedBox(height: 18),
+-          if (method == LoginMethod.phone)
+-            ApprovedPhoneField(
+-              controller: identityController,
+-              enabled: !sending,
+-              error: errorMessage,
+-            )
+-          else
+-            ApprovedEmailField(
+-              controller: identityController,
+-              enabled: !sending,
+-              error: errorMessage,
+-            ),
++          AuthFieldSwitcher(
++            child: method == LoginMethod.phone
++                ? ApprovedPhoneField(
++                    key: const ValueKey('login-phone'),
++                    controller: identityController,
++                    enabled: !sending,
++                    error: errorMessage,
++                    dialCode: dial,
++                    onDialCodeChanged: (code) => setState(() => dial = code),
++                  )
++                : ApprovedEmailField(
++                    key: const ValueKey('login-email'),
++                    controller: identityController,
++                    enabled: !sending,
++                    error: errorMessage,
++                  ),
++          ),
+           if (method == LoginMethod.email && !widget.emailOtpEnabled) ...[
+             const SizedBox(height: 12),
+             const Text(
+@@ -545,10 +619,16 @@ class _LoginScreenState extends State<LoginScreen> {
+ 
+   Future<void> _requestOtp() async {
+     final digits = identityController.text.replaceAll(RegExp(r'\D'), '');
+-    if (digits.length != 10) {
+-      setState(() => errorMessage = 'Enter a valid 10-digit mobile number');
++    if (!PhoneCountry.valid(dial, digits)) {
++      setState(
++        () => errorMessage = dial == '+91'
++            ? 'Enter a valid 10-digit mobile number'
++            : 'Enter a valid phone number',
++      );
+       return;
+     }
++    // India keeps the 10-digit form; other countries go with their code.
++    final number = dial == '+91' ? digits : '$dial$digits';
+     setState(() {
+       sending = true;
+       errorMessage = null;
+@@ -556,12 +636,12 @@ class _LoginScreenState extends State<LoginScreen> {
+     try {
+       await auth.configureSessionPersistence(keepLoggedIn: keepLoggedIn);
+       await auth.requestPhoneOtp(
+-        phoneNumber: digits,
++        phoneNumber: number,
+         onCodeSent: () {
+           if (!mounted) return;
+           setState(() => sending = false);
+           context.go(
+-            '/otp?destination=$digits&method=${LoginMethod.phone.name}',
++            '/otp?destination=${Uri.encodeQueryComponent(number)}&method=${LoginMethod.phone.name}',
+           );
+         },
+         onError: (message) {
+@@ -802,7 +882,9 @@ class _OtpScreenState extends State<OtpScreen> {
+   Widget build(BuildContext context) {
+     final digits = widget.destination.replaceAll(RegExp(r'\D'), '');
+     final destinationLabel =
+-        widget.method == LoginMethod.phone && digits.length == 10
++        widget.method == LoginMethod.phone &&
++            digits.length == 10 &&
++            !widget.destination.startsWith('+')
+         ? '+91 ${digits.substring(0, 5)} ${digits.substring(5)}'
+         : widget.destination;
+ 
+@@ -1259,10 +1341,22 @@ class RoleSelectionScreen extends StatefulWidget {
  }
  
  class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
@@ -478,7 +1429,7 @@ index 35077e8..2c47cdd 100644
    Future<void> _continue() async {
      setState(() {
        saving = true;
-@@ -1270,7 +1308,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+@@ -1270,7 +1364,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
      });
      try {
        final route = await FirebaseAuthService.instance.createProfile(
@@ -487,7 +1438,7 @@ index 35077e8..2c47cdd 100644
        );
        if (mounted) context.go(route);
      } on FirebaseAuthFailure catch (error) {
-@@ -1307,7 +1345,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+@@ -1307,7 +1401,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
          ],
          PrimaryButton(
            label: saving ? 'Setting up…' : 'Continue',
@@ -496,7 +1447,7 @@ index 35077e8..2c47cdd 100644
          ),
          const SizedBox(height: 8),
          TextButton(
-@@ -1346,7 +1384,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+@@ -1346,7 +1440,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
          const SizedBox(height: 20),
          _RoleCard(
            icon: 'broker',
@@ -505,7 +1456,7 @@ index 35077e8..2c47cdd 100644
            subtitle: 'I make rent agreements for others',
            background: AppColors.primarySoft,
            color: AppColors.primaryDark,
-@@ -1451,7 +1489,7 @@ class BrokerApprovalScreen extends StatelessWidget {
+@@ -1451,7 +1545,7 @@ class BrokerApprovalScreen extends StatelessWidget {
            ),
            const SizedBox(height: 12),
            Text(
@@ -514,7 +1465,7 @@ index 35077e8..2c47cdd 100644
              style: Theme.of(
                context,
              ).textTheme.bodyLarge?.copyWith(color: AppColors.muted),
-@@ -1709,7 +1747,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
+@@ -1709,7 +1803,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
            ].where((role) => !account!.roles.contains(role)).toList()
          : account?.roles ?? <String>[];
      const names = {
@@ -523,7 +1474,7 @@ index 35077e8..2c47cdd 100644
        'owner': 'Property owner',
        'tenant': 'Tenant',
      };
-@@ -1750,7 +1788,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
+@@ -1750,7 +1844,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
            const SizedBox(height: 6),
            Text(
              adding
@@ -2722,10 +3673,39 @@ index 0000000..b817c76
 +/// Phone app with the number ready.
 +Future<void> tk2Call(String phone) => launchUrl(Uri.parse('tel:${phone.replaceAll(RegExp(r'[^\d+]'), '')}'));
 diff --git a/apps/flutter_app/lib/ui_test_main.dart b/apps/flutter_app/lib/ui_test_main.dart
-index 56e0cf2..05bf4c3 100644
+index 56e0cf2..d06bd26 100644
 --- a/apps/flutter_app/lib/ui_test_main.dart
 +++ b/apps/flutter_app/lib/ui_test_main.dart
-@@ -846,17 +846,17 @@ class UiTestApp extends StatelessWidget {
+@@ -47,6 +47,7 @@ import 'src/features/document_requests/presentation/recipient_document_screen.da
+ import 'src/core/widgets/approved_navigation.dart';
+ import 'src/features/auth/presentation/auth_screens.dart';
+ import 'src/features/auth/data/account_roles.dart';
++import 'src/core/widgets/phone_frame.dart';
+ import 'src/features/auth/presentation/login_method.dart';
+ import 'src/features/broker/data/broker_property_repository.dart';
+ import 'src/features/broker/data/broker_repository.dart';
+@@ -578,7 +579,11 @@ class UiTestApp extends StatelessWidget {
+         GoRoute(
+           path: '/login',
+           builder: (context, state) =>
+-              const AbsorbPointer(child: LoginScreen()),
++              AbsorbPointer(
++                child: LoginScreen(
++                  ownerEntry: state.uri.queryParameters['as'] == 'owner',
++                ),
++              ),
+         ),
+         GoRoute(
+           path: '/broker/start',
+@@ -840,23 +845,25 @@ class UiTestApp extends StatelessWidget {
+     debugShowCheckedModeBanner: false,
+     theme: AppTheme.light,
+     routerConfig: router,
++    builder: (context, child) =>
++        PhoneFrame(router: router, child: child ?? const SizedBox.shrink()),
+   );
+ }
+ 
  class _Gallery extends StatelessWidget {
    const _Gallery();
    static const accountExamples = {
@@ -2747,7 +3727,7 @@ index 56e0cf2..05bf4c3 100644
      'Owner documents · live upload transition (offline)':
          '/ui-test/broker-documents/owner/live-partial',
      'Owner documents · live completion (offline)':
-@@ -878,11 +878,11 @@ class _Gallery extends StatelessWidget {
+@@ -878,11 +885,11 @@ class _Gallery extends StatelessWidget {
          '/ui-test/broker-documents/tenant/sent',
      'Tenant documents · all received (offline)':
          '/ui-test/broker-documents/tenant/complete',
@@ -2764,7 +3744,7 @@ index 56e0cf2..05bf4c3 100644
      'Owner · five-step property setup (offline)': '/owner/onboarding',
      'Sign only · page review and signer details (offline)': '/broker/sign-only',
      'Owner · request a manager callback (offline)':
-@@ -901,9 +901,9 @@ class _Gallery extends StatelessWidget {
+@@ -901,9 +908,9 @@ class _Gallery extends StatelessWidget {
      'Move-out · owner report approval (offline)': '/ui-test/move-out/owner',
      'Move-out · team disputed item review (offline)': '/ui-test/move-out/admin',
      'Move-in · room photos and meters (offline)': '/ui-test/move-in/photos',
@@ -2776,7 +3756,7 @@ index 56e0cf2..05bf4c3 100644
          '/ui-test/move-in/rent-broker',
      'Rent follow-up · owner more time (offline)': '/ui-test/move-in/rent-owner',
      'Rent follow-up · tenant promise (offline)': '/ui-test/move-in/rent-tenant',
-@@ -934,7 +934,7 @@ class _Gallery extends StatelessWidget {
+@@ -934,7 +941,7 @@ class _Gallery extends StatelessWidget {
      'Approval pending': '/preview/approval-pending',
      'Verified approval fixture': '/preview/approval-verified',
      'Paused account': '/preview/paused',
@@ -2785,7 +3765,7 @@ index 56e0cf2..05bf4c3 100644
      'New, renew and sign choices': '/broker/start',
      'Agreement introduction': '/broker/agreement/steps',
      'Interactive property journey': '/broker/property',
-@@ -982,7 +982,7 @@ class _Home extends StatelessWidget {
+@@ -982,7 +989,7 @@ class _Home extends StatelessWidget {
      body: SafeArea(
        child: ApprovedBrokerHome(
          profile: const BrokerProfile(
@@ -3100,6 +4080,100 @@ index 0000000..b67451b
 +    expect(home.state, OwnerHomeState.vacant);
 +    expect(OwnerHomes.fromJson(null).isEmpty, isTrue);
 +    expect(FirebaseAuthService.ownerEntry, isFalse);
++  });
++}
+diff --git a/apps/flutter_app/test/owner_login_look_test.dart b/apps/flutter_app/test/owner_login_look_test.dart
+new file mode 100644
+index 0000000..e62b721
+--- /dev/null
++++ b/apps/flutter_app/test/owner_login_look_test.dart
+@@ -0,0 +1,88 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:go_router/go_router.dart';
++import 'package:trustkeyper/src/core/theme/app_theme.dart';
++import 'package:trustkeyper/src/core/widgets/phone_frame.dart';
++import 'package:trustkeyper/src/features/auth/presentation/approved_auth_widgets.dart';
++import 'package:trustkeyper/src/features/auth/presentation/auth_screens.dart';
++import 'package:trustkeyper/src/features/auth/presentation/login_method.dart';
++
++void main() {
++  Future<GoRouter> open(WidgetTester tester, Size size, String at) async {
++    tester.view
++      ..physicalSize = size
++      ..devicePixelRatio = 1;
++    addTearDown(tester.view.reset);
++    final router = GoRouter(
++      initialLocation: at,
++      routes: [
++        GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
++        GoRoute(
++          path: '/desk',
++          builder: (_, _) => const Scaffold(key: ValueKey('desk')),
++        ),
++      ],
++    );
++    addTearDown(router.dispose);
++    await tester.pumpWidget(
++      MaterialApp.router(
++        theme: AppTheme.light,
++        routerConfig: router,
++        builder: (_, child) => PhoneFrame(router: router, child: child!),
++      ),
++    );
++    await tester.pumpAndSettle();
++    return router;
++  }
++
++  testWidgets('the login is a centred phone-width page on a computer', (
++    tester,
++  ) async {
++    final router = await open(tester, const Size(1400, 900), '/login');
++    final page = tester.getRect(find.byType(LoginScreen));
++    expect(page.width, PhoneFrame.maxWidth);
++    expect(page.center.dx, 700);
++    router.go('/desk');
++    await tester.pumpAndSettle();
++    expect(tester.getSize(find.byKey(const ValueKey('desk'))).width, 1400);
++  });
++
++  testWidgets('the login fills a phone and the picture folds while typing', (
++    tester,
++  ) async {
++    await open(tester, const Size(360, 640), '/login');
++    expect(tester.getSize(find.byType(LoginScreen)).width, 360);
++    expect(find.byType(ApprovedLoginHero), findsOneWidget);
++    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
++    await tester.pumpAndSettle();
++    expect(find.byType(ApprovedLoginHero), findsNothing);
++    expect(tester.takeException(), isNull);
++  });
++
++  testWidgets('a country can be picked', (tester) async {
++    await open(tester, const Size(1400, 900), '/login');
++    await tester.tap(find.byKey(const ValueKey('phone-country')));
++    await tester.pumpAndSettle();
++    await tester.tap(find.text('Singapore'));
++    await tester.pumpAndSettle();
++    expect(find.text('+65'), findsOneWidget);
++  });
++
++  testWidgets('a Singapore number is not shown as Indian', (tester) async {
++    await tester.pumpWidget(
++      const MaterialApp(
++        home: OtpScreen(destination: '+6581234567', method: LoginMethod.phone),
++      ),
++    );
++    await tester.pump();
++    expect(find.text('Sent to +6581234567'), findsOneWidget);
++    await tester.pumpWidget(const SizedBox());
++  });
++
++  test('only login and owner pages are framed', () {
++    expect(PhoneFrame.framed('/owner'), isTrue);
++    expect(PhoneFrame.framed('/owner/support'), isTrue);
++    expect(PhoneFrame.framed('/broker/approval'), isFalse);
++    expect(PhoneFrame.framed('/'), isFalse);
 +  });
 +}
 diff --git a/apps/flutter_app/test/repair_photos_test.dart b/apps/flutter_app/test/repair_photos_test.dart
