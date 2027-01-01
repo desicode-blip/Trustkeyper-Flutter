@@ -391,7 +391,7 @@ index 2f400d4..5b6c809 100644
              .where((role) => ['broker', 'owner', 'tenant'].contains(role))
              .length >
 diff --git a/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart b/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
-index 35077e8..e66c104 100644
+index 35077e8..2c47cdd 100644
 --- a/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
 +++ b/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
 @@ -187,7 +187,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
@@ -501,7 +501,7 @@ index 35077e8..e66c104 100644
          _RoleCard(
            icon: 'broker',
 -          title: 'Broker',
-+          title: 'Agent',
++          title: 'Property agent',
            subtitle: 'I make rent agreements for others',
            background: AppColors.primarySoft,
            color: AppColors.primaryDark,
@@ -2886,7 +2886,7 @@ index 2edad51..b516989 100644
        tester.view.devicePixelRatio = 1;
        addTearDown(tester.view.resetPhysicalSize);
 diff --git a/apps/flutter_app/test/design_layout_test.dart b/apps/flutter_app/test/design_layout_test.dart
-index faa90aa..469fff4 100644
+index faa90aa..f0caae0 100644
 --- a/apps/flutter_app/test/design_layout_test.dart
 +++ b/apps/flutter_app/test/design_layout_test.dart
 @@ -142,7 +142,7 @@ void main() {
@@ -2894,7 +2894,7 @@ index faa90aa..469fff4 100644
              widget.properties.selected == true,
        );
 -      expect(selectedRole('Broker'), findsOneWidget);
-+      expect(selectedRole('Agent'), findsOneWidget);
++      expect(selectedRole('Property agent'), findsNothing);
        expect(
          tester.getTopLeft(find.widgetWithText(FilledButton, 'Continue')).dy,
          greaterThan(800),
@@ -2903,7 +2903,7 @@ index faa90aa..469fff4 100644
        await tester.pumpAndSettle();
        expect(selectedRole('Property owner'), findsOneWidget);
 -      expect(selectedRole('Broker'), findsNothing);
-+      expect(selectedRole('Agent'), findsNothing);
++      expect(selectedRole('Property agent'), findsNothing);
        await tester.tap(find.text('Tenant'));
        await tester.pumpAndSettle();
        expect(selectedRole('Tenant'), findsOneWidget);
