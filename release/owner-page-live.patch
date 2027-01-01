@@ -1,0 +1,3205 @@
+diff --git a/apps/flutter_app/lib/src/core/routing/app_router.dart b/apps/flutter_app/lib/src/core/routing/app_router.dart
+index 101f9a0..69fd2f3 100644
+--- a/apps/flutter_app/lib/src/core/routing/app_router.dart
++++ b/apps/flutter_app/lib/src/core/routing/app_router.dart
+@@ -22,6 +22,7 @@ import '../../features/broker/presentation/signing_requests_screen.dart';
+ import '../../features/broker/presentation/broker_property_screen.dart';
+ import '../../features/broker/data/broker_property_repository.dart';
+ import '../../features/experiences/presentation/experience_hub_screen.dart';
++import '../../features/owner/presentation/owner_first.dart';
+ import '../../features/owner/presentation/owner_shell.dart';
+ import '../../features/owner/presentation/owner_property_setup_screen.dart';
+ import '../../features/owner/presentation/owner_property_checks_screen.dart';
+@@ -59,7 +60,10 @@ final appRouter = GoRouter(
+       path: '/onboarding',
+       builder: (context, state) => const OnboardingScreen(),
+     ),
+-    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
++    GoRoute(
++      path: '/login',
++      builder: (context, state) => LoginScreen(ownerEntry: state.uri.queryParameters['as'] == 'owner'),
++    ),
+     GoRoute(
+       path: '/account-paused',
+       builder: (context, state) => const AccountPausedScreen(),
+@@ -142,6 +146,8 @@ final appRouter = GoRouter(
+     ),
+     GoRoute(
+       path: '/experiences',
++      // An internal list of unfinished screens: not for visitors.
++      redirect: (context, state) => kIsWeb && kReleaseMode ? '/' : null,
+       builder: (context, state) => const ExperienceHubScreen(),
+     ),
+     GoRoute(
+@@ -163,7 +169,7 @@ final appRouter = GoRouter(
+       builder: (context, state) {
+         final user = FirebaseAuthService.instance.currentUser;
+         if (kIsWeb) {
+-          return BrokerWebEntryScreen(phone: user?.phoneNumber ?? '');
++          return OwnerFirst(child: BrokerWebEntryScreen(phone: user?.phoneNumber ?? ''));
+         }
+         return BrokerApprovalScreen(
+           phoneVerified: user?.phoneNumber?.isNotEmpty == true,
+diff --git a/apps/flutter_app/lib/src/core/testing/approval_fixture.dart b/apps/flutter_app/lib/src/core/testing/approval_fixture.dart
+index 9381231..1c9e545 100644
+--- a/apps/flutter_app/lib/src/core/testing/approval_fixture.dart
++++ b/apps/flutter_app/lib/src/core/testing/approval_fixture.dart
+@@ -52,7 +52,7 @@ class OfflineApprovalFixture implements AgreementRecipientGateway {
+     'invitationId': 'offline-approval',
+     'role': role,
+     'phoneMasked': role == 'owner' ? '+91 ••••••1111' : '+91 ••••••2222',
+-    'brokerName': 'Offline Test Broker',
++    'brokerName': 'Offline Test Agent',
+     if (verified) ...{
+       'agreementId': draft.id,
+       'revision': draft.revision,
+diff --git a/apps/flutter_app/lib/src/core/testing/move_out_fixture.dart b/apps/flutter_app/lib/src/core/testing/move_out_fixture.dart
+index df96e13..89a04d8 100644
+--- a/apps/flutter_app/lib/src/core/testing/move_out_fixture.dart
++++ b/apps/flutter_app/lib/src/core/testing/move_out_fixture.dart
+@@ -411,7 +411,7 @@ class OfflineMoveOutFixture implements InspectionGateway {
+   Future<Map<String, dynamic>> begin(Map<String, dynamic> input) async => {
+     'checkId': 'offline-after-${++captures}',
+     'startedAtMs': DateTime.now().millisecondsSinceEpoch,
+-    'actorName': 'TEST broker',
++    'actorName': 'TEST agent',
+     'actorRole': role,
+     'request': input,
+   };
+diff --git a/apps/flutter_app/lib/src/core/testing/owner_homes_fixture.dart b/apps/flutter_app/lib/src/core/testing/owner_homes_fixture.dart
+new file mode 100644
+index 0000000..1413b78
+--- /dev/null
++++ b/apps/flutter_app/lib/src/core/testing/owner_homes_fixture.dart
+@@ -0,0 +1,64 @@
++import '../../features/owner/data/owner_homes.dart';
++
++/// Made-up homes for screens and tests. [kind]: all, vacant, empty, waiting or fail.
++class OfflineOwnerHomes implements OwnerHomesGateway {
++  OfflineOwnerHomes([this.kind = 'all']);
++  String kind;
++  int reads = 0;
++
++  static int _ms(int y, int m, int d) => DateTime(y, m, d).millisecondsSinceEpoch;
++
++  static final occupied = {
++    'id': 'one',
++    'title': '2 BHK · Sunrise Residency',
++    'area': 'Kondapur, Hyderabad',
++    'address': 'Flat 402, Sunrise Residency, Kondapur, Hyderabad',
++    'state': 'occupied',
++    'tenantName': 'Priya Sharma',
++    'sinceMs': _ms(2026, 7, 1),
++    'endsMs': _ms(2027, 5, 31),
++    'rentRupees': 25000,
++    'depositRupees': 50000,
++    'maintenanceRupees': 2500,
++    'maintenanceIncluded': false,
++    'managed': true,
++    'rentDay': 5,
++    'months': [
++      {'month': '2026-10', 'state': 'paid', 'receivedRupees': 25000, 'paidByTenantRupees': 25000, 'atMs': _ms(2026, 10, 4)},
++      {'month': '2026-09', 'state': 'part', 'receivedRupees': 15000, 'paidByTenantRupees': 15000, 'atMs': _ms(2026, 9, 6)},
++      {'month': '2026-08', 'state': 'late', 'receivedRupees': 0, 'paidByTenantRupees': 0, 'atMs': 0},
++      {'month': '2026-07', 'state': 'withAgent', 'receivedRupees': 0, 'paidByTenantRupees': 25000, 'atMs': 0},
++    ],
++    'details': {'rooms': '2 BHK', 'sizeSqFt': 1150, 'furnishing': 'Semi furnished', 'floor': 4, 'totalFloors': 9, 'facing': 'East', 'carParking': 1, 'bikeParking': 1, 'tenants': 'Family', 'pets': false, 'visitDays': 'all', 'visitFrom': 7, 'visitTo': 23},
++    'keys': ['Security has the keys', 'Ramesh · 9000000003'],
++    'papers': ['Aadhaar card', 'Electricity bill'],
++    'agentName': 'Madhav',
++    'agentPhone': '+919000000004',
++  };
++
++  static final vacant = {
++    'id': 'two',
++    'title': '3 BHK · Lake View Towers',
++    'area': 'Gachibowli, Hyderabad',
++    'state': 'vacant',
++    'shown': true,
++    'rentRupees': 42000,
++    'depositRupees': 84000,
++    'negotiable': true,
++    'details': {'rooms': '3 BHK', 'furnishing': 'Unfurnished', 'tenants': 'Anyone', 'pets': true, 'visitDays': '1,3,6', 'visitFrom': 10, 'visitTo': 18},
++    'agentName': 'Madhav',
++    'agentPhone': '+919000000004',
++  };
++
++  @override
++  Future<OwnerHomes> read() async {
++    reads++;
++    if (kind == 'fail') throw StateError('offline');
++    return OwnerHomes.fromJson({
++      'homes': [if (kind == 'all') occupied, if (kind == 'all' || kind == 'vacant') vacant],
++      'waiting': [
++        if (kind == 'waiting') {'houseName': 'Green Villa', 'agentName': 'Madhav', 'agentPhone': '+919000000004'},
++      ],
++    });
++  }
++}
+diff --git a/apps/flutter_app/lib/src/core/testing/recipient_fixture.dart b/apps/flutter_app/lib/src/core/testing/recipient_fixture.dart
+index 8c21e7f..39c5a9b 100644
+--- a/apps/flutter_app/lib/src/core/testing/recipient_fixture.dart
++++ b/apps/flutter_app/lib/src/core/testing/recipient_fixture.dart
+@@ -14,7 +14,7 @@ class OfflineRecipientFixture implements RecipientDocumentGateway {
+     'verified': true,
+     'phone': '+919000000001',
+     'partyName': 'Offline Test Person',
+-    'brokerName': 'Offline Test Broker',
++    'brokerName': 'Offline Test Agent',
+     'address': 'OFFLINE FIXTURE · NO LIVE PROPERTY',
+     'role': [RequestedPaper.bank, RequestedPaper.all].contains(paper)
+         ? 'owner'
+diff --git a/apps/flutter_app/lib/src/core/testing/tenancy_fixture.dart b/apps/flutter_app/lib/src/core/testing/tenancy_fixture.dart
+index 61ff69c..04396cb 100644
+--- a/apps/flutter_app/lib/src/core/testing/tenancy_fixture.dart
++++ b/apps/flutter_app/lib/src/core/testing/tenancy_fixture.dart
+@@ -294,7 +294,7 @@ class OfflineTenancyFixture implements InspectionGateway {
+     'checkId': 'offline-photo-${++captured}',
+     'startedAtMs': DateTime(2026, 10, 10, 12, 20).millisecondsSinceEpoch,
+     'actorName': 'TEST Rahul Sharma',
+-    'actorRole': 'Broker',
++    'actorRole': 'Agent',
+     'request': input,
+   };
+   @override
+diff --git a/apps/flutter_app/lib/src/features/account/presentation/account_screens.dart b/apps/flutter_app/lib/src/features/account/presentation/account_screens.dart
+index ee967f2..c235a8f 100644
+--- a/apps/flutter_app/lib/src/features/account/presentation/account_screens.dart
++++ b/apps/flutter_app/lib/src/features/account/presentation/account_screens.dart
+@@ -386,7 +386,7 @@ class AccountProfilePanel extends StatelessWidget {
+             onManagerSupport,
+           ),
+         if (onSwitchRole != null)
+-          row('person', 'Switch role', 'Broker, owner or tenant', onSwitchRole),
++          row('person', 'Switch role', 'Agent, owner or tenant', onSwitchRole),
+         row(
+           'person',
+           'My details',
+diff --git a/apps/flutter_app/lib/src/features/admin/presentation/admin_dashboard_screen.dart b/apps/flutter_app/lib/src/features/admin/presentation/admin_dashboard_screen.dart
+index 064eeef..76a36d1 100644
+--- a/apps/flutter_app/lib/src/features/admin/presentation/admin_dashboard_screen.dart
++++ b/apps/flutter_app/lib/src/features/admin/presentation/admin_dashboard_screen.dart
+@@ -43,7 +43,7 @@ const _purpleSoft = Color(0xFFF1EAFF);
+ enum AdminSection {
+   dashboard('Dashboard', Icons.dashboard_outlined),
+   signups('Sign-ups & logins', Icons.group_add_outlined),
+-  brokers('Brokers', Icons.badge_outlined),
++  brokers('Agents', Icons.badge_outlined),
+   owners('Owners', Icons.real_estate_agent_outlined),
+   tenants('Tenants', Icons.people_outline),
+   properties('Properties', Icons.apartment_outlined),
+@@ -496,7 +496,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+     final actions = <_DashboardAction>[
+       if (data.waitingBrokers > 0)
+         _DashboardAction(
+-          '${data.waitingBrokers} broker approvals',
++          '${data.waitingBrokers} agent approvals',
+           'Check identity and business details',
+           Icons.badge_outlined,
+           AdminSection.brokers,
+@@ -625,7 +625,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+         const SizedBox(height: 18),
+         _chips([
+           'All',
+-          'Brokers',
++          'Agents',
+           'Owners',
+           'Tenants',
+           'Not finished',
+@@ -679,15 +679,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: [
+         _heading(
+-          'Brokers',
+-          'New brokers can look around, but cannot make agreements until you approve',
++          'Agents',
++          'New agents can look around, but cannot make agreements until you approve',
+         ),
+         const SizedBox(height: 18),
+         _chips(['Waiting · ${data.waitingBrokers}', 'Approved', 'Rejected']),
+         const SizedBox(height: 14),
+         _recordTable(
+           headers: const [
+-            'Broker',
++            'Agent',
+             'City',
+             'RERA no.',
+             'Checks',
+@@ -721,7 +721,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+               ],
+             ),
+           ],
+-          emptyTitle: 'No brokers found',
++          emptyTitle: 'No agents found',
+         ),
+       ],
+     );
+@@ -1334,7 +1334,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+               }),
+             ),
+             _tab(
+-              'Payouts to owners & brokers',
++              'Payouts to owners & agents',
+               _showPayouts,
+               () => setState(() {
+                 _showPayouts = true;
+@@ -1667,7 +1667,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+                 const SizedBox(height: 14),
+                 _settingRow(
+                   'Document link works for',
+-                  'Then broker must send again',
++                  'Then agent must send again',
+                   'documentLinkDays',
+                   linkDays,
+                   'days',
+@@ -2545,7 +2545,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+       subtitle: 'They will get a WhatsApp and email with the reason.',
+       choices: const [
+         'Fake details',
+-        'Not a broker',
++        'Not an agent',
+         'Duplicate account',
+         'Other',
+       ],
+@@ -2554,7 +2554,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+     if (reason == null) return;
+     await _perform(
+       () => _repository.rejectBroker(broker.id, reason, ''),
+-      success: 'Broker rejected and notification queued.',
++      success: 'Agent rejected and notification queued.',
+     );
+   }
+ 
+@@ -2677,7 +2677,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+         title:
+             '${agreement.text(const ['propertyAddress', 'propertyName'], fallback: 'Agreement')} · agreement',
+         subtitle:
+-            'ID ${agreement.id} · broker ${agreement.text(const ['brokerName'], fallback: agreement.text(const ['brokerUid']))}',
++            'ID ${agreement.id} · agent ${agreement.text(const ['brokerName'], fallback: agreement.text(const ['brokerUid']))}',
+         width: 660,
+         child: Column(
+           crossAxisAlignment: CrossAxisAlignment.start,
+@@ -2763,10 +2763,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+               'under_review',
+               'reviewed',
+             ].contains(agreement.status))
+-              _smallButton('Return to broker for corrections', () async {
++              _smallButton('Return to agent for corrections', () async {
+                 Navigator.pop(dialogContext);
+                 final reason = await _choiceDialog(
+-                  title: 'What should the broker correct?',
++                  title: 'What should the agent correct?',
+                   subtitle:
+                       'The saved terms return to a private draft. A new saved revision is required for another review.',
+                   choices: const [
+@@ -2807,7 +2807,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+                   ScaffoldMessenger.of(context).showSnackBar(
+                     const SnackBar(
+                       content: Text(
+-                        'This record is incomplete. Ask the broker to save a complete draft.',
++                        'This record is incomplete. Ask the agent to save a complete draft.',
+                       ),
+                     ),
+                   );
+diff --git a/apps/flutter_app/lib/src/features/agreement_approvals/data/agreement_approvals.dart b/apps/flutter_app/lib/src/features/agreement_approvals/data/agreement_approvals.dart
+index 554f502..e3461db 100644
+--- a/apps/flutter_app/lib/src/features/agreement_approvals/data/agreement_approvals.dart
++++ b/apps/flutter_app/lib/src/features/agreement_approvals/data/agreement_approvals.dart
+@@ -54,7 +54,7 @@ class ApprovalInfo {
+     });
+     if (draft.validationError != null) {
+       throw const DocumentFailure(
+-        'This agreement could not be read. Ask the broker to check it.',
++        'This agreement could not be read. Ask the property agent to check it.',
+       );
+     }
+     return draft;
+diff --git a/apps/flutter_app/lib/src/features/agreement_approvals/presentation/recipient_approval_screen.dart b/apps/flutter_app/lib/src/features/agreement_approvals/presentation/recipient_approval_screen.dart
+index 46b10af..44a787a 100644
+--- a/apps/flutter_app/lib/src/features/agreement_approvals/presentation/recipient_approval_screen.dart
++++ b/apps/flutter_app/lib/src/features/agreement_approvals/presentation/recipient_approval_screen.dart
+@@ -121,7 +121,7 @@ class _RecipientApprovalScreenState extends State<RecipientApprovalScreen> {
+     try {
+       if (!RegExp(r'^[a-f0-9]{64}\.[\w-]{43}$').hasMatch(widget.token)) {
+         throw const DocumentFailure(
+-          'This link is incomplete. Ask the broker for a new link.',
++          'This link is incomplete. Ask the property agent for a new link.',
+         );
+       }
+       final service =
+@@ -185,7 +185,7 @@ class _RecipientApprovalScreenState extends State<RecipientApprovalScreen> {
+     if (!result.verified) {
+       await gateway!.signOut();
+       throw const DocumentFailure(
+-        'This phone is not on this link. Use the number ending shown above, or ask the broker to correct it.',
++        'This phone is not on this link. Use the number ending shown above, or ask the property agent to correct it.',
+       );
+     }
+     result.draft;
+diff --git a/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart b/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart
+index 2f400d4..5b6c809 100644
+--- a/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart
++++ b/apps/flutter_app/lib/src/features/auth/data/firebase_auth_service.dart
+@@ -91,6 +91,12 @@ class FirebaseAuthService {
+   int _profileEmailRequestId = 0;
+ 
+   User? get currentUser => _auth.currentUser;
++
++  /// Came in through the homeowner button: this login leads to the owner page.
++  static bool ownerEntry = false;
++
++  /// The saved login, once the browser has read it back.
++  Future<User?> restoredUser() async => _auth.currentUser ?? await _auth.authStateChanges().first;
+   String? get pendingName => _pendingName;
+   String? get pendingEmail => _pendingEmail;
+ 
+@@ -674,6 +680,7 @@ class FirebaseAuthService {
+   }
+ 
+   Future<void> signOut() async {
++    ownerEntry = false;
+     _emailRequestId++;
+     _pendingName = null;
+     _pendingEmail = null;
+@@ -751,11 +758,26 @@ class FirebaseAuthService {
+     }
+     if (data['paused'] == true) return '/account-paused';
+     final roles = List<String>.from(data['roles'] as List? ?? const []);
+-    if (roles.contains('admin')) return '/admin';
+-    if (_auth.currentUser?.emailVerified == true &&
++    if (roles.contains('admin') && !ownerEntry) return '/admin';
++    if (!roles.contains('admin') &&
++        _auth.currentUser?.emailVerified == true &&
+         _auth.currentUser?.phoneNumber == null) {
+       return '/profile-setup';
+     }
++    if (ownerEntry) {
++      if (!roles.contains('owner') && !roles.contains('admin')) {
++        try {
++          await _functions.httpsCallable('addAccountRole').call({'role': 'owner'});
++        } catch (_) {
++          // The page opens anyway; the role is added at the next login.
++        }
++      }
++      return '/owner';
++    }
++    // On the web an agent who is not approved has no page to work in.
++    if (kIsWeb && roles.contains('owner') && !roles.contains('tenant') && data['approvalStatus'] != 'approved') {
++      return '/owner';
++    }
+     if (roles
+             .where((role) => ['broker', 'owner', 'tenant'].contains(role))
+             .length >
+diff --git a/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart b/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
+index 35077e8..e66c104 100644
+--- a/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
++++ b/apps/flutter_app/lib/src/features/auth/presentation/auth_screens.dart
+@@ -187,7 +187,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
+       background: AppColors.successSoft,
+       title: 'Rent on time, every month',
+       body:
+-          'Tenants pay in the app. Owners get money in the bank. Brokers get paid fast.',
++          'Tenants pay in the app. Owners get money in the bank. Property agents get paid fast.',
+     ),
+     (
+       icon: 'welcome-home',
+@@ -201,7 +201,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
+       icon: 'welcome-trust',
+       color: Color(0xFF7A4DFF),
+       background: Color(0xFFF1EAFF),
+-      title: 'Brokers, owners and tenants — together',
++      title: 'Property agents, owners and tenants — together',
+       body: 'Everyone sees the same truth. No confusion, no fights.',
+     ),
+   ];
+@@ -359,8 +359,11 @@ class LoginScreen extends StatefulWidget {
+     super.key,
+     this.authService,
+     this.emailOtpEnabled = AuthCapabilities.emailOtpEnabled,
++    this.ownerEntry = false,
+   });
+ 
++  /// Opened from the homeowner button. A saved login goes straight through.
++  final bool ownerEntry;
+   final FirebaseAuthService? authService;
+   final bool emailOtpEnabled;
+ 
+@@ -378,6 +381,29 @@ class _LoginScreenState extends State<LoginScreen> {
+   FirebaseAuthService get auth =>
+       widget.authService ?? FirebaseAuthService.instance;
+ 
++  @override
++  void initState() {
++    super.initState();
++    if (widget.ownerEntry) _enterAsOwner();
++  }
++
++  @override
++  void didUpdateWidget(LoginScreen oldWidget) {
++    super.didUpdateWidget(oldWidget);
++    if (widget.ownerEntry && !oldWidget.ownerEntry) _enterAsOwner();
++  }
++
++  Future<void> _enterAsOwner() async {
++    FirebaseAuthService.ownerEntry = true;
++    try {
++      if (await auth.restoredUser() == null || !mounted || sending) return;
++      final route = await auth.landingRoute();
++      if (mounted && !sending) context.go(route);
++    } catch (_) {
++      // They can log in on this page as usual.
++    }
++  }
++
+   @override
+   void dispose() {
+     identityController.dispose();
+@@ -1259,10 +1285,22 @@ class RoleSelectionScreen extends StatefulWidget {
+ }
+ 
+ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+-  UserRole selectedRole = UserRole.broker;
++  // Nothing picked for them: people used to tap past this as agents.
++  UserRole? selectedRole;
+   bool saving = false;
+   String? errorMessage;
+ 
++  @override
++  void initState() {
++    super.initState();
++    // The homeowner button already answered this question.
++    if (FirebaseAuthService.ownerEntry) {
++      selectedRole = UserRole.owner;
++      saving = true;
++      WidgetsBinding.instance.addPostFrameCallback((_) => _continue());
++    }
++  }
++
+   Future<void> _continue() async {
+     setState(() {
+       saving = true;
+@@ -1270,7 +1308,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+     });
+     try {
+       final route = await FirebaseAuthService.instance.createProfile(
+-        selectedRole.name,
++        selectedRole!.name,
+       );
+       if (mounted) context.go(route);
+     } on FirebaseAuthFailure catch (error) {
+@@ -1307,7 +1345,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+         ],
+         PrimaryButton(
+           label: saving ? 'Setting up…' : 'Continue',
+-          onPressed: saving ? null : _continue,
++          onPressed: saving || selectedRole == null ? null : _continue,
+         ),
+         const SizedBox(height: 8),
+         TextButton(
+@@ -1346,7 +1384,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
+         const SizedBox(height: 20),
+         _RoleCard(
+           icon: 'broker',
+-          title: 'Broker',
++          title: 'Agent',
+           subtitle: 'I make rent agreements for others',
+           background: AppColors.primarySoft,
+           color: AppColors.primaryDark,
+@@ -1451,7 +1489,7 @@ class BrokerApprovalScreen extends StatelessWidget {
+           ),
+           const SizedBox(height: 12),
+           Text(
+-            'Brokers are checked by our team. Usually within 24 hours.',
++            'Property agents are checked by our team. Usually within 24 hours.',
+             style: Theme.of(
+               context,
+             ).textTheme.bodyLarge?.copyWith(color: AppColors.muted),
+@@ -1709,7 +1747,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
+           ].where((role) => !account!.roles.contains(role)).toList()
+         : account?.roles ?? <String>[];
+     const names = {
+-      'broker': 'Broker',
++      'broker': 'Agent',
+       'owner': 'Property owner',
+       'tenant': 'Tenant',
+     };
+@@ -1750,7 +1788,7 @@ class _AccountRoleScreenState extends State<AccountRoleScreen> {
+           const SizedBox(height: 6),
+           Text(
+             adding
+-                ? 'This does not link new homes or approve a broker.'
++                ? 'This does not link new homes or approve a property agent.'
+                 : account == null
+                 ? 'Loading your roles…'
+                 : 'You have ${account!.roles.length} roles. Which one now?',
+diff --git a/apps/flutter_app/lib/src/features/broker/data/agreement_progress_repository.dart b/apps/flutter_app/lib/src/features/broker/data/agreement_progress_repository.dart
+index 933bef4..48db5ca 100644
+--- a/apps/flutter_app/lib/src/features/broker/data/agreement_progress_repository.dart
++++ b/apps/flutter_app/lib/src/features/broker/data/agreement_progress_repository.dart
+@@ -194,7 +194,7 @@ class FirebaseAgreementProgressRepository
+   AgreementProgress _decode(String id, Map<String, dynamic> data, String uid) {
+     _session(uid);
+     if (data['brokerUid'] != uid) {
+-      throw const DraftFailure('This progress belongs to another broker.');
++      throw const DraftFailure('This progress belongs to another property agent.');
+     }
+     try {
+       final progress = AgreementProgress.fromMap(id, data);
+@@ -241,7 +241,7 @@ class FirebaseAgreementProgressRepository
+     final version = await persistence.save(uid, progress.draft.id, (previous) {
+       _session(uid);
+       if (previous != null && previous['brokerUid'] != uid) {
+-        throw const DraftFailure('This progress belongs to another broker.');
++        throw const DraftFailure('This progress belongs to another property agent.');
+       }
+       if ((previous?['version'] ?? 0) != progress.version) {
+         throw const DraftFailure(
+diff --git a/apps/flutter_app/lib/src/features/broker/data/agreement_renewals.dart b/apps/flutter_app/lib/src/features/broker/data/agreement_renewals.dart
+index 492fc74..54014ea 100644
+--- a/apps/flutter_app/lib/src/features/broker/data/agreement_renewals.dart
++++ b/apps/flutter_app/lib/src/features/broker/data/agreement_renewals.dart
+@@ -84,7 +84,7 @@ class FirebaseAgreementRenewalGateway implements AgreementRenewalGateway {
+         StateError(
+           user == null
+               ? 'Log in to renew an agreement.'
+-              : 'Checking your broker account.',
++              : 'Checking your agent account.',
+         ),
+       );
+       if (user == null) return;
+@@ -101,13 +101,13 @@ class FirebaseAgreementRenewalGateway implements AgreementRenewalGateway {
+                   queryRequest != queryGeneration) {
+                 return;
+               }
+-              controller.addError(StateError('Checking your broker account.'));
++              controller.addError(StateError('Checking your agent account.'));
+               final account = snapshot.data();
+               if (account?['paused'] == true ||
+                   account?['approvalStatus'] != 'approved' ||
+                   !(account?['roles'] as List? ?? []).contains('broker')) {
+                 controller.addError(
+-                  StateError('An approved broker account is required.'),
++                  StateError('An approved property agent account is required.'),
+                 );
+                 return;
+               }
+diff --git a/apps/flutter_app/lib/src/features/broker/data/agreement_review_repository.dart b/apps/flutter_app/lib/src/features/broker/data/agreement_review_repository.dart
+index 8315d02..fe56ba2 100644
+--- a/apps/flutter_app/lib/src/features/broker/data/agreement_review_repository.dart
++++ b/apps/flutter_app/lib/src/features/broker/data/agreement_review_repository.dart
+@@ -64,7 +64,7 @@ class FirebaseAgreementReviewRepository implements AgreementReviewRepository {
+       throw ReviewFailure(switch (error.code) {
+         'aborted' => 'This draft changed. Reopen it before requesting review.',
+         'permission-denied' =>
+-          'Only the approved broker can submit this private draft.',
++          'Only the approved property agent can submit this private draft.',
+         'unauthenticated' => 'Your session expired. Log in again.',
+         'not-found' ||
+         'unimplemented' => 'The Firebase review service is not deployed yet.',
+diff --git a/apps/flutter_app/lib/src/features/broker/data/broker_document_context.dart b/apps/flutter_app/lib/src/features/broker/data/broker_document_context.dart
+index b921cff..c1ece89 100644
+--- a/apps/flutter_app/lib/src/features/broker/data/broker_document_context.dart
++++ b/apps/flutter_app/lib/src/features/broker/data/broker_document_context.dart
+@@ -98,7 +98,7 @@ Future<AgreementDraft?> loadBrokerCompletedDocumentDraft(String id) async {
+   final data = snapshot.data();
+   if (data == null) return null;
+   if (data['brokerUid'] != uid) {
+-    throw const DocumentFailure('This agreement belongs to another broker.');
++    throw const DocumentFailure('This agreement belongs to another property agent.');
+   }
+   if (![
+     'draft',
+diff --git a/apps/flutter_app/lib/src/features/broker/presentation/approved_broker_home.dart b/apps/flutter_app/lib/src/features/broker/presentation/approved_broker_home.dart
+index 985d61d..1442126 100644
+--- a/apps/flutter_app/lib/src/features/broker/presentation/approved_broker_home.dart
++++ b/apps/flutter_app/lib/src/features/broker/presentation/approved_broker_home.dart
+@@ -32,7 +32,7 @@ class ApprovedBrokerHome extends StatelessWidget {
+     }
+     ScaffoldMessenger.of(context).showSnackBar(
+       const SnackBar(
+-        content: Text('Agreement creation unlocks after broker approval.'),
++        content: Text('Agreement creation unlocks after property agent approval.'),
+       ),
+     );
+   }
+diff --git a/apps/flutter_app/lib/src/features/broker/presentation/broker_agreement_wizard.dart b/apps/flutter_app/lib/src/features/broker/presentation/broker_agreement_wizard.dart
+index d71fa1b..44345e6 100644
+--- a/apps/flutter_app/lib/src/features/broker/presentation/broker_agreement_wizard.dart
++++ b/apps/flutter_app/lib/src/features/broker/presentation/broker_agreement_wizard.dart
+@@ -1862,7 +1862,7 @@ class _BrokerAgreementWizardState extends State<BrokerAgreementWizard> {
+         setState(() {
+           saving = false;
+           error = failure.code == 'permission-denied'
+-              ? 'Draft creation requires an approved broker account.'
++              ? 'Draft creation requires an approved property agent account.'
+               : 'Could not save. Your details are still here; try again.';
+         });
+       }
+diff --git a/apps/flutter_app/lib/src/features/broker/presentation/broker_property_screen.dart b/apps/flutter_app/lib/src/features/broker/presentation/broker_property_screen.dart
+index 01f118b..687d1f9 100644
+--- a/apps/flutter_app/lib/src/features/broker/presentation/broker_property_screen.dart
++++ b/apps/flutter_app/lib/src/features/broker/presentation/broker_property_screen.dart
+@@ -1005,7 +1005,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
+       if (mounted) {
+         setState(
+           () => error =
+-              'Could not save your property. Check your connection and broker approval, then try again.',
++              'Could not save your property. Check your connection and property agent approval, then try again.',
+         );
+       }
+     } finally {
+diff --git a/apps/flutter_app/lib/src/features/broker/presentation/broker_web_entry_screen.dart b/apps/flutter_app/lib/src/features/broker/presentation/broker_web_entry_screen.dart
+index 1145c7e..8bf3dc3 100644
+--- a/apps/flutter_app/lib/src/features/broker/presentation/broker_web_entry_screen.dart
++++ b/apps/flutter_app/lib/src/features/broker/presentation/broker_web_entry_screen.dart
+@@ -133,7 +133,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
+                   ),
+                   const SizedBox(height: 18),
+                   const Text(
+-                    'Brokers use the TrustKeyper app',
++                    'Property agents use the TrustKeyper app',
+                     textAlign: TextAlign.center,
+                     style: TextStyle(
+                       fontSize: 26,
+@@ -227,7 +227,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
+             const AppBrand(height: 34),
+             const Spacer(),
+             Text(
+-              phone.isEmpty ? 'For brokers' : 'Logged in as $phone',
++              phone.isEmpty ? 'For agents' : 'Logged in as $phone',
+               style: const TextStyle(color: AppColors.muted),
+             ),
+           ],
+@@ -255,7 +255,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
+                             borderRadius: BorderRadius.circular(14),
+                           ),
+                           child: const Text(
+-                            'For brokers',
++                            'For agents',
+                             style: TextStyle(
+                               fontSize: 13,
+                               color: AppColors.primaryDark,
+@@ -264,7 +264,7 @@ class BrokerWebEntryScreen extends StatelessWidget {
+                         ),
+                         const SizedBox(height: 20),
+                         const Text(
+-                          'Brokers use the\nTrustKeyper app on their\nphone',
++                          'Property agents use the\nTrustKeyper app on their\nphone',
+                           style: TextStyle(
+                             fontSize: 42,
+                             height: 1.25,
+diff --git a/apps/flutter_app/lib/src/features/broker/presentation/onboarding_widgets.dart b/apps/flutter_app/lib/src/features/broker/presentation/onboarding_widgets.dart
+new file mode 100644
+index 0000000..c6d58c9
+--- /dev/null
++++ b/apps/flutter_app/lib/src/features/broker/presentation/onboarding_widgets.dart
+@@ -0,0 +1,505 @@
++// Only what the owner's page uses, copied as is from the app branch (Change 133).
++import 'dart:io' show Platform;
++
++import 'package:flutter/foundation.dart' show kIsWeb;
++import 'package:flutter/material.dart';
++import 'package:flutter/rendering.dart' show ScrollDirection;
++import 'package:go_router/go_router.dart';
++
++import '../../../core/theme/app_colors.dart';
++import '../../auth/presentation/approved_auth_widgets.dart';
++
++class OnbPage extends StatelessWidget {
++  const OnbPage({
++    required this.title,
++    required this.children,
++    this.subtitle,
++    this.footer = const [],
++    this.stepLabel,
++    this.progress,
++    this.progressTotal = 4,
++    this.onBack,
++    this.showBack = true,
++    this.showCall = false,
++    this.topBanner,
++    this.step,
++    super.key,
++  });
++
++  /// Small "Step 2 of 7" pill before the subtitle, so the step reads apart
++  /// from the subtitle text.
++  final String? step;
++
++  /// A strip above the heading, for example "Editing agreement".
++  final Widget? topBanner;
++  final String title;
++  final String? subtitle;
++  final List<Widget> children;
++  final List<Widget> footer;
++  final String? stepLabel;
++  final int? progress;
++  final int progressTotal;
++  final VoidCallback? onBack;
++  final bool showBack;
++  final bool showCall;
++
++  @override
++  Widget build(BuildContext context) => Scaffold(
++    backgroundColor: Colors.white,
++    body: SafeArea(
++      child: Column(
++        children: [
++          ?topBanner,
++          OnbHideOnScroll(
++            header: Container(
++            color: Colors.white,
++            padding: const EdgeInsets.only(bottom: 12),
++            child: Column(
++              crossAxisAlignment: CrossAxisAlignment.start,
++              children: [
++                Padding(
++                  padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
++                  child: Row(
++                    children: [
++                      if (showBack) ...[
++                        ApprovedBackButton(
++                          onPressed:
++                              onBack ??
++                              () {
++                                if (context.canPop()) {
++                                  context.pop();
++                                } else {
++                                  context.go('/broker');
++                                }
++                              },
++                        ),
++                        const SizedBox(width: 12),
++                      ],
++                      Expanded(
++                        child: Text(
++                          title,
++                          style: const TextStyle(
++                            fontSize: 26,
++                            height: 32 / 26,
++                            fontWeight: FontWeight.w700,
++                            color: AppColors.heading,
++                          ),
++                        ),
++                      ),
++                    ],
++                  ),
++                ),
++                if (subtitle != null || step != null)
++                  Padding(
++                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
++                    child: Row(
++                      children: [
++                        if (step != null) ...[
++                          Container(
++                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
++                            decoration: BoxDecoration(
++                              color: AppColors.primarySoft,
++                              borderRadius: BorderRadius.circular(20),
++                            ),
++                            child: Text(
++                              step!,
++                              style: const TextStyle(
++                                fontSize: 13,
++                                fontWeight: FontWeight.w600,
++                                color: AppColors.primaryDark,
++                              ),
++                            ),
++                          ),
++                          const SizedBox(width: 10),
++                        ],
++                        if (subtitle != null)
++                          Expanded(
++                            child: Text(
++                              subtitle!,
++                              maxLines: 2,
++                              overflow: TextOverflow.ellipsis,
++                              style: const TextStyle(
++                                fontSize: 16,
++                                height: 23 / 16,
++                                color: AppColors.muted,
++                              ),
++                            ),
++                          ),
++                      ],
++                    ),
++                  ),
++              ],
++            ),
++          ),
++            body: Stack(
++              children: [
++                ListView(
++                  padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
++                  children: children,
++                ),
++                // Soft shadow under the fixed heading: the list slides under it.
++                const Positioned(
++                  top: 0,
++                  left: 0,
++                  right: 0,
++                  child: IgnorePointer(
++                    child: SizedBox(
++                      height: 10,
++                      child: DecoratedBox(
++                        decoration: BoxDecoration(
++                          gradient: LinearGradient(
++                            begin: Alignment.topCenter,
++                            end: Alignment.bottomCenter,
++                            colors: [Color(0x1F101828), Color(0x00101828)],
++                          ),
++                        ),
++                      ),
++                    ),
++                  ),
++                ),
++              ],
++            ),
++          ),
++          if (footer.isNotEmpty)
++            Padding(
++              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
++              child: Column(mainAxisSize: MainAxisSize.min, children: footer),
++            ),
++        ],
++      ),
++    ),
++  );
++}
++
++class OnbHideOnScroll extends StatefulWidget {
++  const OnbHideOnScroll({required this.header, required this.body, super.key});
++  final Widget header;
++  final Widget body;
++
++  @override
++  State<OnbHideOnScroll> createState() => _OnbHideOnScrollState();
++}
++
++class _OnbHideOnScrollState extends State<OnbHideOnScroll> {
++  bool shown = true;
++
++  bool _onScroll(UserScrollNotification n) {
++    if (MediaQuery.sizeOf(context).width >= 600 || n.metrics.axis != Axis.vertical || n.depth != 0) return false;
++    final show = switch (n.direction) {
++      ScrollDirection.reverse => n.metrics.pixels <= 0,
++      ScrollDirection.forward => true,
++      ScrollDirection.idle => n.metrics.pixels <= 0 || shown,
++    };
++    if (show != shown) setState(() => shown = show);
++    return false;
++  }
++
++  @override
++  Widget build(BuildContext context) => Expanded(
++    child: Column(
++      children: [
++        ClipRect(
++          child: AnimatedAlign(
++            duration: const Duration(milliseconds: 200),
++            curve: Curves.easeOut,
++            alignment: Alignment.bottomCenter,
++            heightFactor: shown ? 1 : 0,
++            child: widget.header,
++          ),
++        ),
++        Expanded(
++          child: NotificationListener<UserScrollNotification>(onNotification: _onScroll, child: widget.body),
++        ),
++      ],
++    ),
++  );
++}
++
++class OnbPill extends StatelessWidget {
++  const OnbPill(this.label, this.kind, {this.icon, this.loading = false, super.key});
++  final String label;
++
++  /// Spinner before the words (only for documents we are waiting for).
++  final bool loading;
++
++  /// ok · wait · need · info · mute
++  final String kind;
++  final IconData? icon;
++
++  (Color, Color) get _colors => switch (kind) {
++    'ok' => (AppColors.successSoft, AppColors.success),
++    'wait' => (AppColors.warningSoft, AppColors.warning),
++    'need' => (AppColors.errorSoft, AppColors.error),
++    'info' => (AppColors.primarySoft, AppColors.primaryDark),
++    _ => (const Color(0xFFEEF1F5), AppColors.muted),
++  };
++
++  @override
++  Widget build(BuildContext context) {
++    final (background, foreground) = _colors;
++    return Container(
++      height: 28,
++      padding: const EdgeInsets.symmetric(horizontal: 12),
++      decoration: BoxDecoration(
++        color: background,
++        borderRadius: BorderRadius.circular(14),
++      ),
++      child: Row(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          if (loading) ...[
++            OnbWaitSpinner(size: 13, color: foreground),
++            const SizedBox(width: 6),
++          ] else if (icon != null) ...[
++            Icon(icon, size: 14, color: foreground),
++            const SizedBox(width: 4),
++          ],
++          Flexible(
++            child: Text(
++              label,
++              maxLines: 1,
++              overflow: TextOverflow.ellipsis,
++              style: TextStyle(
++                fontSize: 13,
++                fontWeight: FontWeight.w500,
++                color: foreground,
++              ),
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++}
++
++class OnbWaitSpinner extends StatelessWidget {
++  const OnbWaitSpinner({this.size = 16, this.color = AppColors.muted, super.key});
++  final double size;
++  final Color color;
++
++  static final bool _inTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
++
++  @override
++  Widget build(BuildContext context) {
++    final still = _inTest || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
++    if (still) return Icon(Icons.schedule, size: size, color: color);
++    return SizedBox.square(
++      dimension: size,
++      child: Padding(
++        padding: EdgeInsets.all(size * 0.08),
++        child: CircularProgressIndicator(
++          strokeWidth: size <= 14 ? 1.6 : 2,
++          strokeCap: StrokeCap.round,
++          color: color,
++          backgroundColor: color.withValues(alpha: 0.18),
++        ),
++      ),
++    );
++  }
++}
++
++class OnbBanner extends StatelessWidget {
++  const OnbBanner(this.text, {this.kind = 'mute', this.icon, this.loading = false, super.key});
++  final String text;
++  final String kind;
++  final IconData? icon;
++
++  /// Spinner instead of the icon (only while waiting for documents).
++  final bool loading;
++
++  @override
++  Widget build(BuildContext context) {
++    final (background, foreground) = switch (kind) {
++      'ok' => (AppColors.successSoft, AppColors.success),
++      'wait' => (AppColors.warningSoft, AppColors.warning),
++      'need' => (AppColors.errorSoft, AppColors.error),
++      'info' => (AppColors.primarySoft, AppColors.primaryDark),
++      _ => (AppColors.surfaceMuted, AppColors.body),
++    };
++    return Container(
++      padding: const EdgeInsets.all(14),
++      decoration: BoxDecoration(
++        color: background,
++        borderRadius: BorderRadius.circular(16),
++      ),
++      child: Row(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          if (icon != null) ...[
++            loading ? OnbWaitSpinner(size: 20, color: foreground) : Icon(icon, size: 20, color: foreground),
++            const SizedBox(width: 10),
++          ],
++          Expanded(
++            child: Text(
++              text,
++              style: TextStyle(
++                fontSize: 15,
++                height: 21 / 15,
++                color: foreground,
++              ),
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++}
++
++class OnbRow extends StatelessWidget {
++  const OnbRow({
++    required this.icon,
++    required this.title,
++    this.subtitle,
++    this.trailing,
++    this.onTap,
++    this.tone = 'info',
++    this.chevron = true,
++    this.picture,
++    super.key,
++  });
++  final IconData icon;
++
++  /// Shown in place of the round icon, for example an app's own logo.
++  final Widget? picture;
++  final String title;
++  final String? subtitle;
++  final Widget? trailing;
++  final VoidCallback? onTap;
++  final String tone;
++  final bool chevron;
++
++  @override
++  Widget build(BuildContext context) {
++    final (background, foreground) = switch (tone) {
++      'ok' => (AppColors.successSoft, AppColors.success),
++      'wait' => (AppColors.warningSoft, AppColors.warning),
++      'need' => (AppColors.errorSoft, AppColors.error),
++      'mute' => (const Color(0xFFEEF1F5), AppColors.muted),
++      _ => (AppColors.primarySoft, AppColors.primaryDark),
++    };
++    // Its own step for screen readers, so the row can be opened with them too.
++    return Semantics(
++      container: true,
++      button: onTap != null,
++      child: InkWell(
++      onTap: onTap,
++      child: Padding(
++        padding: const EdgeInsets.symmetric(vertical: 10),
++        child: Row(
++          children: [
++            picture ?? Container(
++              width: 44,
++              height: 44,
++              decoration: BoxDecoration(
++                color: background,
++                borderRadius: BorderRadius.circular(14),
++              ),
++              child: Icon(icon, size: 22, color: foreground),
++            ),
++            const SizedBox(width: 14),
++            Expanded(
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text(
++                    title,
++                    style: const TextStyle(
++                      fontSize: 17,
++                      height: 22 / 17,
++                      fontWeight: FontWeight.w500,
++                      color: AppColors.heading,
++                    ),
++                  ),
++                  if (subtitle != null)
++                    Text(
++                      subtitle!,
++                      style: const TextStyle(
++                        fontSize: 14,
++                        height: 19 / 14,
++                        color: AppColors.muted,
++                      ),
++                    ),
++                ],
++              ),
++            ),
++            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
++            if (chevron && onTap != null)
++              const Padding(
++                padding: EdgeInsets.only(left: 4),
++                child: Icon(
++                  Icons.chevron_right,
++                  size: 22,
++                  color: AppColors.muted,
++                ),
++              ),
++          ],
++        ),
++      ),
++      ),
++    );
++  }
++}
++
++class OnbCard extends StatelessWidget {
++  const OnbCard({
++    required this.child,
++    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
++    this.color,
++    super.key,
++  });
++  final Widget child;
++  final EdgeInsetsGeometry padding;
++  final Color? color;
++
++  @override
++  Widget build(BuildContext context) => Container(
++    padding: padding,
++    decoration: BoxDecoration(
++      color: color ?? Colors.white,
++      borderRadius: BorderRadius.circular(20),
++      border: Border.all(color: AppColors.border),
++    ),
++    child: child,
++  );
++}
++
++class OnbKeyValue extends StatelessWidget {
++  const OnbKeyValue(this.label, this.value, {this.last = false, super.key});
++  final String label;
++  final String value;
++  final bool last;
++
++  @override
++  Widget build(BuildContext context) => Container(
++    padding: const EdgeInsets.symmetric(vertical: 12),
++    decoration: BoxDecoration(
++      border: last
++          ? null
++          : const Border(bottom: BorderSide(color: Color(0xFFEEF1F5))),
++    ),
++    child: Row(
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: [
++        Expanded(
++          flex: 2,
++          child: Text(
++            label,
++            style: const TextStyle(fontSize: 16, color: AppColors.muted),
++          ),
++        ),
++        Expanded(
++          flex: 3,
++          child: Text(
++            value,
++            textAlign: TextAlign.right,
++            style: const TextStyle(
++              fontSize: 16,
++              fontWeight: FontWeight.w500,
++              color: AppColors.heading,
++            ),
++          ),
++        ),
++      ],
++    ),
++  );
++}
+diff --git a/apps/flutter_app/lib/src/features/broker/presentation/private_documents_screen.dart b/apps/flutter_app/lib/src/features/broker/presentation/private_documents_screen.dart
+index 5536b01..33bcb5f 100644
+--- a/apps/flutter_app/lib/src/features/broker/presentation/private_documents_screen.dart
++++ b/apps/flutter_app/lib/src/features/broker/presentation/private_documents_screen.dart
+@@ -675,8 +675,8 @@ class _DocumentReviewDialogState extends State<_DocumentReviewDialog> {
+             Text(
+               widget.instructions ??
+                   (widget.selectionOnly
+-                      ? 'Review every page. Nothing is sent until you press Send to broker. Sending a document does not verify identity or bank details.'
+-                      : 'Review every page. Private broker copy only: uploading does not verify identity or send this file to anyone.'),
++                      ? 'Review every page. Nothing is sent until you press Send to property agent. Sending a document does not verify identity or bank details.'
++                      : 'Review every page. Private property agent copy only: uploading does not verify identity or send this file to anyone.'),
+             ),
+           ],
+         ),
+diff --git a/apps/flutter_app/lib/src/features/broker/presentation/unfinished_drafts_screen.dart b/apps/flutter_app/lib/src/features/broker/presentation/unfinished_drafts_screen.dart
+index b4d8671..40e2f70 100644
+--- a/apps/flutter_app/lib/src/features/broker/presentation/unfinished_drafts_screen.dart
++++ b/apps/flutter_app/lib/src/features/broker/presentation/unfinished_drafts_screen.dart
+@@ -53,7 +53,7 @@ class _UnfinishedDraftsScreenState extends State<UnfinishedDraftsScreen> {
+           padding: const EdgeInsets.all(20),
+           children: [
+             const Text(
+-              'Progress is private to your broker account. A complete agreement is saved only after reviewing every required term.',
++              'Progress is private to your property agent account. A complete agreement is saved only after reviewing every required term.',
+             ),
+             const SizedBox(height: 16),
+             for (final entry in snapshot.data!)
+diff --git a/apps/flutter_app/lib/src/features/document_requests/data/recipient_document_gateway.dart b/apps/flutter_app/lib/src/features/document_requests/data/recipient_document_gateway.dart
+index 12e8350..888792a 100644
+--- a/apps/flutter_app/lib/src/features/document_requests/data/recipient_document_gateway.dart
++++ b/apps/flutter_app/lib/src/features/document_requests/data/recipient_document_gateway.dart
+@@ -201,7 +201,7 @@ class FirebaseRecipientDocumentGateway
+     });
+     if (auth.currentUser?.uid != uid || result['status'] != 'added') {
+       throw const DocumentFailure(
+-        'The broker has not received a confirmed submission. Retry sending.',
++        'The property agent has not received a confirmed submission. Retry sending.',
+       );
+     }
+     progress(1);
+diff --git a/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_layout.dart b/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_layout.dart
+index 7f3c582..e6ff986 100644
+--- a/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_layout.dart
++++ b/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_layout.dart
+@@ -186,7 +186,7 @@ class _RecipientDocumentLayoutState extends State<RecipientDocumentLayout> {
+                     widget.info!.status == 'added'
+                         ? 'Your documents have been received.'
+                         : widget.info!.reason.isEmpty
+-                        ? 'Your broker is waiting for your documents.'
++                        ? 'Your property agent is waiting for your documents.'
+                         : widget.info!.reason,
+                   ),
+                   actions: [
+@@ -384,7 +384,7 @@ class _RecipientDocumentLayoutState extends State<RecipientDocumentLayout> {
+           ),
+         ),
+         const DocumentNote(
+-          'Wrong number? Ask your broker to correct it and send a new link.',
++          'Wrong number? Ask your property agent to correct it and send a new link.',
+         ),
+       ],
+     ],
+@@ -1012,7 +1012,7 @@ class _RecipientDocumentLayoutState extends State<RecipientDocumentLayout> {
+                             const SizedBox(height: 20),
+                             _heading(
+                               'Link unavailable',
+-                              'Ask the broker for a new link.',
++                              'Ask the property agent for a new link.',
+                             ),
+                           ] else if (received) ...[
+                             const Icon(
+diff --git a/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_screen.dart b/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_screen.dart
+index 0bc1b8a..cac55b4 100644
+--- a/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_screen.dart
++++ b/apps/flutter_app/lib/src/features/document_requests/presentation/recipient_document_screen.dart
+@@ -114,9 +114,9 @@ class _RecipientDocumentScreenState extends State<RecipientDocumentScreen> {
+     if (failure is FirebaseFunctionsException) {
+       return switch (failure.code) {
+         'failed-precondition' =>
+-          'This link is old, expired, or changed. Ask the broker for a new link.',
++          'This link is old, expired, or changed. Ask the property agent for a new link.',
+         'permission-denied' =>
+-          'Verify the phone number on this request. Contact the broker if it is incorrect.',
++          'Verify the phone number on this request. Contact the property agent if it is incorrect.',
+         'invalid-argument' =>
+           failure.message ?? 'Add every requested page before sending.',
+         _ => 'Could not confirm this request. Check your connection and retry.',
+@@ -136,7 +136,7 @@ class _RecipientDocumentScreenState extends State<RecipientDocumentScreen> {
+     try {
+       if (!RegExp(r'^[a-f0-9]{64}\.[\w-]{43}$').hasMatch(widget.token)) {
+         throw const DocumentFailure(
+-          'This link is incomplete or unavailable. Ask the broker for a new link.',
++          'This link is incomplete or unavailable. Ask the property agent for a new link.',
+         );
+       }
+       final service =
+diff --git a/apps/flutter_app/lib/src/features/experiences/data/experience_catalog.dart b/apps/flutter_app/lib/src/features/experiences/data/experience_catalog.dart
+index 00cca33..52cb4ab 100644
+--- a/apps/flutter_app/lib/src/features/experiences/data/experience_catalog.dart
++++ b/apps/flutter_app/lib/src/features/experiences/data/experience_catalog.dart
+@@ -46,12 +46,12 @@ abstract final class ExperienceCatalog {
+           subtitle: 'Everything requiring the TrustKeyper team today.',
+           icon: Icons.dashboard_outlined,
+           items: [
+-            '3 broker approvals',
++            '3 agent approvals',
+             '2 documents need another upload',
+             '1 failed payout',
+             '4 photo checks to review',
+           ],
+-          choices: ['Broker approvals', 'Agreements', 'Payouts', 'Repairs'],
++          choices: ['Agent approvals', 'Agreements', 'Payouts', 'Repairs'],
+           action: 'Open queue',
+         ),
+         JourneyStep(
+@@ -98,7 +98,7 @@ abstract final class ExperienceCatalog {
+       id: 'broker-new-agreement',
+       page: 3,
+       title: 'New agreement',
+-      audience: 'Broker',
++      audience: 'Agent',
+       description: 'Property, owners, documents, rooms and agreement type.',
+       icon: Icons.note_add_outlined,
+       steps: [],
+@@ -107,7 +107,7 @@ abstract final class ExperienceCatalog {
+       id: 'owner-bank-send-link',
+       page: 4,
+       title: 'Owner bank, UPI and secure link',
+-      audience: 'Broker',
++      audience: 'Agent',
+       description: 'Validate payout details and send owner upload links.',
+       icon: Icons.account_balance_outlined,
+       steps: [
+@@ -165,7 +165,7 @@ abstract final class ExperienceCatalog {
+       id: 'tenant-details-brokerage',
+       page: 5,
+       title: 'Tenants, agreement details and brokerage',
+-      audience: 'Broker',
++      audience: 'Agent',
+       description: 'Tenant KYC, money, dates, notice and brokerage split.',
+       icon: Icons.groups_outlined,
+       steps: [
+@@ -228,7 +228,7 @@ abstract final class ExperienceCatalog {
+       id: 'review-edit-send',
+       page: 6,
+       title: 'Review, edit and send',
+-      audience: 'Broker',
++      audience: 'Agent',
+       description: 'Review all details, resolve errors and send secure links.',
+       icon: Icons.fact_check_outlined,
+       steps: [
+@@ -285,7 +285,7 @@ abstract final class ExperienceCatalog {
+       id: 'signing-move-in',
+       page: 7,
+       title: 'Signing and move-in',
+-      audience: 'Broker',
++      audience: 'Agent',
+       description: 'Stamp paper, signing, deposit, photos, meters and keys.',
+       icon: Icons.key_outlined,
+       steps: [
+@@ -337,7 +337,7 @@ abstract final class ExperienceCatalog {
+       id: 'renew-sign-only',
+       page: 8,
+       title: 'Renew or only get it signed',
+-      audience: 'Broker',
++      audience: 'Agent',
+       description:
+           'Renew an existing agreement or upload an outside agreement.',
+       icon: Icons.autorenew_rounded,
+@@ -394,12 +394,12 @@ abstract final class ExperienceCatalog {
+       id: 'broker-records-payments-profile',
+       page: 9,
+       title: 'Agreements, records, payments and profile',
+-      audience: 'Broker',
+-      description: 'The complete five-tab broker workspace.',
++      audience: 'Agent',
++      description: 'The complete five-tab property agent workspace.',
+       icon: Icons.space_dashboard_outlined,
+       steps: [
+         JourneyStep(
+-          title: 'Broker workspace',
++          title: 'Agent workspace',
+           subtitle:
+               'Open every agreement, person, property and payment record.',
+           icon: Icons.space_dashboard_outlined,
+@@ -519,7 +519,7 @@ abstract final class ExperienceCatalog {
+         ),
+         JourneyStep(
+           title: 'Owner action saved',
+-          subtitle: 'The tenant, broker and team can see the update.',
++          subtitle: 'The tenant, property agent and team can see the update.',
+           icon: Icons.task_alt_rounded,
+           tone: JourneyTone.success,
+           action: 'Done',
+@@ -580,7 +580,7 @@ abstract final class ExperienceCatalog {
+     ExperienceDefinition(
+       id: 'archive-broker-steps',
+       page: 13,
+-      title: 'Discarded broker steps',
++      title: 'Discarded agent steps',
+       audience: 'Archive',
+       description: 'Older artboards retained only for design history.',
+       icon: Icons.archive_outlined,
+@@ -648,7 +648,7 @@ abstract final class ExperienceCatalog {
+       id: 'move-out',
+       page: 16,
+       title: 'Move-out',
+-      audience: 'Tenant, owner, broker & admin',
++      audience: 'Tenant, owner, property agent & admin',
+       description: 'Notice, inspection, deductions, dispute and refund.',
+       icon: Icons.logout_rounded,
+       steps: [
+@@ -668,7 +668,7 @@ abstract final class ExperienceCatalog {
+         ),
+         JourneyStep(
+           title: 'Book the inspection',
+-          subtitle: 'Tenant, owner and broker will see the slot.',
++          subtitle: 'Tenant, owner and property agent will see the slot.',
+           icon: Icons.calendar_month_outlined,
+           choices: ['10 am – 12 pm', '2 pm – 4 pm', '5 pm – 7 pm'],
+           action: 'Book inspection',
+@@ -765,7 +765,7 @@ abstract final class ExperienceCatalog {
+       id: 'late-rent',
+       page: 18,
+       title: 'Late rent',
+-      audience: 'Tenant, owner, broker & admin',
++      audience: 'Tenant, owner, property agent & admin',
+       description: 'Reminders, partial payment, calls, notices and more time.',
+       icon: Icons.warning_amber_rounded,
+       steps: [
+@@ -797,7 +797,7 @@ abstract final class ExperienceCatalog {
+         ),
+         JourneyStep(
+           title: 'What did the tenant say?',
+-          subtitle: 'Saving this stops the broker’s daily call alert.',
++          subtitle: 'Saving this stops the property agent’s daily call alert.',
+           icon: Icons.phone_in_talk_outlined,
+           choices: [
+             'Will pay today',
+@@ -820,7 +820,7 @@ abstract final class ExperienceCatalog {
+         ),
+         JourneyStep(
+           title: 'New date shared',
+-          subtitle: 'Tenant, owner, broker and team can see the extension.',
++          subtitle: 'Tenant, owner, property agent and team can see the extension.',
+           icon: Icons.task_alt_rounded,
+           tone: JourneyTone.success,
+           action: 'Done',
+diff --git a/apps/flutter_app/lib/src/features/experiences/data/implemented_experiences.dart b/apps/flutter_app/lib/src/features/experiences/data/implemented_experiences.dart
+index cde6ac1..6a99bd1 100644
+--- a/apps/flutter_app/lib/src/features/experiences/data/implemented_experiences.dart
++++ b/apps/flutter_app/lib/src/features/experiences/data/implemented_experiences.dart
+@@ -28,7 +28,7 @@ const implementedExperiences = <String, List<ExperienceEntry>>{
+     (label: 'See actual signing-only progress', route: '/broker/signing-requests'),
+   ],
+   'broker-records-payments-profile': [
+-    (label: 'Open broker workspace', route: '/broker'),
++    (label: 'Open agent workspace', route: '/broker'),
+   ],
+   'owner-home-money-issues': [(label: 'Open owner workspace', route: '/owner')],
+   'owner-self-onboarding': [
+@@ -42,12 +42,12 @@ const implementedExperiences = <String, List<ExperienceEntry>>{
+     (label: 'Tenant agreements and signed copies', route: '/tenant/agreement'),
+   ],
+   'move-out': [
+-    (label: 'Broker move-out', route: '/broker/move-out'),
++    (label: 'Agent move-out', route: '/broker/move-out'),
+     (label: 'Owner move-out', route: '/owner/move-out'),
+     (label: 'Tenant move-out', route: '/tenant/move-out'),
+   ],
+   'late-rent': [
+-    (label: 'Broker rent follow-up', route: '/broker/late-rent'),
++    (label: 'Agent rent follow-up', route: '/broker/late-rent'),
+     (label: 'Owner rent follow-up', route: '/owner/late-rent'),
+     (label: 'Tenant rent follow-up', route: '/tenant/late-rent'),
+   ],
+diff --git a/apps/flutter_app/lib/src/features/experiences/presentation/experience_hub_screen.dart b/apps/flutter_app/lib/src/features/experiences/presentation/experience_hub_screen.dart
+index e2c96d4..f59d8ab 100644
+--- a/apps/flutter_app/lib/src/features/experiences/presentation/experience_hub_screen.dart
++++ b/apps/flutter_app/lib/src/features/experiences/presentation/experience_hub_screen.dart
+@@ -44,7 +44,7 @@ class _ExperienceHubScreenState extends State<ExperienceHubScreen> {
+               children: [
+                 for (final value in [
+                   'All',
+-                  'Broker',
++                  'Agent',
+                   'Owner',
+                   'Tenant',
+                   'Admin',
+@@ -116,7 +116,7 @@ class ExperienceFlowScreen extends StatelessWidget {
+             context.canPop() ? context.pop() : context.go('/experiences'),
+         title: experience.title,
+         subtitle:
+-            'Open a real account and choose your saved home. Each operation still checks your verified role and access. Secure approval or document uploads start from the broker’s personal link.',
++            'Open a real account and choose your saved home. Each operation still checks your verified role and access. Secure approval or document uploads start from the property agent’s personal link.',
+         child: Column(
+           crossAxisAlignment: CrossAxisAlignment.stretch,
+           children: [
+diff --git a/apps/flutter_app/lib/src/features/journeys/data/journey_catalog.dart b/apps/flutter_app/lib/src/features/journeys/data/journey_catalog.dart
+index c9e4cfc..7aae532 100644
+--- a/apps/flutter_app/lib/src/features/journeys/data/journey_catalog.dart
++++ b/apps/flutter_app/lib/src/features/journeys/data/journey_catalog.dart
+@@ -192,7 +192,7 @@ abstract final class JourneyCatalog {
+         'Bedroom 2 · 14 photos',
+         'Bathrooms and fixtures · 14 photos',
+       ],
+-      note: 'Every photo carries date, time, Rahul Sharma and Broker.',
++      note: 'Every photo carries date, time, Rahul Sharma and Property agent.',
+       action: 'Add meter readings',
+     ),
+     JourneyStep(
+@@ -225,9 +225,9 @@ abstract final class JourneyCatalog {
+   static const tenantSetup = [
+     JourneyStep(
+       title: 'Welcome home, Priya',
+-      subtitle: 'Your broker added Phoenix Towers 402.',
++      subtitle: 'Your property agent added Phoenix Towers 402.',
+       icon: Icons.home_outlined,
+-      items: ['Owner · Rajesh Kumar and Sunita Devi', 'Broker · Rahul Sharma'],
++      items: ['Owner · Rajesh Kumar and Sunita Devi', 'Agent · Rahul Sharma'],
+       action: 'Yes, this is my home',
+     ),
+     JourneyStep(
+@@ -337,7 +337,7 @@ abstract final class JourneyCatalog {
+     ),
+     JourneyStep(
+       title: 'Notice sent',
+-      subtitle: 'The owner, broker and TrustKeyper team have been told.',
++      subtitle: 'The owner, property agent and TrustKeyper team have been told.',
+       icon: Icons.mark_email_read_outlined,
+       items: [
+         'Pay the last rent and bills',
+@@ -436,7 +436,7 @@ abstract final class JourneyCatalog {
+       icon: Icons.logout_rounded,
+       items: [
+         'The 1-month notice is valid',
+-        'Broker and TrustKeyper team are informed',
++        'Property agent and TrustKeyper team are informed',
+       ],
+       action: 'See move-out check',
+     ),
+diff --git a/apps/flutter_app/lib/src/features/owner/data/owner_homes.dart b/apps/flutter_app/lib/src/features/owner/data/owner_homes.dart
+new file mode 100644
+index 0000000..dc3eba7
+--- /dev/null
++++ b/apps/flutter_app/lib/src/features/owner/data/owner_homes.dart
+@@ -0,0 +1,173 @@
++import 'package:cloud_functions/cloud_functions.dart';
++
++/// The owner's own homes, as the server lets them see them. Read only.
++abstract interface class OwnerHomesGateway {
++  Future<OwnerHomes> read();
++}
++
++class FirebaseOwnerHomesGateway implements OwnerHomesGateway {
++  FirebaseOwnerHomesGateway({FirebaseFunctions? functions})
++    : functions = functions ?? FirebaseFunctions.instanceFor(region: 'asia-south1');
++  final FirebaseFunctions functions;
++
++  @override
++  Future<OwnerHomes> read() async => OwnerHomes.fromJson((await functions.httpsCallable('readOwnerHomes').call()).data);
++}
++
++Map<String, Object?> _map(Object? value) => value is Map ? {for (final e in value.entries) '${e.key}': e.value} : const {};
++List<Object?> _list(Object? value) => value is List ? value : const [];
++String _text(Object? value) => value is String ? value.trim() : '';
++int _int(Object? value) => value is num ? value.round() : 0;
++DateTime? _time(Object? value) => _int(value) <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(_int(value));
++
++class OwnerHomes {
++  const OwnerHomes({this.homes = const [], this.waiting = const []});
++
++  factory OwnerHomes.fromJson(Object? json) => OwnerHomes(
++    homes: [for (final row in _list(_map(json)['homes'])) OwnerHome.fromJson(row)],
++    waiting: [for (final row in _list(_map(json)['waiting'])) OwnerWaitingHome.fromJson(row)],
++  );
++
++  final List<OwnerHome> homes;
++
++  /// Opened an agent's link but did not send the house details yet.
++  final List<OwnerWaitingHome> waiting;
++
++  bool get isEmpty => homes.isEmpty && waiting.isEmpty;
++  Iterable<OwnerHome> get rented => homes.where((home) => home.state == OwnerHomeState.occupied);
++
++  /// What reached the owner for [month], over all homes.
++  int receivedIn(DateTime month) => homes.fold(0, (sum, home) => sum + (home.monthOf(month)?.receivedRupees ?? 0));
++}
++
++class OwnerWaitingHome {
++  const OwnerWaitingHome({required this.houseName, required this.agentName, required this.agentPhone});
++  factory OwnerWaitingHome.fromJson(Object? json) {
++    final row = _map(json);
++    return OwnerWaitingHome(houseName: _text(row['houseName']), agentName: _text(row['agentName']), agentPhone: _text(row['agentPhone']));
++  }
++  final String houseName;
++  final String agentName;
++  final String agentPhone;
++}
++
++enum OwnerHomeState { occupied, moving, vacant }
++
++/// late = the agent has not marked that month, which may only be a missed tap.
++enum OwnerRentState { paid, part, due, late, withAgent }
++
++class OwnerRentMonth {
++  const OwnerRentMonth({required this.month, required this.state, this.receivedRupees = 0, this.paidByTenantRupees = 0, this.at});
++  factory OwnerRentMonth.fromJson(Object? json) {
++    final row = _map(json);
++    return OwnerRentMonth(
++      month: DateTime.tryParse('${_text(row['month'])}-01') ?? DateTime(1970),
++      state: OwnerRentState.values.asNameMap()[_text(row['state'])] ?? OwnerRentState.late,
++      receivedRupees: _int(row['receivedRupees']),
++      paidByTenantRupees: _int(row['paidByTenantRupees']),
++      at: _time(row['atMs']),
++    );
++  }
++  final DateTime month;
++  final OwnerRentState state;
++  final int receivedRupees;
++  final int paidByTenantRupees;
++  final DateTime? at;
++}
++
++class OwnerHome {
++  const OwnerHome({
++    required this.id,
++    required this.title,
++    required this.state,
++    this.area = '',
++    this.address = '',
++    this.photos = const [],
++    this.shown = false,
++    this.tenantName = '',
++    this.since,
++    this.ends,
++    this.rentRupees = 0,
++    this.depositRupees = 0,
++    this.maintenanceRupees = 0,
++    this.maintenanceIncluded = true,
++    this.negotiable = false,
++    this.managed = false,
++    this.agentCollects = false,
++    this.rentDay = 1,
++    this.months = const [],
++    this.details = const {},
++    this.keys = const [],
++    this.papers = const [],
++    this.agentName = '',
++    this.agentPhone = '',
++  });
++
++  factory OwnerHome.fromJson(Object? json) {
++    final row = _map(json);
++    List<String> texts(String key) => [for (final v in _list(row[key])) if (_text(v).isNotEmpty) _text(v)];
++    return OwnerHome(
++      id: _text(row['id']),
++      title: _text(row['title']).isEmpty ? 'Your home' : _text(row['title']),
++      state: OwnerHomeState.values.asNameMap()[_text(row['state'])] ?? OwnerHomeState.vacant,
++      area: _text(row['area']),
++      address: _text(row['address']),
++      photos: texts('photos'),
++      shown: row['shown'] == true,
++      tenantName: _text(row['tenantName']),
++      since: _time(row['sinceMs']),
++      ends: _time(row['endsMs']),
++      rentRupees: _int(row['rentRupees']),
++      depositRupees: _int(row['depositRupees']),
++      maintenanceRupees: _int(row['maintenanceRupees']),
++      maintenanceIncluded: row['maintenanceIncluded'] != false,
++      negotiable: row['negotiable'] == true,
++      managed: row['managed'] == true,
++      agentCollects: row['agentCollects'] == true,
++      rentDay: _int(row['rentDay']) < 1 ? 1 : _int(row['rentDay']),
++      months: [for (final m in _list(row['months'])) OwnerRentMonth.fromJson(m)],
++      details: _map(row['details']),
++      keys: texts('keys'),
++      papers: texts('papers'),
++      agentName: _text(row['agentName']),
++      agentPhone: _text(row['agentPhone']),
++    );
++  }
++
++  final String id;
++  final String title;
++  final OwnerHomeState state;
++  final String area;
++  final String address;
++  final List<String> photos;
++
++  /// Vacant and being shown to tenants now.
++  final bool shown;
++  final String tenantName;
++  final DateTime? since;
++  final DateTime? ends;
++  final int rentRupees;
++  final int depositRupees;
++  final int maintenanceRupees;
++  final bool maintenanceIncluded;
++  final bool negotiable;
++
++  /// The agent keeps rent records for it.
++  final bool managed;
++
++  /// Rent goes to the agent first, who sends it on.
++  final bool agentCollects;
++  final int rentDay;
++
++  /// Newest first.
++  final List<OwnerRentMonth> months;
++  final Map<String, Object?> details;
++  final List<String> keys;
++  final List<String> papers;
++  final String agentName;
++  final String agentPhone;
++
++  OwnerRentMonth? monthOf(DateTime at) => months.where((m) => m.month.year == at.year && m.month.month == at.month).firstOrNull;
++  String detail(String key) => _text(details[key]);
++  int number(String key) => _int(details[key]);
++}
+diff --git a/apps/flutter_app/lib/src/features/owner/presentation/owner_first.dart b/apps/flutter_app/lib/src/features/owner/presentation/owner_first.dart
+new file mode 100644
+index 0000000..c15a916
+--- /dev/null
++++ b/apps/flutter_app/lib/src/features/owner/presentation/owner_first.dart
+@@ -0,0 +1,42 @@
++import 'package:flutter/material.dart';
++import 'package:go_router/go_router.dart';
++
++import '../data/owner_homes.dart';
++
++/// A person saved as an agent who has a home with one goes to their owner
++/// page. Everyone else, and any failed check, sees [child] as before.
++class OwnerFirst extends StatefulWidget {
++  const OwnerFirst({required this.child, this.homes, this.onOwner, super.key});
++  final Widget child;
++  final OwnerHomesGateway? homes;
++  final VoidCallback? onOwner;
++  @override
++  State<OwnerFirst> createState() => _OwnerFirstState();
++}
++
++class _OwnerFirstState extends State<OwnerFirst> {
++  bool checking = true;
++
++  @override
++  void initState() {
++    super.initState();
++    _check();
++  }
++
++  Future<void> _check() async {
++    var owns = false;
++    try {
++      owns = !(await (widget.homes ?? FirebaseOwnerHomesGateway()).read().timeout(const Duration(seconds: 12))).isEmpty;
++    } catch (_) {
++      // Not an owner as far as we know.
++    }
++    if (!mounted) return;
++    if (!owns) return setState(() => checking = false);
++    widget.onOwner != null ? widget.onOwner!() : context.go('/owner');
++  }
++
++  @override
++  Widget build(BuildContext context) => checking
++      ? const Scaffold(backgroundColor: Colors.white, body: Center(child: CircularProgressIndicator()))
++      : widget.child;
++}
+diff --git a/apps/flutter_app/lib/src/features/owner/presentation/owner_homes_view.dart b/apps/flutter_app/lib/src/features/owner/presentation/owner_homes_view.dart
+new file mode 100644
+index 0000000..0d23bad
+--- /dev/null
++++ b/apps/flutter_app/lib/src/features/owner/presentation/owner_homes_view.dart
+@@ -0,0 +1,411 @@
++import 'package:flutter/material.dart';
++import 'package:intl/intl.dart';
++
++import '../../../core/theme/app_colors.dart';
++import '../../../tk2/tk2_manage_screens.dart' show Tk2ConfidentialPanel;
++import '../../../tk2/tk2_store.dart' show Tk2Listing;
++import '../../../tk2/tk2_tenants.dart' show tk2Call;
++import '../../broker/presentation/onboarding_widgets.dart';
++import '../data/owner_homes.dart';
++
++final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
++String ownerRupees(int value) => _money.format(value);
++String _day(DateTime at) => DateFormat('d MMM yyyy').format(at);
++String _monthName(DateTime at) => DateFormat('MMMM yyyy').format(at);
++
++const ownerRentNote = 'Your property agent marks rent in the app. This is not a bank record, so check your bank too.';
++
++(String, String) ownerStatePill(OwnerHome home) => switch (home.state) {
++  OwnerHomeState.occupied => ('Occupied', 'ok'),
++  OwnerHomeState.moving => ('Tenant moving in', 'info'),
++  OwnerHomeState.vacant => ('Vacant', 'wait'),
++};
++
++(String, String) ownerRentPill(OwnerRentState state) => switch (state) {
++  OwnerRentState.paid => ('Received', 'ok'),
++  OwnerRentState.part => ('Part received', 'wait'),
++  OwnerRentState.due => ('Due', 'info'),
++  OwnerRentState.withAgent => ('With your agent', 'wait'),
++  OwnerRentState.late => ('Not marked yet', 'need'),
++};
++
++String _rentLine(OwnerHome home, OwnerRentMonth month) => switch (month.state) {
++  OwnerRentState.paid || OwnerRentState.part => [
++    ownerRupees(month.receivedRupees),
++    if (month.at != null) 'on ${DateFormat('d MMM').format(month.at!)}',
++  ].join(' '),
++  OwnerRentState.due => '${ownerRupees(home.rentRupees)} due on ${DateFormat('d MMM').format(DateTime(month.month.year, month.month.month, home.rentDay.clamp(1, 28)))}',
++  OwnerRentState.withAgent => month.paidByTenantRupees > 0
++      ? 'Tenant paid ${ownerRupees(month.paidByTenantRupees)}. Your agent has not marked it as sent to you.'
++      : 'Tenant paid. Your agent has not marked it as sent to you.',
++  OwnerRentState.late => 'Your agent has not marked this month. Call them to check.',
++};
++
++/// "2 homes · 1 occupied · 1 vacant"
++String ownerHomesCount(List<OwnerHome> homes) {
++  int count(OwnerHomeState s) => homes.where((h) => h.state == s).length;
++  return [
++    '${homes.length} ${homes.length == 1 ? 'home' : 'homes'}',
++    if (count(OwnerHomeState.occupied) > 0) '${count(OwnerHomeState.occupied)} occupied',
++    if (count(OwnerHomeState.moving) > 0) '${count(OwnerHomeState.moving)} moving in',
++    if (count(OwnerHomeState.vacant) > 0) '${count(OwnerHomeState.vacant)} vacant',
++  ].join(' · ');
++}
++
++/// Light blue box: what reached the owner this month.
++class OwnerReceivedCard extends StatelessWidget {
++  const OwnerReceivedCard({required this.homes, required this.now, super.key});
++  final OwnerHomes homes;
++  final DateTime now;
++
++  @override
++  Widget build(BuildContext context) {
++    final rented = homes.rented.toList();
++    final tracked = [for (final home in rented) ?home.monthOf(now)];
++    final paid = tracked.where((m) => m.state == OwnerRentState.paid).length;
++    return Container(
++      padding: const EdgeInsets.all(18),
++      decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(24)),
++      child: Column(
++        children: [
++          Text(
++            'Received in ${DateFormat('MMMM').format(now)}',
++            style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
++          ),
++          const SizedBox(height: 12),
++          if (tracked.isEmpty)
++            const Text('Not marked yet', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: AppColors.heading))
++          else
++            FittedBox(
++              child: Text(
++                ownerRupees(homes.receivedIn(now)),
++                style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, color: AppColors.heading),
++              ),
++            ),
++          const SizedBox(height: 10),
++          Text(
++            tracked.isEmpty
++                ? 'Amounts show here once your property agent adds the rent.'
++                : 'Full rent from $paid of ${tracked.length} ${tracked.length == 1 ? 'home' : 'homes'} · marked by your agent',
++            textAlign: TextAlign.center,
++            style: const TextStyle(color: AppColors.muted),
++          ),
++        ],
++      ),
++    );
++  }
++}
++
++class _Photo extends StatelessWidget {
++  const _Photo(this.url);
++  final String? url;
++
++  @override
++  Widget build(BuildContext context) {
++    const blank = ColoredBox(
++      color: AppColors.primarySoft,
++      child: Center(child: Icon(Icons.home_work_outlined, size: 40, color: AppColors.primaryDark)),
++    );
++    return url == null
++        ? blank
++        : Image.network(
++            url!,
++            fit: BoxFit.cover,
++            // Same as the other home photos: the store sends no CORS headers.
++            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
++            errorBuilder: (_, _, _) => blank,
++          );
++  }
++}
++
++/// One home: photo, vacant or occupied, who lives there and this month's rent.
++class OwnerHomeCard extends StatelessWidget {
++  const OwnerHomeCard({required this.home, required this.now, required this.onTap, super.key});
++  final OwnerHome home;
++  final DateTime now;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) {
++    final (label, kind) = ownerStatePill(home);
++    final month = home.monthOf(now);
++    const small = TextStyle(fontSize: 14, height: 20 / 14, color: AppColors.muted);
++    return Padding(
++      padding: const EdgeInsets.only(bottom: 14),
++      child: Semantics(
++        button: true,
++        child: Material(
++          color: Colors.white,
++          clipBehavior: Clip.antiAlias,
++          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: const BorderSide(color: AppColors.border)),
++          child: InkWell(
++            onTap: onTap,
++            child: Column(
++              crossAxisAlignment: CrossAxisAlignment.stretch,
++              children: [
++                if (home.photos.isNotEmpty) SizedBox(height: 150, child: _Photo(home.photos.first)),
++                Padding(
++                  padding: const EdgeInsets.all(18),
++                  child: Column(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: [
++                      OnbPill(label, kind),
++                      const SizedBox(height: 10),
++                      Row(
++                        children: [
++                          Expanded(
++                            child: Text(
++                              home.title,
++                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.heading),
++                            ),
++                          ),
++                          const Icon(Icons.chevron_right, color: AppColors.muted),
++                        ],
++                      ),
++                      if (home.area.isNotEmpty) Text(home.area, style: small),
++                      const SizedBox(height: 10),
++                      if (home.rentRupees > 0)
++                        Text(
++                          '${ownerRupees(home.rentRupees)} a month${home.state == OwnerHomeState.occupied ? '' : ' expected'}',
++                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.heading),
++                        ),
++                      Text(ownerHomeLine(home), style: small),
++                      if (month != null) ...[
++                        const Divider(height: 24),
++                        Row(
++                          children: [
++                            Expanded(child: Text('${DateFormat('MMMM').format(now)} rent', style: const TextStyle(fontSize: 15, color: AppColors.heading))),
++                            OnbPill(ownerRentPill(month.state).$1, ownerRentPill(month.state).$2),
++                          ],
++                        ),
++                      ],
++                    ],
++                  ),
++                ),
++              ],
++            ),
++          ),
++        ),
++      ),
++    );
++  }
++}
++
++/// One plain sentence on where the home stands.
++String ownerHomeLine(OwnerHome home) => switch (home.state) {
++  OwnerHomeState.occupied => [
++    home.tenantName.isEmpty ? 'A tenant lives here' : '${home.tenantName} lives here',
++    if (home.since != null) 'since ${_day(home.since!)}',
++  ].join(' '),
++  OwnerHomeState.moving => '${home.tenantName.isEmpty ? 'A tenant' : home.tenantName} has booked this home. Move-in is not finished yet.',
++  OwnerHomeState.vacant => home.shown ? 'Your property agent is showing it to tenants.' : 'Not being shown to tenants right now.',
++};
++
++class OwnerWaitingCard extends StatelessWidget {
++  const OwnerWaitingCard(this.home, {super.key});
++  final OwnerWaitingHome home;
++
++  @override
++  Widget build(BuildContext context) => Padding(
++    padding: const EdgeInsets.only(bottom: 14),
++    child: OnbCard(
++      child: OnbRow(
++        icon: Icons.hourglass_empty,
++        tone: 'wait',
++        title: home.houseName.isEmpty ? 'House details not sent yet' : '${home.houseName} · details not sent yet',
++        subtitle: 'Open the link ${home.agentName.isEmpty ? 'your property agent' : home.agentName} sent you on WhatsApp and finish it.',
++        trailing: home.agentPhone.isEmpty ? null : _CallButton(home.agentPhone),
++      ),
++    ),
++  );
++}
++
++class _CallButton extends StatelessWidget {
++  const _CallButton(this.phone);
++  final String phone;
++  @override
++  Widget build(BuildContext context) => IconButton(
++    tooltip: 'Call your property agent',
++    onPressed: () => tk2Call(phone),
++    icon: const Icon(Icons.call_outlined, color: AppColors.primaryDark),
++  );
++}
++
++/// Month by month for one home, newest first.
++class OwnerRentMonths extends StatelessWidget {
++  const OwnerRentMonths({required this.home, this.most = 12, super.key});
++  final OwnerHome home;
++  final int most;
++
++  @override
++  Widget build(BuildContext context) {
++    if (home.months.isEmpty) {
++      return OnbBanner(
++        home.state == OwnerHomeState.occupied
++            ? 'Your property agent has not added rent records for this home yet.'
++            : 'Rent shows here once a tenant moves in.',
++        icon: Icons.info_outline,
++      );
++    }
++    final months = home.months.take(most).toList();
++    return OnbCard(
++      child: Column(
++        children: [
++          for (final (index, month) in months.indexed)
++            Container(
++              padding: const EdgeInsets.symmetric(vertical: 12),
++              decoration: BoxDecoration(
++                border: index == months.length - 1 ? null : const Border(bottom: BorderSide(color: Color(0xFFEEF1F5))),
++              ),
++              child: Row(
++                children: [
++                  Expanded(
++                    child: Column(
++                      crossAxisAlignment: CrossAxisAlignment.start,
++                      children: [
++                        Text(
++                          _monthName(month.month),
++                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.heading),
++                        ),
++                        Text(_rentLine(home, month), style: const TextStyle(fontSize: 14, color: AppColors.muted)),
++                      ],
++                    ),
++                  ),
++                  const SizedBox(width: 10),
++                  OnbPill(ownerRentPill(month.state).$1, ownerRentPill(month.state).$2),
++                ],
++              ),
++            ),
++        ],
++      ),
++    );
++  }
++}
++
++/// Everything about one home.
++class OwnerHomeScreen extends StatelessWidget {
++  const OwnerHomeScreen({required this.home, super.key});
++  final OwnerHome home;
++
++  static String _hour(int hour) => DateFormat('h a').format(DateTime(2000, 1, 1, hour)).toLowerCase();
++
++  static String visitText(OwnerHome home) {
++    final days = Tk2Listing.visitDaySet(home.detail('visitDays')).toList()..sort();
++    final names = days.length == 7 ? 'Every day' : [for (final d in days) Tk2Listing.dayNames[d - 1]].join(', ');
++    final from = home.number('visitFrom'), to = home.number('visitTo');
++    return from > 0 && to > from ? '$names, ${_hour(from)} to ${_hour(to)}' : names;
++  }
++
++  static List<(String, String)> detailRows(OwnerHome home) {
++    final floor = home.number('floor'), floors = home.number('totalFloors');
++    final car = home.number('carParking'), bike = home.number('bikeParking');
++    final parking = [if (car > 0) '$car car', if (bike > 0) '$bike bike'].join(', ');
++    final from = DateTime.tryParse(home.detail('availableFrom'));
++    return [
++      if (home.address.isNotEmpty) ('Address', home.address),
++      if (home.detail('rooms').isNotEmpty) ('Rooms', home.detail('rooms')),
++      if (home.number('sizeSqFt') > 0) ('Size', '${home.number('sizeSqFt')} sq ft'),
++      if (home.detail('furnishing').isNotEmpty) ('Furnishing', home.detail('furnishing')),
++      if (floors > 0) ('Floor', '${floor == 0 ? 'Ground' : floor} of $floors'),
++      if (home.detail('facing').isNotEmpty) ('Facing', home.detail('facing')),
++      if (parking.isNotEmpty) ('Parking', parking),
++      if (home.details.isNotEmpty) ('Who can rent', Tk2Listing.tenantLabel(home.detail('tenants'))),
++      if (home.details['pets'] is bool) ('Pets', home.details['pets'] == true ? 'Allowed' : 'Not allowed'),
++      if (home.state == OwnerHomeState.vacant && home.details.isNotEmpty) ...[
++        ('Available', from == null || from.isBefore(DateTime.now()) ? 'Now' : 'From ${_day(from)}'),
++        ('Visits', visitText(home)),
++      ],
++    ];
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final (label, kind) = ownerStatePill(home);
++    final occupied = home.state == OwnerHomeState.occupied;
++    final money = [
++      if (home.rentRupees > 0) (occupied ? 'Rent' : 'Expected rent', '${ownerRupees(home.rentRupees)} a month'),
++      if (home.maintenanceRupees > 0)
++        ('Maintenance', '${ownerRupees(home.maintenanceRupees)}${home.maintenanceIncluded ? ', included in rent' : ' extra'}')
++      else if (home.details.isNotEmpty && home.maintenanceIncluded)
++        ('Maintenance', 'Included in rent'),
++      if (home.depositRupees > 0) ('Deposit', ownerRupees(home.depositRupees)),
++      if (!occupied && home.negotiable) ('Rent can change', 'Yes, a little'),
++      if (occupied && home.managed) ('How rent comes', home.agentCollects ? 'Agent collects it and sends it to you' : 'Tenant pays you directly'),
++      if (occupied && home.ends != null) ('Agreement ends', _day(home.ends!)),
++    ];
++    final details = detailRows(home);
++    Widget heading(String text) => Padding(
++      padding: const EdgeInsets.only(top: 24, bottom: 10),
++      child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.heading)),
++    );
++    Widget table(List<(String, String)> rows) => OnbCard(
++      child: Column(
++        children: [for (final (i, row) in rows.indexed) OnbKeyValue(row.$1, row.$2, last: i == rows.length - 1)],
++      ),
++    );
++    return ColoredBox(
++      color: Colors.white,
++      child: Center(
++      child: ConstrainedBox(
++        constraints: const BoxConstraints(maxWidth: 440),
++        child: OnbPage(
++          title: home.title,
++          subtitle: home.area.isEmpty ? null : home.area,
++          onBack: () => Navigator.of(context).pop(),
++          children: [
++            if (home.photos.isNotEmpty) ...[
++              SizedBox(
++                height: 190,
++                child: ListView.separated(
++                  scrollDirection: Axis.horizontal,
++                  itemCount: home.photos.length,
++                  separatorBuilder: (_, _) => const SizedBox(width: 10),
++                  itemBuilder: (_, i) => ClipRRect(
++                    borderRadius: BorderRadius.circular(20),
++                    child: SizedBox(width: 270, child: _Photo(home.photos[i])),
++                  ),
++                ),
++              ),
++              const SizedBox(height: 16),
++            ],
++            Align(alignment: Alignment.centerLeft, child: OnbPill(label, kind)),
++            const SizedBox(height: 8),
++            Text(ownerHomeLine(home), style: const TextStyle(fontSize: 16, height: 22 / 16, color: AppColors.body)),
++            if (money.isNotEmpty) ...[heading('Rent'), table(money)],
++            if (occupied) ...[
++              heading('Money received'),
++              OwnerRentMonths(home: home),
++              if (home.months.isNotEmpty) ...[
++                const SizedBox(height: 10),
++                const Text(ownerRentNote, style: TextStyle(fontSize: 13, color: AppColors.muted)),
++              ],
++            ],
++            if (details.isNotEmpty) ...[heading('Home details'), table(details)],
++            if (home.keys.isNotEmpty || home.papers.isNotEmpty) ...[
++              const SizedBox(height: 24),
++              Tk2ConfidentialPanel(
++                children: [
++                  if (home.keys.isNotEmpty) OnbRow(icon: Icons.key_outlined, tone: 'ok', title: 'Keys', subtitle: home.keys.join('\n')),
++                  if (home.papers.isNotEmpty)
++                    OnbRow(icon: Icons.description_outlined, tone: 'ok', title: 'Documents you sent', subtitle: home.papers.join('\n')),
++                ],
++              ),
++            ],
++            if (home.agentName.isNotEmpty || home.agentPhone.isNotEmpty) ...[
++              heading('Your property agent'),
++              OnbCard(
++                child: OnbRow(
++                  icon: Icons.support_agent,
++                  title: home.agentName.isEmpty ? 'Your property agent' : home.agentName,
++                  subtitle: 'Call to change any detail above',
++                  trailing: home.agentPhone.isEmpty ? null : _CallButton(home.agentPhone),
++                ),
++              ),
++            ],
++          ],
++        ),
++      ),
++      ),
++    );
++  }
++}
+diff --git a/apps/flutter_app/lib/src/features/participants/presentation/participant_records_screen.dart b/apps/flutter_app/lib/src/features/participants/presentation/participant_records_screen.dart
+index 3821051..2fb4de9 100644
+--- a/apps/flutter_app/lib/src/features/participants/presentation/participant_records_screen.dart
++++ b/apps/flutter_app/lib/src/features/participants/presentation/participant_records_screen.dart
+@@ -70,7 +70,7 @@ class _ParticipantRecordsScreenState extends State<ParticipantRecordsScreen> {
+           const Center(child: CircularProgressIndicator())
+         else if (snapshot.data!.isEmpty)
+           const Text(
+-            'No linked records yet. Ask your broker or team to check your verified account and agreement access.',
++            'No linked records yet. Ask your property agent or team to check your verified account and agreement access.',
+           )
+         else
+           for (final record in snapshot.data!)
+diff --git a/apps/flutter_app/lib/src/features/participants/presentation/participant_session_screen.dart b/apps/flutter_app/lib/src/features/participants/presentation/participant_session_screen.dart
+index 1c60bc8..09b856f 100644
+--- a/apps/flutter_app/lib/src/features/participants/presentation/participant_session_screen.dart
++++ b/apps/flutter_app/lib/src/features/participants/presentation/participant_session_screen.dart
+@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
+ import 'package:flutter/material.dart';
+ import 'package:go_router/go_router.dart';
+ import '../../auth/data/firebase_auth_service.dart';
++import '../../owner/data/owner_homes.dart';
+ import '../data/participant_repository.dart';
+ import '../data/participant_workspace.dart';
+ import 'participant_workspace_screen.dart';
+@@ -33,6 +34,7 @@ class _ParticipantSessionScreenState extends State<ParticipantSessionScreen> {
+   ParticipantIssueWriter? writer;
+   TenantSetupGateway? tenantSetup;
+   AccountGateway? accountGateway;
++  OwnerHomesGateway? ownerHomes;
+   StreamSubscription<User?>? users;
+   int generation = 0;
+   @override
+@@ -48,10 +50,12 @@ class _ParticipantSessionScreenState extends State<ParticipantSessionScreen> {
+     writer = null;
+     tenantSetup = null;
+     accountGateway = null;
++    ownerHomes = null;
+     identity = const ParticipantIdentity();
+     repository = widget.repository ?? SessionParticipantRepository.firebase();
+     if (widget.repository != null) return;
+     accountGateway = FirebaseAccountGateway();
++    if (widget.role == 'owner') ownerHomes = FirebaseOwnerHomesGateway();
+     if (widget.role == 'tenant') {
+       tenantSetup = FirebaseTenantSetupGateway();
+     }
+@@ -110,6 +114,7 @@ class _ParticipantSessionScreenState extends State<ParticipantSessionScreen> {
+           ? writer as IssuePhotoReader
+           : null,
+       tenantSetup: setup,
++      homes: identity.uid.isEmpty ? null : ownerHomes,
+       accountGateway: identity.uid.isEmpty ? null : accountGateway,
+       onAccountSignedOut: () => context.go('/login'),
+       onSwitchRole: identity.uid.isEmpty
+diff --git a/apps/flutter_app/lib/src/features/participants/presentation/participant_workspace_screen.dart b/apps/flutter_app/lib/src/features/participants/presentation/participant_workspace_screen.dart
+index d2a7132..02c8bde 100644
+--- a/apps/flutter_app/lib/src/features/participants/presentation/participant_workspace_screen.dart
++++ b/apps/flutter_app/lib/src/features/participants/presentation/participant_workspace_screen.dart
+@@ -23,6 +23,8 @@ import '../../repairs/presentation/repair_detail_screen.dart';
+ import '../../agreement_copies/agreement_copy_screen.dart';
+ import '../../inspections/inspection_screen.dart';
+ import '../../tenancy/move_in_screen.dart';
++import '../../owner/data/owner_homes.dart';
++import '../../owner/presentation/owner_homes_view.dart';
+ import '../../tenant/data/tenant_setup.dart';
+ import '../../tenant/presentation/tenant_setup_screen.dart';
+ 
+@@ -56,8 +58,12 @@ class ParticipantWorkspaceScreen extends StatefulWidget {
+     this.tenantSetup,
+     this.accountGateway,
+     this.onAccountSignedOut,
++    this.homes,
+     super.key,
+   });
++
++  /// The owner's homes from their property agents. Owners only.
++  final OwnerHomesGateway? homes;
+   final ParticipantRepository repository;
+   final String role;
+   final ParticipantIdentity identity;
+@@ -87,6 +93,24 @@ class _ParticipantWorkspaceScreenState
+   bool closedIssues = false;
+   int generation = 0;
+   bool get owner => widget.role == 'owner';
++  OwnerHomes? homes;
++  bool homesFailed = false;
++  int homesRead = 0;
++  bool get withHomes => owner && widget.homes != null;
++
++  /// Keeps what is on screen while it loads again.
++  Future<void> _loadHomes() async {
++    final gateway = widget.homes;
++    if (!withHomes || gateway == null) return;
++    final active = ++homesRead;
++    if (homesFailed) setState(() => homesFailed = false);
++    try {
++      final result = await gateway.read();
++      if (mounted && active == homesRead) setState(() => homes = result);
++    } catch (_) {
++      if (mounted && active == homesRead) setState(() => homesFailed = true);
++    }
++  }
+   String get moneyCollection => owner ? 'payouts' : 'payments';
+   List<ParticipantRecord> get agreements =>
+       (records['agreements'] ?? const <ParticipantRecord>[])
+@@ -101,6 +125,7 @@ class _ParticipantWorkspaceScreenState
+     super.initState();
+     index = widget.initialTab.clamp(0, widget.role == 'owner' ? 4 : 3);
+     _listen();
++    _loadHomes();
+   }
+ 
+   void _listen() {
+@@ -145,12 +170,16 @@ class _ParticipantWorkspaceScreenState
+         oldWidget.identity.uid != widget.identity.uid ||
+         oldWidget.role != widget.role) {
+       _listen();
++      homes = null;
++      homesFailed = false;
++      _loadHomes();
+     }
+   }
+ 
+   @override
+   void dispose() {
+     generation++;
++    homesRead++;
+     for (final subscription in subscriptions) {
+       subscription.cancel();
+     }
+@@ -194,7 +223,7 @@ class _ParticipantWorkspaceScreenState
+         failures.contains('agreements')) {
+       _explain(
+         'Home not linked',
+-        'No linked records yet. Ask your broker to link your verified account before reporting a problem.',
++        'No linked records yet. Ask your property agent to link your verified account before reporting a problem.',
+       );
+       return;
+     }
+@@ -335,6 +364,50 @@ class _ParticipantWorkspaceScreenState
+     padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+     children: children,
+   );
++
++  /// Pull down to load the homes again.
++  Widget _homesList(List<Widget> children) =>
++      withHomes ? RefreshIndicator(onRefresh: _loadHomes, child: _list(children)) : _list(children);
++
++  DateTime get today => widget.now ?? DateTime.now();
++
++  /// Loading, could not load, or nothing yet. Null when there are homes to show.
++  Widget? _homesState() {
++    final data = homes;
++    if (data == null && !homesFailed) {
++      return const Padding(
++        padding: EdgeInsets.symmetric(vertical: 40),
++        child: Center(child: CircularProgressIndicator()),
++      );
++    }
++    if (data == null) {
++      return _WorkspaceCard(
++        child: Column(
++          crossAxisAlignment: CrossAxisAlignment.stretch,
++          children: [
++            const Text('Could not load your homes. Check your internet and try again.', textAlign: TextAlign.center),
++            const SizedBox(height: 12),
++            OutlinedButton(onPressed: _loadHomes, child: const Text('Try again')),
++          ],
++        ),
++      );
++    }
++    return data.isEmpty && agreements.isEmpty
++        ? _empty(
++            'No homes here yet. Ask your property agent to send you the house link on WhatsApp, and open it with this same number.',
++          )
++        : null;
++  }
++
++  List<Widget> _homeCards() => [
++    for (final home in homes?.homes ?? const <OwnerHome>[])
++      OwnerHomeCard(
++        home: home,
++        now: today,
++        onTap: () => Navigator.of(context).push(_privateRoute(builder: (_) => OwnerHomeScreen(home: home))),
++      ),
++    for (final home in homes?.waiting ?? const <OwnerWaitingHome>[]) OwnerWaitingCard(home),
++  ];
+   Widget _title(String text) => Padding(
+     padding: const EdgeInsets.only(bottom: 16),
+     child: Text(
+@@ -405,12 +478,31 @@ class _ParticipantWorkspaceScreenState
+               !['closed', 'resolved'].contains(item.text('status', 'open')),
+         )
+         .length;
+-    return _list([
++    return _homesList([
+       _title(
+         name.isEmpty
+             ? (owner ? 'Welcome home' : 'Hi there')
+             : (owner ? 'Namaste, $name' : 'Hi $name'),
+       ),
++      if (withHomes) ...[
++        ?_homesState(),
++        if (homes != null && homes!.rented.isNotEmpty) ...[
++          OwnerReceivedCard(homes: homes!, now: today),
++          Center(
++            child: TextButton.icon(
++              onPressed: () => _select(2),
++              icon: const Icon(Icons.calendar_today_outlined, size: 17),
++              label: const Text('See all months  ›'),
++            ),
++          ),
++        ],
++        if (homes != null && homes!.homes.isNotEmpty)
++          Padding(
++            padding: const EdgeInsets.only(top: 4, bottom: 12),
++            child: Text(ownerHomesCount(homes!.homes), style: const TextStyle(fontSize: 15, color: AppColors.muted)),
++          ),
++        ..._homeCards(),
++      ],
+       if (owner && widget.onManagerSupport != null)
+         _WorkspaceRow(
+           icon: Icons.support_agent,
+@@ -425,11 +517,13 @@ class _ParticipantWorkspaceScreenState
+           subtitle: 'Save your home details and request a plan',
+           onTap: widget.onOwnerSetup,
+         ),
+-      if (state != null)
++      if (withHomes && agreements.isEmpty)
++        const SizedBox.shrink()
++      else if (state != null)
+         state
+       else if (agreements.isEmpty)
+         _empty(
+-          'No linked records yet. Your broker or team needs to link your verified account and home.',
++          'No linked records yet. Your property agent or team needs to link your verified account and home.',
+         )
+       else ...[
+         if (!owner && widget.tenantSetup != null)
+@@ -575,10 +669,10 @@ class _ParticipantWorkspaceScreenState
+                 _WorkspaceRow(
+                   icon: Icons.folder_outlined,
+                   title: 'My documents',
+-                  subtitle: 'Use the private link your broker sent',
++                  subtitle: 'Use the private link your property agent sent',
+                   onTap: () => _explain(
+                     'Your private documents',
+-                    'Open your broker’s document link to upload or replace the requested paper. For privacy, unrelated papers are not shown on this account.',
++                    'Open your property agent’s document link to upload or replace the requested paper. For privacy, unrelated papers are not shown on this account.',
+                   ),
+                 ),
+                 const Divider(height: 16),
+@@ -616,8 +710,9 @@ class _ParticipantWorkspaceScreenState
+ 
+   Widget _properties() {
+     final state = _state('agreements');
+-    return _list([
++    return _homesList([
+       _title('My properties'),
++      if (withHomes) ...[?_homesState(), ..._homeCards()],
+       if (widget.onOwnerSetup != null)
+         _WorkspaceRow(
+           icon: Icons.add_home_outlined,
+@@ -625,10 +720,12 @@ class _ParticipantWorkspaceScreenState
+           subtitle: 'Saved details, photos and plan requests',
+           onTap: widget.onOwnerSetup,
+         ),
+-      if (state != null)
++      if (withHomes && agreements.isEmpty)
++        const SizedBox.shrink()
++      else if (state != null)
+         state
+       else if (agreements.isEmpty)
+-        _empty('No linked records yet. Ask your broker to add your property.')
++        _empty('No linked records yet. Ask your property agent to add your property.')
+       else
+         for (final agreement in agreements)
+           Padding(
+@@ -711,8 +808,30 @@ class _ParticipantWorkspaceScreenState
+                           )),
+               ),
+     );
+-    return _list([
++    return _homesList([
+       _title(owner ? 'Money' : 'Payments'),
++      if (withHomes) ...[
++        ?_homesState(),
++        if (homes != null && homes!.homes.isNotEmpty)
++          if (homes!.rented.isEmpty)
++            _empty('No rent yet, because no home has a tenant. Rent shows here month by month once someone moves in.')
++          else ...[
++            OwnerReceivedCard(homes: homes!, now: today),
++            for (final home in homes!.rented) ...[
++              Padding(
++                padding: const EdgeInsets.only(top: 22, bottom: 10),
++                child: Text(
++                  home.title,
++                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.heading),
++                ),
++              ),
++              OwnerRentMonths(home: home),
++            ],
++            const SizedBox(height: 12),
++            const Text(ownerRentNote, style: TextStyle(fontSize: 13, color: AppColors.muted)),
++            const SizedBox(height: 12),
++          ],
++      ],
+       if (!owner)
+         for (final agreement in records['agreements'] ?? <ParticipantRecord>[])
+           if (agreement.data['agreementCopy'] is Map &&
+@@ -735,7 +854,9 @@ class _ParticipantWorkspaceScreenState
+                 ),
+               ),
+             ),
+-      if (state != null)
++      if (withHomes && items.isEmpty)
++        const SizedBox.shrink()
++      else if (state != null)
+         state
+       else if (items.isEmpty)
+         _empty(
+diff --git a/apps/flutter_app/lib/src/features/payments/presentation/payment_agreement_picker.dart b/apps/flutter_app/lib/src/features/payments/presentation/payment_agreement_picker.dart
+index c96e65d..1002377 100644
+--- a/apps/flutter_app/lib/src/features/payments/presentation/payment_agreement_picker.dart
++++ b/apps/flutter_app/lib/src/features/payments/presentation/payment_agreement_picker.dart
+@@ -58,7 +58,7 @@ class _PaymentAgreementPickerState extends State<PaymentAgreementPicker> {
+                 (record) => record.data['agreementCopy'] is Map,
+               ))
+             const Text(
+-              'Your broker must finish the reviewed agreement copy first. If you received a private agreement link, reopen it and verify your tenant phone.',
++              'Your property agent must finish the reviewed agreement copy first. If you received a private agreement link, reopen it and verify your tenant phone.',
+             ),
+         ],
+       ),
+diff --git a/apps/flutter_app/lib/src/features/tenancy/move_in_screen.dart b/apps/flutter_app/lib/src/features/tenancy/move_in_screen.dart
+index f8a04cb..8acccfc 100644
+--- a/apps/flutter_app/lib/src/features/tenancy/move_in_screen.dart
++++ b/apps/flutter_app/lib/src/features/tenancy/move_in_screen.dart
+@@ -1415,7 +1415,7 @@ class _MoveInScreenState extends State<MoveInScreen> {
+             ),
+           ),
+           _note(
+-            'Tell this code only to your broker after checking the keys. Valid until ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}. Requesting another code invalidates the old one.',
++            'Tell this code only to your property agent after checking the keys. Valid until ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}. Requesting another code invalidates the old one.',
+           ),
+         ],
+       ] else
+diff --git a/apps/flutter_app/lib/src/features/tenancy/move_out_screen.dart b/apps/flutter_app/lib/src/features/tenancy/move_out_screen.dart
+index 43d60e7..72ecda6 100644
+--- a/apps/flutter_app/lib/src/features/tenancy/move_out_screen.dart
++++ b/apps/flutter_app/lib/src/features/tenancy/move_out_screen.dart
+@@ -938,7 +938,7 @@ class _MoveOutScreenState extends State<MoveOutScreen> {
+   List<Widget> _booking() => [
+     Text(data!.text('address'), style: const TextStyle(color: AppColors.muted)),
+     _hint(
+-      'The check is on or after ${data!.map('notice')?['date']}. A requested slot is not confirmation from the broker.',
++      'The check is on or after ${data!.map('notice')?['date']}. A requested slot is not confirmation from the property agent.',
+     ),
+     OutlinedButton.icon(
+       onPressed: busy
+@@ -1394,7 +1394,7 @@ class _MoveOutScreenState extends State<MoveOutScreen> {
+             ),
+           ),
+           _hint(
+-            'Tell this code only to your broker after checking the keys. Expires ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}.',
++            'Tell this code only to your property agent after checking the keys. Expires ${DateFormat('h:mm:ss a').format(DateTime.fromMillisecondsSinceEpoch(codeExpiry!))}.',
+           ),
+         ],
+       ],
+@@ -2283,7 +2283,7 @@ class _MoveOutScreenState extends State<MoveOutScreen> {
+         'Saved: ${data!.map('destination')!['method']} ${data!.map('destination')!['maskedAccount'] ?? ''} · ${data!.map('destination')!['verificationStatus']}',
+       ),
+     _hint(
+-      'Full account details are private. Other tenants, owners and brokers cannot read them.',
++      'Full account details are private. Other tenants, owners and property agents cannot read them.',
+     ),
+   ];
+ 
+diff --git a/apps/flutter_app/lib/src/features/tenant/presentation/admin_tenant_setup_queue.dart b/apps/flutter_app/lib/src/features/tenant/presentation/admin_tenant_setup_queue.dart
+index fd2f181..9f30cd4 100644
+--- a/apps/flutter_app/lib/src/features/tenant/presentation/admin_tenant_setup_queue.dart
++++ b/apps/flutter_app/lib/src/features/tenant/presentation/admin_tenant_setup_queue.dart
+@@ -62,7 +62,7 @@ class _AdminTenantSetupQueueState extends State<AdminTenantSetupQueue> {
+       builder: (dialogContext) => AlertDialog(
+         title: const Text('Resolve this correction?'),
+         content: const Text(
+-          'First correct the agreement with the broker and participants, then publish its externally signed new revision. The server will check it. This button does not change rent or home membership.',
++          'First correct the agreement with the property agent and participants, then publish its externally signed new revision. The server will check it. This button does not change rent or home membership.',
+         ),
+         actions: [
+           TextButton(
+diff --git a/apps/flutter_app/lib/src/features/tenant/presentation/tenant_setup_screen.dart b/apps/flutter_app/lib/src/features/tenant/presentation/tenant_setup_screen.dart
+index e90c374..f83f5e8 100644
+--- a/apps/flutter_app/lib/src/features/tenant/presentation/tenant_setup_screen.dart
++++ b/apps/flutter_app/lib/src/features/tenant/presentation/tenant_setup_screen.dart
+@@ -283,7 +283,7 @@ class _TenantSetupScreenState extends State<TenantSetupScreen> {
+                 ? 'Not your home?'
+                 : 'Something is wrong?',
+             correction == 'share'
+-                ? 'Your broker and our team will check this change.'
++                ? 'Your property agent and our team will check this change.'
+                 : 'Tell our team what needs correcting.',
+           ),
+           const SizedBox(height: 22),
+@@ -353,7 +353,7 @@ class _TenantSetupScreenState extends State<TenantSetupScreen> {
+                       ),
+                       const SizedBox(height: 6),
+                       Text(
+-                        'Owner: ${current.owners.join(', ')} · Broker: ${current.brokerName}',
++                        'Owner: ${current.owners.join(', ')} · Property agent: ${current.brokerName}',
+                         style: const TextStyle(
+                           fontSize: 14,
+                           color: AppColors.muted,
+diff --git a/apps/flutter_app/lib/src/tk2/tk2_manage_screens.dart b/apps/flutter_app/lib/src/tk2/tk2_manage_screens.dart
+new file mode 100644
+index 0000000..3b0136a
+--- /dev/null
++++ b/apps/flutter_app/lib/src/tk2/tk2_manage_screens.dart
+@@ -0,0 +1,60 @@
++// Only what the owner's page uses, copied as is from the app branch (Change 133).
++import 'package:flutter/material.dart';
++
++import '../core/theme/app_colors.dart';
++
++class Tk2ConfidentialPanel extends StatelessWidget {
++  const Tk2ConfidentialPanel({required this.children, this.others = 'tenants', super.key}) : safe = false;
++
++  /// The same look for details that payers do see, such as a UPI ID: it says
++  /// how they are kept, not that nobody sees them.
++  const Tk2ConfidentialPanel.safe({required this.children, super.key}) : safe = true, others = '';
++  final List<Widget> children;
++  final bool safe;
++
++  static const safeTitle = 'Your details are safe';
++  static const safeNote = 'Encrypted, and used only to pay you. We never ask for your UPI PIN or bank password.';
++
++  /// Who never sees it: "tenants", "customers", "owners".
++  final String others;
++
++  @override
++  Widget build(BuildContext context) => Container(
++    padding: const EdgeInsets.all(16),
++    decoration: BoxDecoration(
++      color: AppColors.successSoft,
++      borderRadius: BorderRadius.circular(20),
++      border: Border.all(color: const Color(0xFFBFE6CF)),
++    ),
++    child: Column(
++      crossAxisAlignment: CrossAxisAlignment.stretch,
++      children: [
++        Row(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            const Icon(Icons.lock_outline, color: AppColors.success),
++            const SizedBox(width: 10),
++            Expanded(
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text(
++                    safe ? safeTitle : 'Confidential · only for you',
++                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.success),
++                  ),
++                  const SizedBox(height: 2),
++                  Text(
++                    safe ? safeNote : 'This is never shared with $others – not in the message, not on the link.',
++                    style: const TextStyle(fontSize: 14, height: 20 / 14, color: AppColors.success),
++                  ),
++                ],
++              ),
++            ),
++          ],
++        ),
++        const SizedBox(height: 16),
++        ...children,
++      ],
++    ),
++  );
++}
+diff --git a/apps/flutter_app/lib/src/tk2/tk2_store.dart b/apps/flutter_app/lib/src/tk2/tk2_store.dart
+new file mode 100644
+index 0000000..d626828
+--- /dev/null
++++ b/apps/flutter_app/lib/src/tk2/tk2_store.dart
+@@ -0,0 +1,40 @@
++// Only what the owner's page uses, copied as is from the app branch (Change 133).
++abstract final class Tk2Listing {
++  static const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
++
++  static Set<int> visitDaySet(String saved) => switch (saved.trim()) {
++    '' || 'all' => {1, 2, 3, 4, 5, 6, 7},
++    'weekdays' => {1, 2, 3, 4, 5},
++    'weekends' => {6, 7},
++    final s => {for (final p in s.split(',')) ?int.tryParse(p.trim())}.where((d) => d >= 1 && d <= 7).toSet(),
++  };
++
++  /// Who can rent, ticked boxes. "Anyone" = all of them.
++  static const tenantTypes = ['Family', 'Bachelor male', 'Bachelor female', 'Companies'];
++
++  /// Ticked types from the saved text ('Anyone' or 'Family, Companies').
++  static Set<String> tenantSet(String saved) {
++    if (saved == 'Anyone' || saved.trim().isEmpty) return {...tenantTypes};
++    final out = <String>{};
++    for (final part in saved.split(',').map((e) => e.trim())) {
++      if (part == 'Bachelors') {
++        out.addAll(['Bachelor male', 'Bachelor female']);
++      } else if (tenantTypes.contains(part)) {
++        out.add(part);
++      }
++    }
++    return out.isEmpty ? {...tenantTypes} : out;
++  }
++
++  /// What cards show: "Anyone can rent", or e.g. "Family, Bachelor" (male + female = Bachelor). No "only".
++  static String tenantLabel(String saved) {
++    if (saved == 'Anyone' || saved.trim().isEmpty) return 'Anyone can rent';
++    final set = tenantSet(saved);
++    if (set.length == tenantTypes.length) return 'Anyone can rent';
++    final both = set.contains('Bachelor male') && set.contains('Bachelor female');
++    return [
++      for (final t in tenantTypes)
++        if (set.contains(t) && !(both && t == 'Bachelor female')) both && t == 'Bachelor male' ? 'Bachelor' : t,
++    ].join(', ');
++  }
++}
+diff --git a/apps/flutter_app/lib/src/tk2/tk2_tenants.dart b/apps/flutter_app/lib/src/tk2/tk2_tenants.dart
+new file mode 100644
+index 0000000..b817c76
+--- /dev/null
++++ b/apps/flutter_app/lib/src/tk2/tk2_tenants.dart
+@@ -0,0 +1,5 @@
++// Only what the owner's page uses, copied as is from the app branch (Change 133).
++import 'package:url_launcher/url_launcher.dart';
++
++/// Phone app with the number ready.
++Future<void> tk2Call(String phone) => launchUrl(Uri.parse('tel:${phone.replaceAll(RegExp(r'[^\d+]'), '')}'));
+diff --git a/apps/flutter_app/lib/ui_test_main.dart b/apps/flutter_app/lib/ui_test_main.dart
+index 56e0cf2..05bf4c3 100644
+--- a/apps/flutter_app/lib/ui_test_main.dart
++++ b/apps/flutter_app/lib/ui_test_main.dart
+@@ -846,17 +846,17 @@ class UiTestApp extends StatelessWidget {
+ class _Gallery extends StatelessWidget {
+   const _Gallery();
+   static const accountExamples = {
+-    'Broker · profile and account controls (offline)':
++    'Property agent · profile and account controls (offline)':
+         '/ui-test/account/profile',
+-    'Broker · editable verified details (offline)': '/ui-test/account/details',
+-    'Broker · help and common questions': '/ui-test/account/help',
++    'Property agent · editable verified details (offline)': '/ui-test/account/details',
++    'Property agent · help and common questions': '/ui-test/account/help',
+     'Account · closure safeguards (offline)': '/ui-test/account/close',
+   };
+   static const entries = {
+     ...accountExamples,
+     'Tenant · confirm home and flatmates (offline)': '/ui-test/tenant-setup/0',
+     'Tenant · confirm rent share (offline)': '/ui-test/tenant-setup/2',
+-    'Broker · searchable records (offline)': '/ui-test/broker-records',
++    'Property agent · searchable records (offline)': '/ui-test/broker-records',
+     'Owner documents · live upload transition (offline)':
+         '/ui-test/broker-documents/owner/live-partial',
+     'Owner documents · live completion (offline)':
+@@ -878,11 +878,11 @@ class _Gallery extends StatelessWidget {
+         '/ui-test/broker-documents/tenant/sent',
+     'Tenant documents · all received (offline)':
+         '/ui-test/broker-documents/tenant/complete',
+-    'Broker · missing fields (offline)': '/ui-test/field-guidance',
+-    'Broker · optional property labels (offline)': '/broker/property',
+-    'Broker · upload updates and reopen (offline)': '/ui-test/broker-updates',
+-    'Broker · saved drafts and continue (offline)': '/ui-test/broker-drafts',
+-    'Broker · owner Add and Send link (offline)': '/ui-test/broker-owner-links',
++    'Property agent · missing fields (offline)': '/ui-test/field-guidance',
++    'Property agent · optional property labels (offline)': '/broker/property',
++    'Property agent · upload updates and reopen (offline)': '/ui-test/broker-updates',
++    'Property agent · saved drafts and continue (offline)': '/ui-test/broker-drafts',
++    'Property agent · owner Add and Send link (offline)': '/ui-test/broker-owner-links',
+     'Owner · five-step property setup (offline)': '/owner/onboarding',
+     'Sign only · page review and signer details (offline)': '/broker/sign-only',
+     'Owner · request a manager callback (offline)':
+@@ -901,9 +901,9 @@ class _Gallery extends StatelessWidget {
+     'Move-out · owner report approval (offline)': '/ui-test/move-out/owner',
+     'Move-out · team disputed item review (offline)': '/ui-test/move-out/admin',
+     'Move-in · room photos and meters (offline)': '/ui-test/move-in/photos',
+-    'Move-in · broker key confirmation (offline)': '/ui-test/move-in/keys',
++    'Move-in · property agent key confirmation (offline)': '/ui-test/move-in/keys',
+     'Move-in · tenant key count and code (offline)': '/ui-test/move-in/tenant',
+-    'Rent follow-up · broker notes and extension (offline)':
++    'Rent follow-up · property agent notes and extension (offline)':
+         '/ui-test/move-in/rent-broker',
+     'Rent follow-up · owner more time (offline)': '/ui-test/move-in/rent-owner',
+     'Rent follow-up · tenant promise (offline)': '/ui-test/move-in/rent-tenant',
+@@ -934,7 +934,7 @@ class _Gallery extends StatelessWidget {
+     'Approval pending': '/preview/approval-pending',
+     'Verified approval fixture': '/preview/approval-verified',
+     'Paused account': '/preview/paused',
+-    'Broker home': '/preview/broker-home',
++    'Agent home': '/preview/broker-home',
+     'New, renew and sign choices': '/broker/start',
+     'Agreement introduction': '/broker/agreement/steps',
+     'Interactive property journey': '/broker/property',
+@@ -982,7 +982,7 @@ class _Home extends StatelessWidget {
+     body: SafeArea(
+       child: ApprovedBrokerHome(
+         profile: const BrokerProfile(
+-          displayName: 'Test Broker',
++          displayName: 'Test Agent',
+           email: '',
+           phone: '',
+           approvalStatus: 'approved',
+diff --git a/apps/flutter_app/test/agreement_approvals_test.dart b/apps/flutter_app/test/agreement_approvals_test.dart
+index 577bc43..654d1a1 100644
+--- a/apps/flutter_app/test/agreement_approvals_test.dart
++++ b/apps/flutter_app/test/agreement_approvals_test.dart
+@@ -304,7 +304,7 @@ void main() {
+     },
+   );
+   testWidgets(
+-    'broker status list reflects actual replies and keeps incomplete review blocked',
++    'property agent status list reflects actual replies and keeps incomplete review blocked',
+     (tester) async {
+       final repository = TestBrokerApprovals();
+       addTearDown(repository.controller.close);
+diff --git a/apps/flutter_app/test/agreement_draft_repository_test.dart b/apps/flutter_app/test/agreement_draft_repository_test.dart
+index 93d4d6c..f3ddcdd 100644
+--- a/apps/flutter_app/test/agreement_draft_repository_test.dart
++++ b/apps/flutter_app/test/agreement_draft_repository_test.dart
+@@ -179,7 +179,7 @@ void main() {
+     expect(store.record!['participantUids'], ['broker', 'owner-user']);
+   });
+   test(
+-    'sent agreements and another brokers records cannot be edited or loaded',
++    'sent agreements and another property agents records cannot be edited or loaded',
+     () async {
+       for (final record in [
+         {...sampleDraft().toMap(), 'brokerUid': 'broker', 'status': 'signed'},
+diff --git a/apps/flutter_app/test/agreement_progress_test.dart b/apps/flutter_app/test/agreement_progress_test.dart
+index 497861a..6b576d2 100644
+--- a/apps/flutter_app/test/agreement_progress_test.dart
++++ b/apps/flutter_app/test/agreement_progress_test.dart
+@@ -101,7 +101,7 @@ void main() {
+   });
+ 
+   test(
+-    'changed sessions cannot save or read another broker progress',
++    'changed sessions cannot save or read another property agent progress',
+     () async {
+       persistence.beforeWrite = () => uid = 'another-broker';
+       await expectLater(
+diff --git a/apps/flutter_app/test/broker_paper_dialog_test.dart b/apps/flutter_app/test/broker_paper_dialog_test.dart
+index 3a43407..0a179a7 100644
+--- a/apps/flutter_app/test/broker_paper_dialog_test.dart
++++ b/apps/flutter_app/test/broker_paper_dialog_test.dart
+@@ -39,7 +39,7 @@ class BundleRequests extends RequestsFake {
+ 
+ void main() {
+   testWidgets(
+-    'broker Add dialog really uploads both pages, views and deletes without sending a link',
++    'property agent Add dialog really uploads both pages, views and deletes without sending a link',
+     (tester) async {
+       tester.view.physicalSize = const Size(440, 956);
+       tester.view.devicePixelRatio = 1;
+diff --git a/apps/flutter_app/test/broker_records_test.dart b/apps/flutter_app/test/broker_records_test.dart
+index 6c275b6..a094f42 100644
+--- a/apps/flutter_app/test/broker_records_test.dart
++++ b/apps/flutter_app/test/broker_records_test.dart
+@@ -43,7 +43,7 @@ BrokerProperty property(String id) => BrokerProperty(
+ );
+ 
+ void main() {
+-  test('only explicitly addressed brokerage is a broker earning', () {
++  test('only explicitly addressed brokerage is a property agent earning', () {
+     expect(
+       BrokerPaymentSummary.belongsToBroker({
+         'participantUids': ['broker'],
+diff --git a/apps/flutter_app/test/broker_web_entry_test.dart b/apps/flutter_app/test/broker_web_entry_test.dart
+index 02f696e..bf27772 100644
+--- a/apps/flutter_app/test/broker_web_entry_test.dart
++++ b/apps/flutter_app/test/broker_web_entry_test.dart
+@@ -22,7 +22,7 @@ void main() {
+         ),
+       );
+       await tester.pumpAndSettle();
+-      expect(find.text('Brokers use the TrustKeyper app'), findsOneWidget);
++      expect(find.text('Property agents use the TrustKeyper app'), findsOneWidget);
+       await tester.tap(find.text('Get it on Google Play'));
+       await tester.pumpAndSettle();
+       expect(links.single.toString(), brokerPlayStoreUrl);
+diff --git a/apps/flutter_app/test/build44_design_test.dart b/apps/flutter_app/test/build44_design_test.dart
+index 2edad51..b516989 100644
+--- a/apps/flutter_app/test/build44_design_test.dart
++++ b/apps/flutter_app/test/build44_design_test.dart
+@@ -46,7 +46,7 @@ void main() {
+     });
+   }
+   for (final size in [const Size(440, 956), const Size(1440, 900)]) {
+-    testWidgets('broker web handoff at ${size.width}', (tester) async {
++    testWidgets('property agent web handoff at ${size.width}', (tester) async {
+       tester.view.physicalSize = size;
+       tester.view.devicePixelRatio = 1;
+       addTearDown(tester.view.resetPhysicalSize);
+diff --git a/apps/flutter_app/test/design_layout_test.dart b/apps/flutter_app/test/design_layout_test.dart
+index faa90aa..469fff4 100644
+--- a/apps/flutter_app/test/design_layout_test.dart
++++ b/apps/flutter_app/test/design_layout_test.dart
+@@ -142,7 +142,7 @@ void main() {
+             widget.properties.label == label &&
+             widget.properties.selected == true,
+       );
+-      expect(selectedRole('Broker'), findsOneWidget);
++      expect(selectedRole('Agent'), findsOneWidget);
+       expect(
+         tester.getTopLeft(find.widgetWithText(FilledButton, 'Continue')).dy,
+         greaterThan(800),
+@@ -150,7 +150,7 @@ void main() {
+       await tester.tap(find.text('Property owner'));
+       await tester.pumpAndSettle();
+       expect(selectedRole('Property owner'), findsOneWidget);
+-      expect(selectedRole('Broker'), findsNothing);
++      expect(selectedRole('Agent'), findsNothing);
+       await tester.tap(find.text('Tenant'));
+       await tester.pumpAndSettle();
+       expect(selectedRole('Tenant'), findsOneWidget);
+@@ -158,7 +158,7 @@ void main() {
+     },
+   );
+ 
+-  testWidgets('broker choices navigate to separate entry points', (
++  testWidgets('property agent choices navigate to separate entry points', (
+     tester,
+   ) async {
+     final router = GoRouter(
+@@ -202,7 +202,7 @@ void main() {
+ 
+   for (final width in [440.0, 363.0, 320.0]) {
+     testWidgets(
+-      'broker navigation keeps complete labels on one line at ${width.toInt()}px',
++      'property agent navigation keeps complete labels on one line at ${width.toInt()}px',
+       (tester) async {
+         tester.view.physicalSize = Size(width, 800);
+         tester.view.devicePixelRatio = 1;
+diff --git a/apps/flutter_app/test/document_request_test.dart b/apps/flutter_app/test/document_request_test.dart
+index 474b729..9a6b3a0 100644
+--- a/apps/flutter_app/test/document_request_test.dart
++++ b/apps/flutter_app/test/document_request_test.dart
+@@ -29,7 +29,7 @@ DocumentRequestInfo information({
+   'partyId': 'owner-1',
+   'phone': '+911111111111',
+   'partyName': 'Test Owner',
+-  'brokerName': 'Test Broker',
++  'brokerName': 'Test Agent',
+   'address': 'TEST ONLY Property 101',
+   'role': 'owner',
+   'version': 1,
+@@ -340,7 +340,7 @@ void main() {
+     },
+   );
+   testWidgets(
+-    'broker shows three paper rows; canceled share creates nothing; copying is never marked sent',
++    'property agent shows three paper rows; canceled share creates nothing; copying is never marked sent',
+     (tester) async {
+       final fake = RequestsFake();
+       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+diff --git a/apps/flutter_app/test/experience_routes_test.dart b/apps/flutter_app/test/experience_routes_test.dart
+index 34e3d0a..a3ec95f 100644
+--- a/apps/flutter_app/test/experience_routes_test.dart
++++ b/apps/flutter_app/test/experience_routes_test.dart
+@@ -50,7 +50,7 @@ void main() {
+       );
+       await tester.pumpAndSettle();
+       expect(find.byType(GuidedJourneyScreen), findsNothing);
+-      expect(find.text('Broker move-out'), findsOneWidget);
++      expect(find.text('Agent move-out'), findsOneWidget);
+       await tester.tap(find.text('Tenant move-out'));
+       await tester.pumpAndSettle();
+       expect(find.text('Actual /tenant/move-out'), findsOneWidget);
+diff --git a/apps/flutter_app/test/mobile_platform_parity_test.dart b/apps/flutter_app/test/mobile_platform_parity_test.dart
+index 46cc017..96dcd91 100644
+--- a/apps/flutter_app/test/mobile_platform_parity_test.dart
++++ b/apps/flutter_app/test/mobile_platform_parity_test.dart
+@@ -6,7 +6,7 @@ void main() {
+   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+     for (final role in ['owner', 'tenant']) {
+       testWidgets(
+-        '$platform $role uses the shared broker document flow',
++        '$platform $role uses the shared property agent document flow',
+         (tester) async {
+           tester.view.physicalSize = const Size(390, 844);
+           tester.view.devicePixelRatio = 1;
+diff --git a/apps/flutter_app/test/move_out_test.dart b/apps/flutter_app/test/move_out_test.dart
+index 4fb9d13..cc33304 100644
+--- a/apps/flutter_app/test/move_out_test.dart
++++ b/apps/flutter_app/test/move_out_test.dart
+@@ -169,7 +169,7 @@ void main() {
+     },
+   );
+   testWidgets(
+-    'tenant key code requires explicit count confirmation; wrong broker code never completes',
++    'tenant key code requires explicit count confirmation; wrong property agent code never completes',
+     (tester) async {
+       final fixture = OfflineMoveOutFixture(role: 'tenant');
+       await open(tester, fixture, page: 'keys');
+diff --git a/apps/flutter_app/test/owner_homes_test.dart b/apps/flutter_app/test/owner_homes_test.dart
+new file mode 100644
+index 0000000..b67451b
+--- /dev/null
++++ b/apps/flutter_app/test/owner_homes_test.dart
+@@ -0,0 +1,110 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:trustkeyper/src/core/testing/owner_homes_fixture.dart';
++import 'package:trustkeyper/src/core/testing/participant_fixture.dart';
++import 'package:trustkeyper/src/core/theme/app_theme.dart';
++import 'package:trustkeyper/src/features/auth/data/firebase_auth_service.dart';
++import 'package:trustkeyper/src/features/owner/presentation/owner_first.dart';
++import 'package:trustkeyper/src/features/owner/data/owner_homes.dart';
++import 'package:trustkeyper/src/features/participants/presentation/participant_workspace_screen.dart';
++
++
++void main() {
++  Future<void> open(WidgetTester tester, OfflineOwnerHomes homes, {int tab = 0, double width = 390}) async {
++    tester.view.physicalSize = Size(width, 6000);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.reset);
++    final fixture = OfflineParticipantFixture(empty: true);
++    await tester.pumpWidget(
++      MaterialApp(
++        theme: AppTheme.light,
++        home: ParticipantWorkspaceScreen(
++          repository: fixture,
++          role: 'owner',
++          identity: OfflineParticipantFixture.owner,
++          homes: homes,
++          initialTab: tab,
++          now: DateTime(2026, 10, 9),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++  }
++
++  for (final width in [320.0, 390.0, 1280.0]) {
++    testWidgets('owner sees vacant, occupied and this month at $width px', (tester) async {
++      await open(tester, OfflineOwnerHomes(), width: width);
++      expect(find.text('2 homes · 1 occupied · 1 vacant'), findsOneWidget);
++      expect(find.text('Occupied'), findsOneWidget);
++      expect(find.text('Vacant'), findsOneWidget);
++      expect(find.text('Received in October'), findsOneWidget);
++      expect(find.text('₹25,000'), findsOneWidget);
++      expect(find.textContaining('No linked records'), findsNothing);
++      expect(tester.takeException(), isNull);
++      await tester.tap(find.text('2 BHK · Sunrise Residency'));
++      await tester.pumpAndSettle();
++      expect(find.text('₹25,000 a month'), findsOneWidget);
++      expect(find.text('Confidential · only for you'), findsOneWidget);
++      expect(find.text('Part received'), findsOneWidget);
++      expect(find.text('Flat 402, Sunrise Residency, Kondapur, Hyderabad'), findsOneWidget);
++      expect(tester.takeException(), isNull);
++    });
++  }
++
++  testWidgets('money lists every month and says who marked it', (tester) async {
++    await open(tester, OfflineOwnerHomes(), tab: 2);
++    expect(find.text('September 2026'), findsOneWidget);
++    expect(find.text('With your agent'), findsOneWidget);
++    expect(find.textContaining('not a bank record'), findsOneWidget);
++  });
++
++  testWidgets('a vacant home shows no money received', (tester) async {
++    await open(tester, OfflineOwnerHomes('vacant'));
++    expect(find.textContaining('Received in'), findsNothing);
++    expect(find.text('₹42,000 a month expected'), findsOneWidget);
++  });
++
++  testWidgets('no homes, unfinished link, and a failed load that is tried again', (tester) async {
++    await open(tester, OfflineOwnerHomes('empty'));
++    expect(find.textContaining('No homes here yet'), findsOneWidget);
++    await tester.pumpWidget(const SizedBox());
++    await open(tester, OfflineOwnerHomes('waiting'));
++    expect(find.text('Green Villa · details not sent yet'), findsOneWidget);
++    await tester.pumpWidget(const SizedBox());
++    final homes = OfflineOwnerHomes('fail');
++    await open(tester, homes);
++    expect(find.textContaining('Could not load your homes'), findsOneWidget);
++    homes.kind = 'all';
++    await tester.tap(find.text('Try again'));
++    await tester.pumpAndSettle();
++    expect(find.text('Occupied'), findsOneWidget);
++  });
++
++  testWidgets('a person saved as an agent but has a home goes to the owner page', (tester) async {
++    for (final (kind, goes) in [('all', true), ('waiting', true), ('empty', false), ('fail', false)]) {
++      var owner = false;
++      await tester.pumpWidget(
++        MaterialApp(
++          key: ValueKey(kind),
++          home: OwnerFirst(homes: OfflineOwnerHomes(kind), onOwner: () => owner = true, child: const Text('agents page')),
++        ),
++      );
++      await tester.pump();
++      await tester.pump(const Duration(milliseconds: 100));
++      expect(owner, goes, reason: kind);
++      expect(find.text('agents page'), goes ? findsNothing : findsOneWidget);
++    }
++  });
++
++  test('unknown or missing values never break the page', () {
++    final home = OwnerHomes.fromJson({
++      'homes': [
++        {'id': 'x', 'state': 'new', 'months': [{'month': 'bad'}], 'details': null},
++      ],
++    }).homes.single;
++    expect(home.title, 'Your home');
++    expect(home.state, OwnerHomeState.vacant);
++    expect(OwnerHomes.fromJson(null).isEmpty, isTrue);
++    expect(FirebaseAuthService.ownerEntry, isFalse);
++  });
++}
+diff --git a/apps/flutter_app/test/repair_photos_test.dart b/apps/flutter_app/test/repair_photos_test.dart
+index 3f1dd48..4a764b8 100644
+--- a/apps/flutter_app/test/repair_photos_test.dart
++++ b/apps/flutter_app/test/repair_photos_test.dart
+@@ -51,7 +51,7 @@ Future<void> pickPhoto(WidgetTester tester) async {
+ 
+ void main() {
+   testWidgets(
+-    'repair photo preview explains report sending, not document delivery to a broker',
++    'repair photo preview explains report sending, not document delivery to a property agent',
+     (tester) async {
+       await tester.pumpWidget(
+         MaterialApp(
+@@ -70,7 +70,7 @@ void main() {
+       );
+       expect(find.text('Review selected photo'), findsOneWidget);
+       expect(find.textContaining('press Send on the report'), findsOneWidget);
+-      expect(find.textContaining('Send to broker'), findsNothing);
++      expect(find.textContaining('Send to agent'), findsNothing);
+       await tester.tap(find.text('Close'));
+       await tester.pumpAndSettle();
+       expect(find.textContaining('Selected · Not sent'), findsNothing);
+diff --git a/apps/flutter_app/test/repair_workflow_test.dart b/apps/flutter_app/test/repair_workflow_test.dart
+index 4b0a3f5..8eb1a86 100644
+--- a/apps/flutter_app/test/repair_workflow_test.dart
++++ b/apps/flutter_app/test/repair_workflow_test.dart
+@@ -177,7 +177,7 @@ void main() {
+       await tester.tap(find.text('Add another role'));
+       await tester.pumpAndSettle();
+       expect(
+-        find.text('This does not link new homes or approve a broker.'),
++        find.text('This does not link new homes or approve a property agent.'),
+         findsOneWidget,
+       );
+       await tester.tap(find.text('Tenant'));
+diff --git a/apps/flutter_app/test/tenancy_test.dart b/apps/flutter_app/test/tenancy_test.dart
+index eb8c126..df4929d 100644
+--- a/apps/flutter_app/test/tenancy_test.dart
++++ b/apps/flutter_app/test/tenancy_test.dart
+@@ -165,7 +165,7 @@ void main() {
+   );
+ 
+   testWidgets(
+-    'broker edits key counts and wrong code cannot finish even the isolated offline fixture',
++    'property agent edits key counts and wrong code cannot finish even the isolated offline fixture',
+     (tester) async {
+       final fixture = OfflineTenancyFixture(ready: true);
+       await open(tester, fixture, page: 'keys');
+@@ -338,7 +338,7 @@ void main() {
+   );
+ 
+   testWidgets(
+-    'broker follow-up needs a conversation and saves notes without recording money',
++    'property agent follow-up needs a conversation and saves notes without recording money',
+     (tester) async {
+       final fixture = OfflineTenancyFixture(ready: true, active: true);
+       fixture.data['today'] = '2026-11-08';
+@@ -362,7 +362,7 @@ void main() {
+   );
+ 
+   testWidgets(
+-    'broker extension requires owner informed and owner screen remains calm',
++    'property agent extension requires owner informed and owner screen remains calm',
+     (tester) async {
+       final fixture = OfflineTenancyFixture(ready: true, active: true);
+       fixture.data['today'] = '2026-11-08';
+diff --git a/apps/flutter_app/test/widget_test.dart b/apps/flutter_app/test/widget_test.dart
+index a67b84d..f579ea8 100644
+--- a/apps/flutter_app/test/widget_test.dart
++++ b/apps/flutter_app/test/widget_test.dart
+@@ -217,7 +217,7 @@ void main() {
+     expect(find.textContaining('No money moves'), findsOneWidget);
+   });
+ 
+-  test('broker greeting always comes from the persisted profile name', () {
++  test('property agent greeting always comes from the persisted profile name', () {
+     const profile = BrokerProfile(
+       displayName: 'Ajay Bhatnagar',
+       email: 'ajay@trustkeyper.com',
+@@ -252,7 +252,7 @@ void main() {
+     expect(find.text('Preview all approved journeys'), findsNothing);
+   });
+ 
+-  testWidgets('first-time broker sees their real name and empty data', (
++  testWidgets('first-time property agent sees their real name and empty data', (
+     tester,
+   ) async {
+     final repository = _FakeBrokerRepository();
+@@ -382,10 +382,10 @@ void main() {
+     );
+     await tester.pumpAndSettle();
+ 
+-    expect(find.text('1 broker approvals'), findsOneWidget);
++    expect(find.text('1 agent approvals'), findsOneWidget);
+     expect(find.textContaining('Rahul'), findsNothing);
+ 
+-    await tester.tap(find.text('Brokers'));
++    await tester.tap(find.text('Agents'));
+     await tester.pumpAndSettle();
+     expect(find.text('Ajay Bhatnagar'), findsOneWidget);
+     expect(find.text('Priya Sharma'), findsNothing);
