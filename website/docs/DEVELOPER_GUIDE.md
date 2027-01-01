@@ -176,7 +176,7 @@ cd website/site && python3 build.py
 ```
 Host `site/dist/` and add the rewrite from `api/firebase.hosting.example.json` so `/api/**` goes to the Cloud Run service `tk-web-api`. With Firebase Hosting, create a second hosting site (e.g. `trustkeyper-web`), point trustkeyper.com at it, and use a hosting target so the app's hosting entry is untouched.
 
-The live site is `trustkeyper-website` (project `trustkeyper`) and also holds `/visits/`, a separate Flutter build. Never publish `dist/` on its own: keep `/visits/` and the live hosting settings (see `docs/live-visit-release.md`).
+The live site is `trustkeyper-website` (project `trustkeyper`). It holds `/visits/`, `/admin/` and a newer enquiry form that are not in this folder, and its agent and builder pages say "Coming soon". **Never publish `dist/` as a full replacement.** Copy the live version, keep its settings, and change only the files written by `site/patch_live.py` (see `docs/live-visit-release.md`).
 
 **When the property agent app reaches a store:** put its link in `agentApp` in `site.config.json`, rebuild and publish. `/get-app` changes from a 404 to the store; no page needs editing.
 

@@ -50,12 +50,7 @@
 <p class="tkl-sub">Choose your phone.</p>
 <ul class="tkl-list" id="tkl-stores">{{appStoreLinks}}</ul>
 </section>
-<script>
-  // On a phone, go straight to its own store.
-  var ua = navigator.userAgent, os = /android/i.test(ua) ? 'android' : /iphone|ipad|ipod/i.test(ua) ? 'ios' : '';
-  var store = os && document.querySelector('[data-store="' + os + '"]');
-  if (store) location.replace(store.href);
-</script>
+<script src="/get-app.js" defer=""></script>
 {{> footer}}
 </main>
 </div>

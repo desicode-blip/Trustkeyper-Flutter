@@ -2163,7 +2163,7 @@ Behaviour
 - "Build notes" at the bottom opens the office portal through `/build-notes` (noindex). The name only hides it; the portal's own login protects it.
 - The "Register" buttons on the property agents page are unchanged.
 
-Publishing: the live site also holds `/visits/` (a separate Flutter build). Keep it. See `docs/live-visit-release.md`.
+Publishing: the live site has pages this folder lacks (`/visits/`, `/admin/`, a newer enquiry form; the agent and builder pages show "Coming soon"). Never publish `dist/`. Copy the live version and change only the files that `website/site/patch_live.py` writes.
 
 Files: `website/site/build.py`, `site.config.json`, `src/login/`, `src/get-app/`, `src/build-notes/`, `src/404.html`, `src/login.css`, header links in every page.
 
