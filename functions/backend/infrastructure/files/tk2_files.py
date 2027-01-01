@@ -59,7 +59,7 @@ def createTk2FileFinalizer(_arg21=UNDEFINED, *_extra):
             call(
                 get(
                     Regex(
-                        "^tk2\\/(visits|deals)\\/([A-Za-z0-9_-]{1,128})\\/([A-Za-z0-9_-]{1,64}\\.[A-Za-z0-9]{1,16})$",
+                        "^tk2\\/(visits|deals|owners)\\/([A-Za-z0-9_-]{1,128})\\/([A-Za-z0-9_-]{1,64}\\.[A-Za-z0-9]{1,16})$",
                         "",
                     ),
                     "exec",
@@ -76,12 +76,16 @@ def createTk2FileFinalizer(_arg21=UNDEFINED, *_extra):
         kind = get(_v25, 1)
         id = get(_v25, 2)
         visit = binary("===", kind, "visits")
+        # Papers a house owner sends from their sign-up link: only that owner adds them.
+        owner = binary("===", kind, "owners")
         record = await resolve(
             call(
                 getRecord,
                 (
                     ("tk2Visits/" + string(id) + "")
                     if truth(visit)
+                    else ("tk2Invites/" + string(id) + "")
+                    if truth(owner)
                     else ("tk2Deals/" + string(id) + "")
                 ),
             )
@@ -95,6 +99,8 @@ def createTk2FileFinalizer(_arg21=UNDEFINED, *_extra):
                     (
                         binary("===", get(record, "brokerUid", False), uid)
                         if truth(visit)
+                        else binary("===", get(record, "ownerUid", False), uid)
+                        if truth(owner)
                         else call(
                             get(
                                 array(
@@ -148,7 +154,7 @@ def createTk2FileFinalizer(_arg21=UNDEFINED, *_extra):
         )
         video = (
             call(get(Regex("^video\\/[A-Za-z0-9.+-]+$", ""), "test", False), type)
-            if truth(_v28 := unary("!", visit))
+            if truth(_v28 := binary("===", kind, "deals"))
             else _v28
         )
         if truth(

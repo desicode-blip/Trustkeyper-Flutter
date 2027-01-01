@@ -291,7 +291,11 @@ class Tk2Cloud {
   /// A document already read into memory (ID proof picked on the web).
   static Future<String> uploadDealBytes(String dealId, Uint8List bytes) => _put('tk2/deals/$dealId/${_name()}', bytes, null, private: true);
 
-  static bool isPrivateFile(String path) => on && RegExp(r'^tk2/(deals|visits)/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$').hasMatch(path);
+  /// A paper the house owner sends from the sign-up link; only that owner and
+  /// the broker of the invite can open it.
+  static Future<String> uploadOwnerPaper(String inviteId, Uint8List bytes) => _put('tk2/owners/$inviteId/${_name()}', bytes, null, private: true);
+
+  static bool isPrivateFile(String path) => on && RegExp(r'^tk2/(deals|visits|owners)/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$').hasMatch(path);
 
   static Future<Uint8List> readPrivateFile(String path, {int maxBytes = 10 * 1024 * 1024}) async {
     if (!isPrivateFile(path)) throw ArgumentError('Invalid TK2 file path');

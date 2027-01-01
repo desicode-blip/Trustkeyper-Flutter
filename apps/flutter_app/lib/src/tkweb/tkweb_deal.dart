@@ -45,18 +45,20 @@ class TkwDeal extends StatelessWidget {
     // there (now, or earlier when they added the house) completes this step.
     final a = TkwSession.instance.owner(d.listingId);
     final before = a['docsSentAt'];
-    final early = a['docsSent'] == true && !d.docsSent(DealRole.owner);
+    // On the server only files that really arrived count as sent.
+    final saved = d.docsSent(DealRole.owner) ? const <String, String>{} : await Tk2Store.instance.sync?.ownerPapers(d.listingId) ?? const <String, String>{};
+    final early = !d.docsSent(DealRole.owner) && (Tk2Cloud.on ? saved.isNotEmpty : a['docsSent'] == true);
     if (!early) {
       await nav.push(
         MaterialPageRoute<void>(
-          builder: (_) => TkwOwnerDocs(houseId: d.listingId, brokerName: d.brokerName),
+          builder: (_) => TkwOwnerDocs(houseId: d.listingId, brokerName: d.brokerName, dealId: d.id),
         ),
       );
     }
     if (!early && a['docsSentAt'] == before) return;
     d.o.addAll({
       'docsAt': DateTime.now().millisecondsSinceEpoch,
-      'docs': {'Aadhaar card': 'Received', 'Bank details for the rent': 'Received', if (a['oldAgreement'] == true) 'Old rent agreement': 'Received'},
+      'docs': early && saved.isNotEmpty ? saved : Map<String, dynamic>.from(a['docs'] as Map? ?? const {}),
     });
     await Tk2Store.instance.saveDeal(d, DealRole.owner);
     if (early && context.mounted) {

@@ -350,3 +350,34 @@ test('push tokens and scheduled jobs have no direct client access', async () => 
     }
   }
 });
+
+test('owner papers: only the owner who claimed the link adds them; only that owner and the broker of the link read them', async () => {
+  const invite = 'tk2Invites/papers';
+  const owner = db('owner', emailProof);
+  const file = 'tk2/owners/papers/aadhaar.pdf';
+  const pdf = new Uint8Array([37, 80, 68, 70, 45]);
+  const send = (storage, path, contentType = 'application/pdf') => uploadBytes(ref(storage, path), pdf, { contentType });
+  const ownerStorage = context('owner', emailProof).storage();
+  await assertSucceeds(setDoc(doc(db('broker'), invite), { brokerUid: 'broker', houseName: 'Flat 402', recipient: ownerEmail }));
+  await assertFails(send(ownerStorage, `tk2Uploads/owner/${file}`));
+  await assertSucceeds(updateDoc(doc(owner, invite), { ownerUid: 'owner' }));
+  await assertFails(send(ownerStorage, file));
+  await assertFails(send(ownerStorage, `tk2Uploads/owner/${file}`, 'video/mp4'));
+  for (const uid of ['broker', 'stranger']) await assertFails(send(context(uid).storage(), `tk2Uploads/${uid}/${file}`));
+  await assertSucceeds(send(ownerStorage, `tk2Uploads/owner/${file}`));
+  await assertFails(getBytes(ref(ownerStorage, `tk2Uploads/owner/${file}`)));
+  const app = initializeApp({ projectId, storageBucket: projectId }, 'tk2-owner-papers');
+  try {
+    const finalize = createTk2FileFinalizer({ getRecord: async () => ({ brokerUid: 'broker', ownerUid: 'owner' }), bucket: getStorage(app).bucket() });
+    await assertFails(finalize({ uid: 'broker' }, file));
+    await assertSucceeds(finalize({ uid: 'owner' }, file));
+  } finally {
+    await deleteApp(app);
+  }
+  for (const uid of ['owner', 'broker']) await assertSucceeds(getBytes(ref(context(uid).storage(), file)));
+  for (const uid of [null, 'stranger', 'other']) await assertFails(getBytes(ref(context(uid).storage(), file)));
+  await assertSucceeds(updateDoc(doc(owner, invite), { papers: { 'Aadhaar front': file }, papersAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(owner, invite), { papers: 'none' }));
+  await assertFails(updateDoc(doc(owner, invite), { brokerUid: 'other' }));
+  await assertFails(updateDoc(doc(db('stranger', emailProof), invite), { papers: {} }));
+});

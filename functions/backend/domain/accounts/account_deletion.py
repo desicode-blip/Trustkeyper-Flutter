@@ -237,6 +237,7 @@ class AccountDeletion:
 
         async def invite(key, _):
             await files.delete(f"tk2/ownerPhotos/{key}/")
+            await files.delete(f"tk2/owners/{key}/")
             await store.erase("tk2Invites/" + key)
 
         async def drop(key, _):

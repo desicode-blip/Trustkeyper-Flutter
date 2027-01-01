@@ -6,6 +6,8 @@ import '../core/theme/app_colors.dart';
 import '../core/widgets/primary_button.dart';
 import '../features/broker/data/property_onboarding.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
+import 'tk2_deal_screens.dart' show saveTk2PrivateFile;
+import 'tk2_manage_screens.dart' show Tk2ConfidentialPanel;
 import 'tk2_store.dart';
 
 /// The house a broker asked its owner to add ("Send link to owner").
@@ -13,7 +15,8 @@ import 'tk2_store.dart';
 /// Property onboarding only (Aman, 9 Dec 2026): owner, property, rent and keys.
 /// Aadhaar, bank details, old agreements, the agreement and signing belong to
 /// rent agreement preparation, later, when a tenant blocks the house. They are
-/// never shown or asked here.
+/// never asked here. An owner may still send them early from their link; then
+/// they wait in their own confidential panel (1 Jan 2027).
 class Tk2OwnerSetupScreen extends StatelessWidget {
   const Tk2OwnerSetupScreen({required this.store, required this.id, super.key});
   final Tk2Store store;
@@ -178,6 +181,7 @@ class _Body extends StatelessWidget {
           child: Text('What the owner adds', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.heading)),
         ),
         OnbCard(child: Column(children: _sections())),
+        if (got && store.sync != null) _EarlyPapers(store: store, listingId: h.id),
         const SizedBox(height: 14),
         const OnbBanner(
           'Aadhaar, bank details and any old rent agreement are asked later, only when a tenant blocks the house and the rent agreement is made.',
@@ -196,4 +200,45 @@ class _Body extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Papers the owner already sent from the sign-up link. Nothing when there are none.
+class _EarlyPapers extends StatefulWidget {
+  const _EarlyPapers({required this.store, required this.listingId});
+  final Tk2Store store;
+  final String listingId;
+
+  @override
+  State<_EarlyPapers> createState() => _EarlyPapersState();
+}
+
+class _EarlyPapersState extends State<_EarlyPapers> {
+  late final papers = widget.store.sync!.ownerPapers(widget.listingId);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, String>>(
+    future: papers,
+    builder: (context, found) {
+      final rows = found.data ?? const <String, String>{};
+      if (rows.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Tk2ConfidentialPanel(
+          children: [
+            for (final e in rows.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: OnbRow(
+                  icon: Icons.description_outlined,
+                  title: e.key,
+                  subtitle: 'Tap to save',
+                  tone: 'ok',
+                  onTap: () => saveTk2PrivateFile(context, e.value),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }

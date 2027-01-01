@@ -277,6 +277,22 @@ service firebase.storage {
       allow read, update, delete: if false;
     }
 
+    // Papers a house owner sends from the sign-up link (#i-): only the owner
+    // who claimed the invite adds them; that owner and the broker read them.
+    match /tk2Uploads/{uid}/tk2/owners/{inviteId}/{file} {
+      allow create: if signedIn() && request.auth.uid == uid && isAllowedDocument()
+        && firestore.get(/databases/(default)/documents/tk2Invites/$(inviteId)).data.get('ownerUid', '') == uid;
+      allow read, update, delete: if false;
+    }
+
+    match /tk2/owners/{inviteId}/{file} {
+      function invite() {
+        return firestore.get(/databases/(default)/documents/tk2Invites/$(inviteId)).data;
+      }
+      allow get: if signedIn() && request.auth.uid in [invite().brokerUid, invite().get('ownerUid', '')];
+      allow list, write: if false;
+    }
+
     // Gate pass: the broker and the tenant of that visit can read it.
     match /tk2/visits/{visitId}/{file} {
       allow read: if signedIn() && request.auth.uid in [tk2Visit(visitId).brokerUid, tk2Visit(visitId).customerUid];

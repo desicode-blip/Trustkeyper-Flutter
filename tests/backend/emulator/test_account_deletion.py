@@ -50,7 +50,7 @@ async def test_a_synthetic_broker_is_deleted_from_every_service():
     # tk2Brokers/{uid} itself is deliberately missing: its subcollection must still go.
     bucket = storage.Client(PROJECT, AnonymousCredentials(), client_options={
         "api_endpoint": "http://" + os.environ["FIREBASE_STORAGE_EMULATOR_HOST"]}).bucket(BUCKET)
-    gone = [f"tk2/listings/{key}/1", f"users/{uid}/documents/onboarding/selfie", f"tk2/ownerPhotos/{key}/1"]
+    gone = [f"tk2/listings/{key}/1", f"users/{uid}/documents/onboarding/selfie", f"tk2/ownerPhotos/{key}/1", f"tk2/owners/{key}/1"]
     stays = [f"tk2/listings/o{key}/1", f"users/{uid}/documents/drafts/{key}/revisions/1/p", f"agreements/{key}/final.pdf"]
     for name in gone + stays:
         bucket.blob(name).upload_from_string(b"synthetic", content_type="image/png")
