@@ -2299,3 +2299,12 @@ Asked by Aman: "Add house", "+ Add" and "Add a managed house" all did the same j
 - The repeated "My Properties" heading and its long text are gone; the count is on the switch. The empty page is one card with three short lines and icons (`_NoManagedHouses`).
 - Managed house cards are white; before, their own shadow made them look grey. The switch uses the app's blue, on both tabs. "Properties" stays on one line on small phones with large letters.
 - No data, server or payment change. Test: `test/tk2/tk2_manage_test.dart`.
+
+## Change 128 – A calmer, correct notice when tenants can't book visits yet
+Date: 2027-01-01 · Branch: `claude/project-thread-v8pvab`, not on staging yet
+
+Aman met "Tenants can't book visits yet" on every share and read it as an error.
+
+- It now opens with "You can send this home now", says what is missing, and shows once after each app start, and again if the reason changes. The older visit link, which can't be made without a checked bank, still stops every time.
+- A broker waiting for approval with only a UPI ID was never told that a bank account is needed too. Now told, with "Add bank".
+- Unchanged: the server lets tenants book only after `approvalStatus` is `approved` and Razorpay has checked the bank, also for a free visit.
