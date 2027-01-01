@@ -448,8 +448,11 @@ class LoginScreen extends StatefulWidget {
     this.authService,
     this.emailOtpEnabled = AuthCapabilities.emailOtpEnabled,
     this.onBack,
+    this.ownerEntry = false,
   });
 
+  /// Opened from the homeowner button. A saved login goes straight through.
+  final bool ownerEntry;
   final FirebaseAuthService? authService;
   final bool emailOtpEnabled;
 
@@ -470,6 +473,29 @@ class _LoginScreenState extends State<LoginScreen> {
 
   FirebaseAuthService get auth =>
       widget.authService ?? FirebaseAuthService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.ownerEntry) _enterAsOwner();
+  }
+
+  @override
+  void didUpdateWidget(LoginScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.ownerEntry && !oldWidget.ownerEntry) _enterAsOwner();
+  }
+
+  Future<void> _enterAsOwner() async {
+    FirebaseAuthService.ownerEntry = true;
+    try {
+      if (await auth.restoredUser() == null || !mounted || sending) return;
+      final route = await auth.landingRoute();
+      if (mounted && !sending) context.go(route);
+    } catch (_) {
+      // They can log in on this page as usual.
+    }
+  }
 
   @override
   void dispose() {
@@ -1330,16 +1356,31 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 enum UserRole { broker, owner, tenant }
 
 class RoleSelectionScreen extends StatefulWidget {
-  const RoleSelectionScreen({super.key});
+  const RoleSelectionScreen({this.authService, super.key});
+  final FirebaseAuthService? authService;
 
   @override
   State<RoleSelectionScreen> createState() => _RoleSelectionScreenState();
 }
 
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
-  UserRole selectedRole = UserRole.broker;
+  // Nothing picked for them: people used to tap past this as agents.
+  UserRole? selectedRole;
   bool saving = false;
   String? errorMessage;
+
+  FirebaseAuthService get auth => widget.authService ?? FirebaseAuthService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    // The homeowner button already answered this question.
+    if (FirebaseAuthService.ownerEntry) {
+      selectedRole = UserRole.owner;
+      saving = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _continue());
+    }
+  }
 
   Future<void> _continue() async {
     setState(() {
@@ -1347,9 +1388,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       errorMessage = null;
     });
     try {
-      final route = await FirebaseAuthService.instance.createProfile(
-        selectedRole.name,
-      );
+      final route = await auth.createProfile(selectedRole!.name);
       if (mounted) context.go(route);
     } on FirebaseAuthFailure catch (error) {
       if (mounted) {
@@ -1385,7 +1424,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         ],
         PrimaryButton(
           label: saving ? 'Setting up…' : 'Continue',
-          onPressed: saving ? null : _continue,
+          onPressed: saving || selectedRole == null ? null : _continue,
         ),
         const SizedBox(height: 8),
         TextButton(

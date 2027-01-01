@@ -142,7 +142,9 @@ void main() {
             widget.properties.label == label &&
             widget.properties.selected == true,
       );
-      expect(selectedRole('Property agent'), findsOneWidget);
+      // Nothing is picked for them, so nobody becomes an agent by mistake.
+      expect(selectedRole('Property agent'), findsNothing);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue')).onPressed, isNull);
       expect(
         tester.getTopLeft(find.widgetWithText(FilledButton, 'Continue')).dy,
         greaterThan(800),

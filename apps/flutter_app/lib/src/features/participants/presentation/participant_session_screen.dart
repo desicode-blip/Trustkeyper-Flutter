@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../auth/data/firebase_auth_service.dart';
+import '../../owner/data/owner_homes.dart';
 import '../data/participant_repository.dart';
 import '../data/participant_workspace.dart';
 import 'participant_workspace_screen.dart';
@@ -33,6 +34,7 @@ class _ParticipantSessionScreenState extends State<ParticipantSessionScreen> {
   ParticipantIssueWriter? writer;
   TenantSetupGateway? tenantSetup;
   AccountGateway? accountGateway;
+  OwnerHomesGateway? ownerHomes;
   StreamSubscription<User?>? users;
   int generation = 0;
   @override
@@ -48,10 +50,12 @@ class _ParticipantSessionScreenState extends State<ParticipantSessionScreen> {
     writer = null;
     tenantSetup = null;
     accountGateway = null;
+    ownerHomes = null;
     identity = const ParticipantIdentity();
     repository = widget.repository ?? SessionParticipantRepository.firebase();
     if (widget.repository != null) return;
     accountGateway = FirebaseAccountGateway();
+    if (widget.role == 'owner') ownerHomes = FirebaseOwnerHomesGateway();
     if (widget.role == 'tenant') {
       tenantSetup = FirebaseTenantSetupGateway();
     }
@@ -110,6 +114,7 @@ class _ParticipantSessionScreenState extends State<ParticipantSessionScreen> {
           ? writer as IssuePhotoReader
           : null,
       tenantSetup: setup,
+      homes: identity.uid.isEmpty ? null : ownerHomes,
       accountGateway: identity.uid.isEmpty ? null : accountGateway,
       onAccountSignedOut: () => context.go('/login'),
       onSwitchRole: identity.uid.isEmpty

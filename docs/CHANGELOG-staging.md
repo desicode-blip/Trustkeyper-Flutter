@@ -2366,3 +2366,19 @@ Asked by Aman after filling the owner link on a phone.
 - The check before sharing happens once, for a house that came from an owner (`Tk2Listing.fromOwner`, `reviewed`). After that, and for every other house, it is just "Share".
 - Release needs: functions `tk2OwnerHouseAlert` and `tk2SendReminders`, an Apple push key in Firebase (missing in both projects), the owner web page, and a new phone build. No rules change.
 - Tests: `test/tk2/tk2_owner_share_test.dart`, `tests/backend/unit/test_reminders.py`. App 719 pass, 31 known picture failures on Linux; backend 1067 pass. Real push and a real phone not tried.
+
+## Change 133 – The owner's page: homes, vacant or occupied, and rent received
+Date: 2027-01-01 · Branch: `claude/project-thread-ezj1cx`, on top of Change 131 (36a8a8f). Not on staging
+
+Asked by Aman: a homeowner who logs in from the website landed on the property agents' page. They should see their own page with their homes, the details they entered, vacant or occupied, and the money received.
+
+- New read-only function `readOwnerHomes`. An owner is matched by the login that opened the agent's link, or by the verified phone or email the agent saved. Agent notes, fees and the tenant's number never leave the server.
+- Owner page (existing owner tabs and cards): Home shows this month's rent and every home; Money shows each home month by month; a home opens its details, keys and documents, and the agent to call. Loading, empty, unfinished link and failed states.
+- Rent is what the agent marked, and the page says so. If the agent collects the rent, only money marked as sent on counts as received.
+- `/login?as=owner` leads to the owner page, adds the owner role and skips "Who are you?". A saved login goes straight through.
+- "Who are you?" has nothing picked in advance. Before, "Property agent" was, so owners became agents.
+- On the web, a person who is not an approved agent but has a home goes to `/owner` instead of "You are not authorised".
+- `/experiences` (internal list) no longer opens in the released web app.
+- Later: photos of the house at move-in, as part of onboarding.
+- Release: `docs/owner-page-release.md`.
+- Tests: `test/owner_homes_test.dart`, `tests/backend/unit/test_owner_homes.py`.

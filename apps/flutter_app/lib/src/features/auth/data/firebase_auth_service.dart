@@ -98,6 +98,12 @@ class FirebaseAuthService {
   int _profileEmailRequestId = 0;
 
   User? get currentUser => _auth.currentUser;
+
+  /// Came in through the homeowner button: this login leads to the owner page.
+  static bool ownerEntry = false;
+
+  /// The saved login, once the browser has read it back.
+  Future<User?> restoredUser() async => _auth.currentUser ?? await _auth.authStateChanges().first;
   String? get pendingName => _pendingName;
   String? get pendingEmail => _pendingEmail;
 
@@ -718,6 +724,7 @@ class FirebaseAuthService {
 
   Future<void> signOut() async {
     _emailRequestId++;
+    ownerEntry = false;
     _pendingName = null;
     _pendingEmail = null;
     _emailChallengeId = null;
@@ -834,13 +841,28 @@ class FirebaseAuthService {
     }
     if (data['paused'] == true) return '/account-paused';
     final roles = List<String>.from(data['roles'] as List? ?? const []);
-    if (roles.contains('admin')) return '/admin';
+    if (roles.contains('admin') && !ownerEntry) return '/admin';
     // Brokers add their phone in the onboarding. Owners and tenants are found
     // by it, so they add it now.
     if (!roles.contains('broker') &&
+        !roles.contains('admin') &&
         _auth.currentUser?.emailVerified == true &&
         _auth.currentUser?.phoneNumber == null) {
       return '/profile-setup?phone=1';
+    }
+    if (ownerEntry) {
+      if (!roles.contains('owner') && !roles.contains('admin')) {
+        try {
+          await _functions.httpsCallable('addAccountRole').call({'role': 'owner'});
+        } catch (_) {
+          // The page opens anyway; the role is added at the next login.
+        }
+      }
+      return '/owner';
+    }
+    // On the web an agent who is not approved has no page to work in.
+    if (kIsWeb && roles.contains('owner') && !roles.contains('tenant') && data['approvalStatus'] != 'approved') {
+      return '/owner';
     }
     if (roles
             .where((role) => ['broker', 'owner', 'tenant'].contains(role))

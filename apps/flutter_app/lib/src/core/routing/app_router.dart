@@ -79,6 +79,7 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/login',
       builder: (context, state) => LoginScreen(
+        ownerEntry: state.uri.queryParameters['as'] == 'owner',
         // Back arrow only when the user arrived from the welcome carousel.
         onBack: state.uri.queryParameters['from'] == 'onboarding'
             ? () => context.go('/onboarding?page=3')
@@ -168,6 +169,8 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/experiences',
+      // An internal list of unfinished screens: not for visitors.
+      redirect: (context, state) => kIsWeb && kReleaseMode ? '/' : null,
       builder: (context, state) => const ExperienceHubScreen(),
     ),
     GoRoute(

@@ -24,6 +24,8 @@ import '../../repairs/presentation/repair_detail_screen.dart';
 import '../../agreement_copies/agreement_copy_screen.dart';
 import '../../inspections/inspection_screen.dart';
 import '../../tenancy/move_in_screen.dart';
+import '../../owner/data/owner_homes.dart';
+import '../../owner/presentation/owner_homes_view.dart';
 import '../../tenant/data/tenant_setup.dart';
 import '../../tenant/presentation/tenant_setup_screen.dart';
 
@@ -57,8 +59,12 @@ class ParticipantWorkspaceScreen extends StatefulWidget {
     this.tenantSetup,
     this.accountGateway,
     this.onAccountSignedOut,
+    this.homes,
     super.key,
   });
+
+  /// The owner's homes from their property agents. Owners only.
+  final OwnerHomesGateway? homes;
   final ParticipantRepository repository;
   final String role;
   final ParticipantIdentity identity;
@@ -88,6 +94,24 @@ class _ParticipantWorkspaceScreenState
   bool closedIssues = false;
   int generation = 0;
   bool get owner => widget.role == 'owner';
+  OwnerHomes? homes;
+  bool homesFailed = false;
+  int homesRead = 0;
+  bool get withHomes => owner && widget.homes != null;
+
+  /// Keeps what is on screen while it loads again.
+  Future<void> _loadHomes() async {
+    final gateway = widget.homes;
+    if (!withHomes || gateway == null) return;
+    final active = ++homesRead;
+    if (homesFailed) setState(() => homesFailed = false);
+    try {
+      final result = await gateway.read();
+      if (mounted && active == homesRead) setState(() => homes = result);
+    } catch (_) {
+      if (mounted && active == homesRead) setState(() => homesFailed = true);
+    }
+  }
   String get moneyCollection => owner ? 'payouts' : 'payments';
   List<ParticipantRecord> get agreements =>
       (records['agreements'] ?? const <ParticipantRecord>[])
@@ -102,6 +126,7 @@ class _ParticipantWorkspaceScreenState
     super.initState();
     index = widget.initialTab.clamp(0, widget.role == 'owner' ? 4 : 3);
     _listen();
+    _loadHomes();
   }
 
   void _listen() {
@@ -146,12 +171,16 @@ class _ParticipantWorkspaceScreenState
         oldWidget.identity.uid != widget.identity.uid ||
         oldWidget.role != widget.role) {
       _listen();
+      homes = null;
+      homesFailed = false;
+      _loadHomes();
     }
   }
 
   @override
   void dispose() {
     generation++;
+    homesRead++;
     for (final subscription in subscriptions) {
       subscription.cancel();
     }
@@ -336,6 +365,50 @@ class _ParticipantWorkspaceScreenState
     padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
     children: children,
   );
+
+  /// Pull down to load the homes again.
+  Widget _homesList(List<Widget> children) =>
+      withHomes ? RefreshIndicator(onRefresh: _loadHomes, child: _list(children)) : _list(children);
+
+  DateTime get today => widget.now ?? DateTime.now();
+
+  /// Loading, could not load, or nothing yet. Null when there are homes to show.
+  Widget? _homesState() {
+    final data = homes;
+    if (data == null && !homesFailed) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (data == null) {
+      return _WorkspaceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Could not load your homes. Check your internet and try again.', textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: _loadHomes, child: const Text('Try again')),
+          ],
+        ),
+      );
+    }
+    return data.isEmpty && agreements.isEmpty
+        ? _empty(
+            'No homes here yet. Ask your property agent to send you the house link on WhatsApp, and open it with this same number.',
+          )
+        : null;
+  }
+
+  List<Widget> _homeCards() => [
+    for (final home in homes?.homes ?? const <OwnerHome>[])
+      OwnerHomeCard(
+        home: home,
+        now: today,
+        onTap: () => Navigator.of(context).push(_privateRoute(builder: (_) => OwnerHomeScreen(home: home))),
+      ),
+    for (final home in homes?.waiting ?? const <OwnerWaitingHome>[]) OwnerWaitingCard(home),
+  ];
   Widget _title(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: Text(
@@ -406,12 +479,31 @@ class _ParticipantWorkspaceScreenState
               !['closed', 'resolved'].contains(item.text('status', 'open')),
         )
         .length;
-    return _list([
+    return _homesList([
       _title(
         name.isEmpty
             ? (owner ? 'Welcome home' : 'Hi there')
             : (owner ? 'Namaste, $name' : 'Hi $name'),
       ),
+      if (withHomes) ...[
+        ?_homesState(),
+        if (homes != null && homes!.rented.isNotEmpty) ...[
+          OwnerReceivedCard(homes: homes!, now: today),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => _select(2),
+              icon: const Icon(Icons.calendar_today_outlined, size: 17),
+              label: const Text('See all months  ›'),
+            ),
+          ),
+        ],
+        if (homes != null && homes!.homes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
+            child: Text(ownerHomesCount(homes!.homes), style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+          ),
+        ..._homeCards(),
+      ],
       if (owner && widget.onManagerSupport != null)
         _WorkspaceRow(
           icon: Icons.support_agent,
@@ -426,7 +518,9 @@ class _ParticipantWorkspaceScreenState
           subtitle: 'Save your home details and request a plan',
           onTap: widget.onOwnerSetup,
         ),
-      if (state != null)
+      if (withHomes && agreements.isEmpty)
+        const SizedBox.shrink()
+      else if (state != null)
         state
       else if (agreements.isEmpty)
         _empty(
@@ -617,8 +711,9 @@ class _ParticipantWorkspaceScreenState
 
   Widget _properties() {
     final state = _state('agreements');
-    return _list([
+    return _homesList([
       _title('My properties'),
+      if (withHomes) ...[?_homesState(), ..._homeCards()],
       if (widget.onOwnerSetup != null)
         _WorkspaceRow(
           icon: Icons.add_home_outlined,
@@ -626,7 +721,9 @@ class _ParticipantWorkspaceScreenState
           subtitle: 'Saved details, photos and plan requests',
           onTap: widget.onOwnerSetup,
         ),
-      if (state != null)
+      if (withHomes && agreements.isEmpty)
+        const SizedBox.shrink()
+      else if (state != null)
         state
       else if (agreements.isEmpty)
         _empty('No linked records yet. Ask your property agent to add your property.')
@@ -712,9 +809,31 @@ class _ParticipantWorkspaceScreenState
                           )),
               ),
     );
-    return _list([
+    return _homesList([
       _title(owner ? 'Money' : 'Payments'),
       const RentEntry(),
+      if (withHomes) ...[
+        ?_homesState(),
+        if (homes != null && homes!.homes.isNotEmpty)
+          if (homes!.rented.isEmpty)
+            _empty('No rent yet, because no home has a tenant. Rent shows here month by month once someone moves in.')
+          else ...[
+            OwnerReceivedCard(homes: homes!, now: today),
+            for (final home in homes!.rented) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 22, bottom: 10),
+                child: Text(
+                  home.title,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.heading),
+                ),
+              ),
+              OwnerRentMonths(home: home),
+            ],
+            const SizedBox(height: 12),
+            const Text(ownerRentNote, style: TextStyle(fontSize: 13, color: AppColors.muted)),
+            const SizedBox(height: 12),
+          ],
+      ],
       if (!owner)
         for (final agreement in records['agreements'] ?? <ParticipantRecord>[])
           if (agreement.data['agreementCopy'] is Map &&
@@ -737,7 +856,9 @@ class _ParticipantWorkspaceScreenState
                 ),
               ),
             ),
-      if (state != null)
+      if (withHomes && items.isEmpty)
+        const SizedBox.shrink()
+      else if (state != null)
         state
       else if (items.isEmpty)
         _empty(

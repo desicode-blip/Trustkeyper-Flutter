@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_brand.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../auth/data/account_roles.dart';
+import '../../owner/data/owner_homes.dart';
 
 const rentalDeskUrl = 'https://desk.trustkeyper.com';
 const adminPhoneDisplay = '+91 8088516875';
@@ -12,9 +14,12 @@ const adminPhoneDigits = '918088516875';
 
 /// Web only. A person who chose "broker" lands here after logging in.
 /// Approved (by TrustKeyper staff) -> straight to the Rental Desk.
+/// Not an agent but has a home with one -> their owner page.
 /// Anyone else -> told they are not authorised and shown who to contact.
 class BrokerDeskGate extends StatefulWidget {
-  const BrokerDeskGate({this.gateway, this.openLink, super.key});
+  const BrokerDeskGate({this.gateway, this.openLink, this.homes, this.onOwner, super.key});
+  final OwnerHomesGateway? homes;
+  final VoidCallback? onOwner;
   final AccountRoleGateway? gateway;
   final Future<bool> Function(Uri)? openLink;
   @override
@@ -46,11 +51,23 @@ class _BrokerDeskGateState extends State<BrokerDeskGate> {
       if (account.deskAccess) {
         setState(() => state = _GateState.opening);
         await _open(Uri.parse(rentalDeskUrl));
+      } else if (await _ownsHomes()) {
+        if (!mounted) return;
+        widget.onOwner != null ? widget.onOwner!() : context.go('/owner');
       } else {
+        if (!mounted) return;
         setState(() => state = _GateState.notAuthorised);
       }
     } catch (_) {
       if (mounted) setState(() => state = _GateState.failed);
+    }
+  }
+
+  Future<bool> _ownsHomes() async {
+    try {
+      return !(await (widget.homes ?? FirebaseOwnerHomesGateway()).read()).isEmpty;
+    } catch (_) {
+      return false;
     }
   }
 

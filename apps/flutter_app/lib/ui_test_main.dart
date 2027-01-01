@@ -40,6 +40,7 @@ import 'src/features/broker/presentation/broker_updates_screen.dart';
 import 'src/features/broker/presentation/broker_agreements_list.dart';
 import 'src/features/broker/data/agreement_progress_repository.dart';
 import 'src/core/testing/recipient_fixture.dart';
+import 'src/core/testing/owner_homes_fixture.dart';
 import 'src/core/testing/participant_fixture.dart';
 import 'src/features/participants/presentation/participant_workspace_screen.dart';
 import 'src/features/document_requests/data/document_request_repository.dart';
@@ -501,9 +502,12 @@ class UiTestApp extends StatelessWidget {
           builder: (context, state) {
             final owner = state.pathParameters['role'] == 'owner';
             final fixture = OfflineParticipantFixture(
-              empty: state.uri.queryParameters['empty'] == 'true',
+              empty: state.uri.queryParameters['empty'] == 'true' || state.uri.queryParameters.containsKey('homes'),
             );
+            final homes = state.uri.queryParameters['homes'];
             return ParticipantWorkspaceScreen(
+              homes: owner && homes != null ? OfflineOwnerHomes(homes) : null,
+              initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
               repository: fixture,
               role: owner ? 'owner' : 'tenant',
               identity: owner
@@ -923,6 +927,7 @@ class _Gallery extends StatelessWidget {
     'Owner dashboard · interactive offline fixture': '/ui-test/workspace/owner',
     'Tenant dashboard · interactive offline fixture':
         '/ui-test/workspace/tenant',
+    'Owner · homes from an agent': '/ui-test/workspace/owner?homes=all',
     'Owner · no linked home': '/ui-test/workspace/owner?empty=true',
     'Tenant · no linked home': '/ui-test/workspace/tenant?empty=true',
     'Four onboarding pages': '/preview/onboarding',
