@@ -3203,3 +3203,29 @@ index a67b84d..f579ea8 100644
      await tester.pumpAndSettle();
      expect(find.text('Ajay Bhatnagar'), findsOneWidget);
      expect(find.text('Priya Sharma'), findsNothing);
+diff --git a/apps/flutter_app/web/index.html b/apps/flutter_app/web/index.html
+index 4ea617c..742c6db 100644
+--- a/apps/flutter_app/web/index.html
++++ b/apps/flutter_app/web/index.html
+@@ -18,7 +18,7 @@
+ 
+   <meta charset="UTF-8">
+   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+-  <meta name="description" content="TrustKeyper Flutter application for brokers, owners, tenants, and administrators.">
++  <meta name="description" content="TrustKeyper Flutter application for property agents, owners, tenants, and administrators.">
+   <meta name="theme-color" content="#F6F9FD">
+ 
+   <!-- iOS meta tags & icons -->
+diff --git a/apps/flutter_app/web/manifest.json b/apps/flutter_app/web/manifest.json
+index d0c3eab..de12fbb 100644
+--- a/apps/flutter_app/web/manifest.json
++++ b/apps/flutter_app/web/manifest.json
+@@ -5,7 +5,7 @@
+     "display": "standalone",
+     "background_color": "#F7F9FC",
+     "theme_color": "#305EFF",
+-    "description": "TrustKeyper Flutter application for brokers, owners, tenants, and administrators.",
++    "description": "TrustKeyper Flutter application for property agents, owners, tenants, and administrators.",
+     "orientation": "portrait-primary",
+     "prefer_related_applications": false,
+     "icons": [
