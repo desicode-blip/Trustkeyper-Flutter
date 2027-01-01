@@ -2110,3 +2110,15 @@ Behaviour
 Live on staging since 22 Dec (functions and web). No rules or index change.
 
 Files: `lib/src/features/admin/**/broker_portal*.dart`, `lib/src/tkweb/tkweb_admin.dart`, `lib/main_tk2_web.dart`, `functions/backend/{api,domain/admin,infrastructure/repositories}`. Tests: `test/admin/`, `tests/backend/unit/test_admin_portal.py`.
+
+## Change 117 – Admin portal: log in with Google
+Date: 2027-01-01 · Branch: `staging`
+
+Asked by Aman: a Google option next to email and password on the admin login.
+
+- "Continue with Google" shows only on the web admin portal (`#admin`). The main app's admin login is unchanged.
+- It opens only for a `users/{uid}` whose `roles` contain `admin`. Anyone else is signed out again with a plain message.
+- No phone code after Google, even when a phone is linked. Email and password still ask for it.
+- Needs the Google provider switched on in Firebase Authentication. No server, rules or index change.
+
+Files: `lib/src/features/admin/presentation/admin_auth_screen.dart`, `lib/src/tkweb/tkweb_admin.dart`. Test: `test/admin/tkweb_admin_test.dart`.

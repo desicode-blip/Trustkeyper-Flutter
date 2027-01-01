@@ -37,7 +37,8 @@ class _TkwAdminAppState extends State<TkwAdminApp> {
     routes: [
       GoRoute(
         path: '/admin/login',
-        builder: (context, state) => AdminLoginScreen(gateway: _auth),
+        builder: (context, state) =>
+            AdminLoginScreen(gateway: _auth, google: _auth is AdminGoogleSignIn ? _auth as AdminGoogleSignIn : null),
       ),
       GoRoute(
         path: '/admin',

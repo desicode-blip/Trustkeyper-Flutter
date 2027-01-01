@@ -27,7 +27,36 @@ Future<void> _open(WidgetTester t, _Auth auth) async {
   await t.pumpAndSettle();
 }
 
+class _GoogleAuth extends _Auth implements AdminGoogleSignIn {
+  _GoogleAuth({required this.known}) : super(false);
+  final bool known;
+
+  @override
+  Future<void> signInWithGoogle() async {
+    if (!known) throw const AdminAuthFailure('This Google account cannot open the admin panel.');
+    admin = true;
+  }
+}
+
 void main() {
+  testWidgets('Google sign-in opens the portal for an admin', (t) async {
+    await _open(t, _GoogleAuth(known: true));
+    await t.tap(find.text('Continue with Google'));
+    await t.pumpAndSettle();
+    expect(find.byType(BrokerPortalScreen), findsOneWidget);
+  });
+
+  testWidgets('Google sign-in keeps everyone else on the login, without locking it', (t) async {
+    await _open(t, _GoogleAuth(known: false));
+    for (var i = 0; i < 6; i++) {
+      await t.tap(find.text('Continue with Google'));
+      await t.pumpAndSettle();
+    }
+    expect(find.textContaining('cannot open the admin panel'), findsOneWidget);
+    expect(find.byType(BrokerPortalScreen), findsNothing);
+    expect(find.text('Account locked'), findsNothing);
+  });
+
   testWidgets('Someone who is not an admin only sees the login', (t) async {
     await _open(t, _Auth(false));
     expect(find.byType(AdminLoginScreen), findsOneWidget);

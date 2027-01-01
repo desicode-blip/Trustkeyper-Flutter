@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/app_brand.dart';
@@ -38,7 +39,13 @@ abstract interface class AdminAuthGateway {
   Future<void> signOut();
 }
 
-class FirebaseAdminAuthGateway implements AdminAuthGateway {
+/// For apps whose Firebase project has the Google provider turned on. Google
+/// checks the person itself, so no phone code follows.
+abstract interface class AdminGoogleSignIn {
+  Future<void> signInWithGoogle();
+}
+
+class FirebaseAdminAuthGateway implements AdminAuthGateway, AdminGoogleSignIn {
   FirebaseAdminAuthGateway({FirebaseAuth? auth, FirebaseFirestore? firestore})
     : _auth = auth ?? FirebaseAuth.instance,
       _firestore = firestore ?? FirebaseFirestore.instance;
@@ -88,6 +95,38 @@ class FirebaseAdminAuthGateway implements AdminAuthGateway {
       );
     } on FirebaseAuthException catch (error) {
       throw AdminAuthFailure(_message(error));
+    }
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    try {
+      // The pop-up comes first: a browser blocks one that opens late.
+      await _auth.signInWithPopup(
+        GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'}),
+      );
+      await FirebaseSessionPreferences(
+        auth: _auth,
+      ).configure(keepLoggedIn: true);
+      if (!await hasAdminAccess()) {
+        await _auth.signOut();
+        throw const AdminAuthFailure(
+          'This Google account cannot open the admin panel. '
+          'Ask the team to give it access.',
+        );
+      }
+    } on FirebaseAuthException catch (error) {
+      throw AdminAuthFailure(switch (error.code) {
+        'popup-closed-by-user' ||
+        'cancelled-popup-request' => 'Google sign-in was closed. Try again.',
+        'popup-blocked' =>
+          'Your browser blocked the Google window. Allow pop-ups and try again.',
+        'operation-not-allowed' => 'Google sign-in is not switched on yet.',
+        _ => _message(error),
+      });
+    } on FirebaseException {
+      await _auth.signOut();
+      throw const AdminAuthFailure('Could not check this account. Try again.');
     }
   }
 
@@ -236,9 +275,12 @@ class _AdminAccessGateState extends State<AdminAccessGate> {
 }
 
 class AdminLoginScreen extends StatefulWidget {
-  const AdminLoginScreen({super.key, this.gateway});
+  const AdminLoginScreen({super.key, this.gateway, this.google});
 
   final AdminAuthGateway? gateway;
+
+  /// Shows "Continue with Google" when given.
+  final AdminGoogleSignIn? google;
 
   @override
   State<AdminLoginScreen> createState() => _AdminLoginScreenState();
@@ -292,7 +334,11 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                 ),
                 child: Center(
                   child: Container(
-                    height: wide ? 560 : null,
+                    height: !wide
+                        ? null
+                        : widget.google == null
+                        ? 560
+                        : 640,
                     constraints: const BoxConstraints(maxWidth: 1040),
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -428,6 +474,10 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
             _locked ? 'Account locked' : 'Log in',
             _locked ? null : _logIn,
           ),
+          if (widget.google != null) ...[
+            const SizedBox(height: 12),
+            _googleButton(),
+          ],
           const SizedBox(height: 14),
           const Center(
             child: Text(
@@ -574,6 +624,39 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     );
   }
 
+  Widget _googleButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 46,
+      child: OutlinedButton.icon(
+        onPressed: _working ? null : _logInWithGoogle,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _ink,
+          backgroundColor: Colors.white,
+          side: const BorderSide(color: _line),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        ),
+        icon: SvgPicture.string(_googleMark, width: 20, height: 20),
+        label: const Text('Continue with Google'),
+      ),
+    );
+  }
+
+  Future<void> _logInWithGoogle() async {
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      await widget.google!.signInWithGoogle();
+      if (mounted) context.go('/admin');
+    } on AdminAuthFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _logIn() async {
     if (_email.text.trim().isEmpty || _password.text.isEmpty) {
       setState(() => _error = 'Enter your work email and password.');
@@ -637,6 +720,14 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     }
   }
 }
+
+const _googleMark = '''
+<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+<path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+<path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+<path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+</svg>''';
 
 String _maskedPhone(String phone) {
   if (phone.length <= 4) return phone;
