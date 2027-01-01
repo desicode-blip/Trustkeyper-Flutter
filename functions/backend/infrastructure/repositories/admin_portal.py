@@ -60,7 +60,8 @@ class AdminPortalRepository(RecordRepository):
         names = (*COLLECTIONS, *BROKER_RECORDS, "logins")
         results = await asyncio.gather(*(self._rows(*settings) for settings in COLLECTIONS.values()),
                                        *(self._broker_records(*settings) for settings in BROKER_RECORDS.items()), self.logins(LOGINS))
-        found = dict(zip(names, results))
+        # Without access to the logins everything else still shows.
+        found = {name: rows for name, rows in zip(names, results) if rows is not None}
         return {"mode": self.mode, **{name: rows for name, (rows, _) in found.items()},
                 "truncated": [name for name, (_, cut) in found.items() if cut]}
 

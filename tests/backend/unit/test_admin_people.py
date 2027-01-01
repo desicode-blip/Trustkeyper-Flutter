@@ -338,7 +338,7 @@ async def test_a_half_finished_sign_up_can_be_deleted_even_when_paused(store):
     with pytest.raises(AdminError, match="short reason"):
         await desk(store).delete_account(ADMIN, {"uid": "halfway", "confirm": "DELETE"})
     assert await desk(store).delete_account(ADMIN, {"uid": "halfway", "confirm": "DELETE", "reason": "Asked by phone"}) == {"deleted": True}
-    assert store.calls == [("delete", "halfway")] and "displayName" not in store.rows["users/halfway"]
+    assert store.calls == [("disable", "halfway"), ("delete", "halfway")] and "displayName" not in store.rows["users/halfway"]
     store.logins = [row for row in store.logins if row["id"] != "halfway"]
     data = await look(store)
     assert "halfway" not in str([data["brokers"], data["signups"], data["people"]])
@@ -381,3 +381,14 @@ async def test_a_tenant_in_a_brokers_list_can_be_corrected_or_removed(store):
     assert store.rows["tk2Brokers/ravi/tenants/t1"] == {"deleted": True, "updatedAt": NOW}
     with pytest.raises(AdminError, match="no longer"):
         await desk(store).save_tenant(ADMIN, {**ask, "remove": True})
+
+
+async def test_nothing_is_erased_or_paused_when_the_login_cannot_be_changed(store):
+    store.broker_login()
+    store.fail = "disable"
+    before = deepcopy(store.rows)
+    for action in (desk(store).delete_account(ADMIN, {"uid": "halfway", "confirm": "DELETE", "reason": "test"}),
+                   desk(store).save_account(ADMIN, {"uid": "halfway", "action": "pause", "reason": "test"})):
+        with pytest.raises(AdminError):
+            await action
+    assert store.rows == before

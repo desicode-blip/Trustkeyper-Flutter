@@ -71,7 +71,7 @@ async def _auth_call(operation, *args):
 
 
 async def list_logins(limit):
-    """Newest facts about every login, and whether some were left out. Free of charge."""
+    """Facts about every login, and whether some were left out. None when this server may not read logins."""
     def work():
         rows, page = [], auth.list_users()
         while page and len(rows) <= limit:
@@ -80,7 +80,10 @@ async def list_logins(limit):
                       "lastSeenMs": user.user_metadata.last_sign_in_timestamp or 0} for user in page.users]
             page = page.get_next_page()
         return rows[:limit], len(rows) > limit
-    return await asyncio.to_thread(work)
+    try:
+        return await asyncio.to_thread(work)
+    except auth.InsufficientPermissionError:
+        return None
 
 
 def getAuth(*_):

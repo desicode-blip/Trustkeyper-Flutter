@@ -151,6 +151,13 @@ class AccountDesk(AdminPortal):
     async def pause(self, admin, uid, data):
         reason = words(data.get("reason"), 3, 300, "Write a short reason.")
 
+        async def check(tx):
+            await self.known(tx, uid)
+        await self.store.transaction(check)
+        # The login first: if it cannot be closed, nothing is marked as paused.
+        await self.login("disable", uid)
+        await self.login("revoke", uid)
+
         async def save(tx):
             user, _, control = await self.known(tx, uid)
             if user:
@@ -161,9 +168,6 @@ class AccountDesk(AdminPortal):
             tx.set(broker_path(uid), {**control, **fields, "updatedAtMs": self.now(), "updatedBy": admin["uid"]})
             self.audit(tx, admin, "account.paused", f"users/{uid}", uid, reason)
         await self.store.transaction(save)
-        # Records first: if the login step fails, pressing pause again finishes it.
-        await self.login("disable", uid)
-        await self.login("revoke", uid)
 
     async def resume(self, admin, uid, data):
         async def check(tx):
@@ -248,6 +252,10 @@ class AccountDesk(AdminPortal):
 
             def started(tx, detail):
                 self.audit(tx, admin, "account.deleteStarted", f"users/{uid}", uid, detail)
+            checks = await self.accounts.transaction(deletion._checks)
+            require(checks["canClose"] or closure.get("status") == "closing", "\n".join(checks["blockers"]), "failed-precondition")
+            # Proves that this server may change logins before anything is erased.
+            await self.login("disable", uid)
             await deletion.start(f"office_{uid}_{self.now()}"[:200], reason, started)
         except AccountClosureError as error:
             message = "The account is locked but not fully deleted yet. Press delete again to finish." if error.code == "unavailable" else str(error)
