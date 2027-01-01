@@ -196,9 +196,12 @@ extension _HomePage on _Portal {
           _bad('Rejected')
         else
           _wait(
-            s.stuckAt == 'Approved by TrustKeyper'
-                ? 'Waiting for your approval'
-                : 'Stopped at: ${s.stuckAt}',
+            const {
+                  'Approved by TrustKeyper': 'Waiting for your approval',
+                  'Name and details': 'Stopped at name and details',
+                  'Bank added': 'Stopped at adding the bank',
+                }[s.stuckAt] ??
+                'Next step: ${s.stuckAt}',
           ),
       ],
       tap: broker ? () => go(_At.brokers, broker: s.uid, inside: true) : null,
