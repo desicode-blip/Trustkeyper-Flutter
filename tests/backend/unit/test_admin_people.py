@@ -30,8 +30,8 @@ class Office(Store):
         self.record("managed", id, **{"title": "Flat 9", "ownerName": "Omar", "ownerPhone": "9000000070", "tenantName": "Meera",
                                       "tenantPhone": "9000000050", "rent": 20000, "createdAt": NOW - 90 * DAY, **DATES, **data})
 
-    def broker_login(self, uid="reetu", **user):
-        self.rows[f"users/{uid}"] = {"roles": ["broker"], "displayName": "Reetu", "phone": "+919000000080", "createdAt": NOW - DAY, **user}
+    def broker_login(self, uid="halfway", **user):
+        self.rows[f"users/{uid}"] = {"roles": ["broker"], "displayName": "Tara", "phone": "+919000000080", "createdAt": NOW - DAY, **user}
         self.logins.append({"id": uid, "phone": "+919000000080", "email": "", "name": "", "disabled": False, "createdMs": NOW - DAY, "lastSeenMs": NOW - DAY})
 
     def deal(self, **changes):
@@ -207,14 +207,14 @@ async def test_unfinished_sign_ups_show_the_step_they_reached(store):
     store.logins.append({"id": "boss", "phone": "", "email": "boss@example.invalid", "name": "", "disabled": False, "createdMs": 1, "lastSeenMs": 1})
     data = await look(store)
     found = {row["uid"]: row for row in data["signups"]}
-    assert set(found) == {"half", "reetu"}
+    assert set(found) == {"half", "halfway"}
     assert found["half"]["stuckAt"] == "Name and details" and found["half"]["role"] == ""
-    assert found["reetu"]["stuckAt"] == "Approved by TrustKeyper" and found["reetu"]["stepsDone"] == 2
-    assert next(row for row in data["brokers"] if row["uid"] == "reetu")["missing"] is False
-    kinds = [row["kind"] for row in data["problems"] if row["brokerUid"] == "reetu"]
+    assert found["halfway"]["stuckAt"] == "Approved by TrustKeyper" and found["halfway"]["stepsDone"] == 2
+    assert next(row for row in data["brokers"] if row["uid"] == "halfway")["missing"] is False
+    kinds = [row["kind"] for row in data["problems"] if row["brokerUid"] == "halfway"]
     assert kinds == ["waiting_approval"]
-    await desk(store).save_account(ADMIN, {"uid": "reetu", "action": "approve"})
-    assert next(row for row in (await look(store))["signups"] if row["uid"] == "reetu")["stuckAt"] == "Bank added"
+    await desk(store).save_account(ADMIN, {"uid": "halfway", "action": "approve"})
+    assert next(row for row in (await look(store))["signups"] if row["uid"] == "halfway")["stuckAt"] == "Bank added"
 
 
 async def test_a_visitor_with_a_login_is_a_tenant_and_not_a_half_sign_up(store):
@@ -333,15 +333,15 @@ async def test_a_number_checked_by_razorpay_cannot_change(store):
 
 async def test_a_half_finished_sign_up_can_be_deleted_even_when_paused(store):
     store.broker_login(paused=True)
-    assert await desk(store).delete_account(ADMIN, {"uid": "reetu"}) == {"canDelete": True, "blockers": []}
+    assert await desk(store).delete_account(ADMIN, {"uid": "halfway"}) == {"canDelete": True, "blockers": []}
     assert store.calls == []
     with pytest.raises(AdminError, match="short reason"):
-        await desk(store).delete_account(ADMIN, {"uid": "reetu", "confirm": "DELETE"})
-    assert await desk(store).delete_account(ADMIN, {"uid": "reetu", "confirm": "DELETE", "reason": "Asked by phone"}) == {"deleted": True}
-    assert store.calls == [("delete", "reetu")] and "displayName" not in store.rows["users/reetu"]
-    store.logins = [row for row in store.logins if row["id"] != "reetu"]
+        await desk(store).delete_account(ADMIN, {"uid": "halfway", "confirm": "DELETE"})
+    assert await desk(store).delete_account(ADMIN, {"uid": "halfway", "confirm": "DELETE", "reason": "Asked by phone"}) == {"deleted": True}
+    assert store.calls == [("delete", "halfway")] and "displayName" not in store.rows["users/halfway"]
+    store.logins = [row for row in store.logins if row["id"] != "halfway"]
     data = await look(store)
-    assert "reetu" not in str([data["brokers"], data["signups"], data["people"]])
+    assert "halfway" not in str([data["brokers"], data["signups"], data["people"]])
 
 
 async def test_booked_visits_and_open_move_ins_block_deletion_and_finished_ones_do_not(store):
@@ -367,9 +367,9 @@ async def test_an_unfinished_deletion_can_be_repeated(store):
     store.broker_login()
     store.fail = "delete"
     with pytest.raises(AdminError, match="not fully deleted"):
-        await desk(store).delete_account(ADMIN, {"uid": "reetu", "confirm": "DELETE", "reason": "test"})
+        await desk(store).delete_account(ADMIN, {"uid": "halfway", "confirm": "DELETE", "reason": "test"})
     store.fail = ""
-    assert (await desk(store).delete_account(ADMIN, {"uid": "reetu", "confirm": "DELETE", "reason": "test"}))["deleted"]
+    assert (await desk(store).delete_account(ADMIN, {"uid": "halfway", "confirm": "DELETE", "reason": "test"}))["deleted"]
 
 
 async def test_a_tenant_in_a_brokers_list_can_be_corrected_or_removed(store):
