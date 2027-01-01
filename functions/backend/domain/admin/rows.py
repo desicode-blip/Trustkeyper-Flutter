@@ -393,6 +393,7 @@ ADMIN_ACTIONS = {
     "broker.moneyResumed": "Money started again", "broker.bookingsStopped": "New bookings stopped",
     "broker.bookingsResumed": "New bookings started again", "broker.bankChecked": "Bank marked as checked",
     "broker.fileOpened": "Paper opened", "broker.problemNote": "Problem note added", "broker.problemSorted": "Problem marked as sorted",
+    "broker.approvedAfterOnboarding": "Approved after onboarding",
 }
 
 

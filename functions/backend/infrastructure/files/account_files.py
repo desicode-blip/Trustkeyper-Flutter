@@ -1,4 +1,4 @@
-"""Deletes one account's folders. The domain service names the folders."""
+"""One account's files. The domain service names the paths."""
 
 import asyncio
 
@@ -6,6 +6,11 @@ import asyncio
 class AccountFiles:
     def __init__(self, bucket):
         self.bucket = bucket
+
+    async def photo_saved(self, path):
+        """A non-empty picture is stored at exactly this path."""
+        blob = await asyncio.to_thread(self.bucket.raw.get_blob, path)
+        return blob is not None and bool(blob.size) and (blob.content_type or "").startswith("image/")
 
     async def delete(self, folder, *, keep=()):
         # A short or open prefix would match other people's files.

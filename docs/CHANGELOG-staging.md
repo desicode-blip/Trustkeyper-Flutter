@@ -2366,3 +2366,14 @@ Asked by Aman after filling the owner link on a phone.
 - The check before sharing happens once, for a house that came from an owner (`Tk2Listing.fromOwner`, `reviewed`). After that, and for every other house, it is just "Share".
 - Release needs: functions `tk2OwnerHouseAlert` and `tk2SendReminders`, an Apple push key in Firebase (missing in both projects), the owner web page, and a new phone build. No rules change.
 - Tests: `test/tk2/tk2_owner_share_test.dart`, `tests/backend/unit/test_reminders.py`. App 719 pass, 31 known picture failures on Linux; backend 1067 pass. Real push and a real phone not tried.
+
+## Change 132 – A finished onboarding approves the account by itself
+Date: 2027-01-01 · Branch: `claude/project-thread-v8pvab`, not on staging and not deployed
+
+Aman chose "Automatically after onboarding" (1 Jan): only Razorpay's check should hold a property agent back.
+
+- New function `approveAfterOnboarding` (`domain/accounts/onboarding_approval.py`): approves the signed-in agent when the Aadhaar front and back, the selfie and a confirmed bank account are saved. It never approves an account the team rejected or paused, one being closed, or one with money paused. Each approval is written to `adminAuditLogs` and shown in the admin portal as "Approved after onboarding".
+- Nobody at TrustKeyper looks at the Aadhaar before this approval. The team can still pause or reject an account later.
+- The app asks for it at the end of the onboarding and before a home goes to a tenant, then passes the bank to Razorpay as before. Until the function is deployed, the account keeps waiting and the notice says so.
+- Razorpay code, live rules and payouts are unchanged. Tenants still can't book before Razorpay has checked the bank. A UPI ID alone is not enough for approval.
+- To go live (needs Aman's yes): deploy only this function to `trustkeyper`, and open it to the app like the other account functions.

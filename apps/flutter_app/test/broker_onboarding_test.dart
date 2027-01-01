@@ -100,6 +100,7 @@ void main() {
   late List<Map<String, dynamic>> passedOn;
   late StreamController<String> phoneAdded;
   var login = '+919000000123';
+  var approvals = 0, canApprove = true;
   BrokerProfile profile(String phone) => BrokerProfile(
     displayName: 'Asha Rao',
     email: '',
@@ -117,6 +118,8 @@ void main() {
     addTearDown(() => Tk2Payout.live = null);
     store = MemoryStore();
     bank = {'state': 'new'};
+    approvals = 0;
+    canApprove = true;
     opened = [];
     taken = [];
     next = clear;
@@ -151,6 +154,11 @@ void main() {
             return bank = {'state': 'pending'};
           },
           checkBank: () async => bank,
+          approve: () async {
+            approvals++;
+            if (!canApprove) throw Exception('not now');
+            bank = {'state': 'new'};
+          },
           signOut: () async {},
           papers: BrokerPapers(uid: 'b1', store: store, currentUid: () => 'b1'),
           openBank: (_, edit) async {
@@ -342,6 +350,43 @@ void main() {
     expect(opened, isEmpty);
   });
 
+  for (final works in [true, false]) {
+    testWidgets(
+      'a finished onboarding is approved by itself${works ? '' : ', or keeps waiting'}',
+      (tester) async {
+        savePapers();
+        canApprove = works;
+        bank = {'state': 'profile'};
+        await records.saveAccount({'email': 'asha@example.org'});
+        await tk2SavePayout(
+          records,
+          Tk2Payout.of(records.account).put(
+            const Tk2PayoutMethod({
+              'id': 'b',
+              'type': 'bank',
+              'holder': 'Asha Rao',
+              'accountNumber': '302145897766',
+              'ifsc': 'SBIN0020154',
+              'consentAt': 1,
+            }),
+          ),
+        );
+        await start(tester);
+        await tester.tap(find.text('Send to tenant'));
+        await tester.pumpAndSettle();
+        expect(approvals, 1);
+        // Approved: the bank goes on to Razorpay without another step.
+        expect(passedOn, hasLength(works ? 1 : 0));
+        expect(
+          find.textContaining(
+            works ? 'when your bank is checked' : 'approves your account',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets('waiting for approval with only a UPI ID asks for a bank too', (
     tester,
   ) async {
@@ -360,6 +405,7 @@ void main() {
     await tester.tap(find.text('Add bank'));
     await tester.pumpAndSettle();
     expect(find.byType(Tk2DirectPayoutScreen), findsOneWidget);
+    expect(approvals, 0);
   });
 
   testWidgets('an email login adds the phone once, in the onboarding', (

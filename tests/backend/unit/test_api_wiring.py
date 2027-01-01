@@ -31,7 +31,7 @@ def test_original_manifest_resource_settings_and_action_routes():
     from backend.api.owner_links import ENDPOINTS as owner_link_endpoints
     from backend.api.direct_rent import ENDPOINTS as rent_endpoints
     assert set(registered) == (set(baseline) | set(visit_endpoints) | set(finance_endpoints) |
-                               set(admin_endpoints) | set(rent_endpoints) | set(owner_link_endpoints) | {"tk2RegisterReminders", "tk2SendReminders", "tk2OwnerHouseAlert"})
+                               set(admin_endpoints) | set(rent_endpoints) | set(owner_link_endpoints) | {"tk2RegisterReminders", "tk2SendReminders", "tk2OwnerHouseAlert", "approveAfterOnboarding"})
     assert registered["tk2SendReminders"].settings["schedule"] == "every 1 minutes"
     assert "invoker" not in registered["tk2SendReminders"].settings
     for name, expected in baseline.items():

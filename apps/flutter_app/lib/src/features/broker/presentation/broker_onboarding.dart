@@ -195,11 +195,20 @@ Tk2PayoutMethod? get _savedBank => Tk2Payout.live == null
         Tk2Payout.live!.account,
       ).methods.where((m) => m.isBank).firstOrNull;
 
-/// The bank from the onboarding goes to Razorpay as it is. Only with the
-/// consent given there, and only while Razorpay has none.
+/// A finished onboarding approves the account, then its bank goes to Razorpay
+/// as it is. Only with the consent given there, and only while Razorpay has
+/// none.
 Future<void> _passOnBank(BuildContext context) async {
-  final access = await _latest(context);
+  var access = await _latest(context);
   final bank = _savedBank, store = Tk2Payout.live;
+  if (access?.bank['state'] == 'profile' &&
+      access?.approve != null &&
+      bank?.data['consentAt'] != null &&
+      access!.papers?.length == BrokerPaper.values.length) {
+    await access.approve!();
+    if (!context.mounted) return;
+    access = await _latest(context);
+  }
   if (access?.submitBank == null || bank == null || store == null) return;
   if (access!.bank['state'] != 'new' || bank.data['consentAt'] == null) return;
   final own = access.profile?.email ?? '';

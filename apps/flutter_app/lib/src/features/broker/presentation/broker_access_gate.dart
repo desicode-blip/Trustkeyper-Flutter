@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -55,6 +56,9 @@ List<RouteBase> protectBrokerRoutes(List<RouteBase> routes) {
                   papers: BrokerPapers.firebase(uid),
                   submitBank: (data) =>
                       LiveVisitGateway(uid).call('onboard', data),
+                  approve: () => FirebaseFunctions.instanceFor(
+                    region: 'asia-south1',
+                  ).httpsCallable('approveAfterOnboarding').call<void>({}),
                   signOut: FirebaseAuthService.instance.signOut,
                   openBank: (context, edit) => Navigator.of(context).push<void>(
                     MaterialPageRoute(
@@ -98,6 +102,7 @@ class BrokerAccess extends InheritedWidget {
     this.savePaper,
     this.openBank,
     this.submitBank,
+    this.approve,
     this.checking = false,
     required super.child,
   });
@@ -117,6 +122,9 @@ class BrokerAccess extends InheritedWidget {
   /// Passes the bank saved in the onboarding to Razorpay, so that nobody types
   /// it twice. Quiet when it cannot be passed on yet.
   final Future<void> Function(LiveRow)? submitBank;
+
+  /// Asks the server to approve a finished onboarding. Quiet when it can't.
+  final Future<void> Function()? approve;
   final bool checking;
 
   bool get bankVerified => bank['state'] == 'verified';
@@ -146,6 +154,7 @@ class BrokerAccessGate extends StatefulWidget {
     this.pushUid,
     this.papers,
     this.submitBank,
+    this.approve,
     required this.openBank,
     required this.signOut,
     required this.child,
@@ -156,6 +165,7 @@ class BrokerAccessGate extends StatefulWidget {
   final String? pushUid;
   final BrokerPapers? papers;
   final Future<LiveRow> Function(LiveRow)? submitBank;
+  final Future<void> Function()? approve;
   final Future<void> Function(BuildContext, bool) openBank;
   final Future<void> Function() signOut;
   final Widget child;
@@ -323,6 +333,19 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
     if (mounted) await readBank();
   }
 
+  Future<void> approve() async {
+    if (!usable) return;
+    await reading;
+    if (bank['state'] != 'profile') return;
+    try {
+      await widget.approve!().timeout(const Duration(seconds: 30));
+    } catch (_) {
+      // Still waiting for approval; the notice says so. Asked again next time.
+      return;
+    }
+    if (mounted) await readBank();
+  }
+
   Future<void> openBank(BuildContext from, bool edit) async {
     if (opening || !usable) return;
     opening = true;
@@ -383,6 +406,7 @@ class _BrokerAccessGateState extends State<BrokerAccessGate>
         savePaper: widget.papers == null ? null : savePaper,
         openBank: openBank,
         submitBank: widget.submitBank == null ? null : submitBank,
+        approve: widget.approve == null ? null : approve,
         checking: checking,
         child: widget.child,
       );

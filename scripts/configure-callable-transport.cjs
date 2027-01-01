@@ -30,7 +30,7 @@ async function main() {
     'requestAccountEmailOtp', 'verifyAccountEmailOtp',
     'readTenantSetup', 'recordTenantSetup', 'listTenantSetupRequests', 'resolveTenantSetupRequest',
     'readAccountProfile', 'saveAccountProfile', 'readAccountClosure', 'closeAccount',
-    'listAccountClosures', 'restoreClosedAccount', 'finishAccountClosure'];
+    'listAccountClosures', 'restoreClosedAccount', 'finishAccountClosure', 'approveAfterOnboarding'];
   const selected = process.argv.find(argument => argument.startsWith('--functions='))?.slice(12).split(',') ?? allowed;
   if (selected.length === 0 || selected.some(name => !allowed.includes(name)) || new Set(selected).size !== selected.length) {
     throw new Error('Callable transport targets must be unique known function names.');

@@ -16,6 +16,7 @@ from backend.domain.accounts.account_roles import (
     createAccountRoleService,
     AccountRoleError,
 )
+from backend.domain.accounts.onboarding_approval import OnboardingApproval
 from backend.infrastructure.files.account_files import AccountFiles
 from backend.infrastructure.firebase.storage import getStorage
 from backend.infrastructure.identity.accounts import account_identity
@@ -39,6 +40,15 @@ def closure(request):
         AccountRepository(),
         account_identity(),
         AccountFiles(getStorage()["bucket"]()),
+        now=lambda: int(time.time() * 1000),
+    )
+
+
+def approval(request):
+    return OnboardingApproval(
+        request.get("auth"),
+        AccountRepository(),
+        AccountFiles(getStorage()["bucket"]()).photo_saved,
         now=lambda: int(time.time() * 1000),
     )
 
@@ -69,6 +79,13 @@ for name, factory, action in [
         (AccountProfileError, AccountClosureError),
         _account_error,
     )
+ENDPOINTS["approveAfterOnboarding"] = service_endpoint(
+    STANDARD,
+    approval,
+    "approve",
+    (AccountClosureError,),
+    "Your account could not be approved yet. Please retry.",
+)
 for name, action in [
     ("readAccountRoles", "read"),
     ("selectAccountRole", "select"),
