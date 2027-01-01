@@ -137,15 +137,17 @@ class Tk2Sync {
       _db.collection('tk2Private').where('brokerUid', isEqualTo: _uid).snapshots().listen((q) {
         final listings = <Tk2Listing>[];
         final off = <String, Tk2Inactive>{};
+        final sentAt = <String, int>{};
         for (final d in q.docs) {
           final j = d.data();
           if (j['ownerUid'] is String) _addedBy[d.id] = (ownerUid: j['ownerUid'] as String, inviteId: j['inviteId'] as String?);
           final l = Tk2Listing.fromJson(Map<String, dynamic>.from(j['listing'] as Map? ?? const {}));
+          sentAt[d.id] = Tk2Cloud.millis(j['updatedAt']);
           listings.add(j['ownerAnswers'] is Map ? tk2WithOwnerAnswers(l, Map<String, dynamic>.from(j['ownerAnswers'] as Map)) : l);
           if (j['inactive'] is Map) off[d.id] = Tk2Inactive.fromJson(Map<String, dynamic>.from(j['inactive'] as Map));
         }
         listings.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        store.applyListings(listings, off, keep: _pending);
+        store.applyListings(listings, off, keep: _pending, sentAt: sentAt);
       }, onError: (Object e) => error.value = 'listings: $e'),
     );
     _subs.add(_visits(_db.collection('tk2Visits').where('brokerUid', isEqualTo: _uid)));
@@ -841,6 +843,7 @@ Tk2Listing tk2WithOwnerAnswers(Tk2Listing l, Map<String, dynamic> a) {
   final who = [holder, t('keyName'), t('keyPhone')].where((x) => x.isNotEmpty && x != 'Me').join(' · ');
   final note = [if (who.isNotEmpty) 'Keys: $who', if (t('keyNote').isNotEmpty) t('keyNote')].join('\n');
   return l.copyWith(
+    fromOwner: true,
     ownerName: l.ownerName.isEmpty ? t('ownerName') : null,
     ownerPhone: l.ownerPhone.isEmpty && !t('ownerContact').contains('@') ? t('ownerContact') : null,
     keys: l.keys.isEmpty && keys.isNotEmpty ? keys : null,

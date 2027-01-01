@@ -3,7 +3,7 @@ import os
 import re
 
 from backend.api.common import execute, request_data
-from backend.api.transport import Endpoint, onCall
+from backend.api.transport import Endpoint, onCall, onDocumentCreated
 from backend.api.tk2_environment import PRODUCTION, STAGING, reminders_enabled, target
 from backend.infrastructure.firebase.app import initializeApp
 from backend.domain.notifications.reminders import ReminderError, ReminderService
@@ -85,6 +85,10 @@ async def dispatch(_):
                          push=reminders.send_bank_alert).run()
 
 
+async def owner_house(event):
+    await service().queue_owner_house(event["params"]["listingId"])
+
+
 ENDPOINTS = {
     "tk2RegisterReminders": onCall(
         {"region": "asia-south1", "maxInstances": 3, "invoker": "public"}, register
@@ -93,4 +97,8 @@ ENDPOINTS = {
         "region": "asia-south1", "maxInstances": 1, "timeoutSeconds": 120,
         "schedule": "every 1 minutes",
     }, dispatch),
+    # Created once, when the owner submits; the worker above sends the alert.
+    "tk2OwnerHouseAlert": onDocumentCreated({
+        "document": "tk2Private/{listingId}", "region": "asia-south1", "retry": True, "maxInstances": 3,
+    }, owner_house),
 }

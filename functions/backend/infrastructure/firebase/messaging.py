@@ -22,12 +22,14 @@ async def _send_multicast(payload, *_):
             "apns-push-type": "alert", "apns-priority": "10",
             "apns-expiration": str(int(time.time()) + 3600),
             "apns-collapse-id": android["notification"]["tag"],
-        }) if bank else None,
+        } if bank else None, payload=messaging.APNSPayload(
+            # Without a sound an iPhone shows the alert silently.
+            aps=messaging.Aps(sound="default"))),
         android=messaging.AndroidConfig(
             ttl=3600 if bank else None,
             priority=android.get("priority"),
             notification=messaging.AndroidNotification(
-                tag=android.get("notification", {}).get("tag")
+                tag=android.get("notification", {}).get("tag"), sound="default"
             ),
         ),
     )

@@ -99,7 +99,7 @@ List<Tk2Task> tk2TodayTasks(Tk2Store store, List<PropertyOnboarding> onboarding,
   // Onboarding only: the owner sent the house, so check and share it.
   for (final h in onboarding) {
     final house = tk2HouseFromOwner(store, h);
-    if (house == null) continue;
+    if (house == null || !store.needsReview(house)) continue;
     out.add(Tk2Task(kind: 'onboarding', id: h.id, tag: 'Property', name: house.publicTitle, reason: '${h.ownerName.split(' ').first} added the house. Check and share it', phone: h.channel == 'email' ? '' : h.contact));
   }
 

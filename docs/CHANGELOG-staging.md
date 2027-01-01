@@ -2351,3 +2351,18 @@ Aman met "Tenants can't book visits yet" on every share and read it as an error.
 - It now opens with "You can send this home now", says what is missing, and shows once after each app start, and again if the reason changes. The older visit link, which can't be made without a checked bank, still stops every time.
 - A broker waiting for approval with only a UPI ID was never told that a bank account is needed too. Now told, with "Add bank".
 - Unchanged: the server lets tenants book only after `approvalStatus` is `approved` and Razorpay has checked the bank, also for a free visit.
+
+## Change 131 – Owner form by city, an alert when the owner sends details, and a one-time check before sharing
+Date: 2027-01-01 · Branch: `claude/project-thread-6lot6e`, on top of `claude/project-thread-xizp5x` (0c62f9e) and Change 130. Not on staging yet, nothing deployed
+
+Asked by Aman after filling the owner link on a phone.
+
+- Owner form: the city comes first and is no longer pre-filled with Hyderabad. Area suggestions start at the third letter and come only from the chosen city. Lists for about 22 cities are in `city_areas.dart` (written by hand, not from a maps service); another city can be typed, without suggestions. Agents still start on Hyderabad.
+- Keys page heading: "Who has the house keys now?"
+- When an owner sends a house, the agent's phone rings and shows "Owner sent the house details" with "Check and share". This works while the app is open, and on the next opening for houses sent in the last day. For a closed app the server sends a push with sound: new trigger `tk2OwnerHouseAlert`, sent by the existing `tk2SendReminders` worker. New choice in Profile, Notifications: "House details from owners".
+- Listing form: the bottom button stays on screen on every step, above the keyboard.
+- "Your brokerage · who pays you?" is now "Who pays the brokerage fee?", first on the last step in its own blue card. Nothing is chosen in advance and it must be answered.
+- The last step ends with "Save and share" (opens the share sheet) and "Save, share later".
+- The check before sharing happens once, for a house that came from an owner (`Tk2Listing.fromOwner`, `reviewed`). After that, and for every other house, it is just "Share".
+- Release needs: functions `tk2OwnerHouseAlert` and `tk2SendReminders`, an Apple push key in Firebase (missing in both projects), the owner web page, and a new phone build. No rules change.
+- Tests: `test/tk2/tk2_owner_share_test.dart`, `tests/backend/unit/test_reminders.py`. App 719 pass, 31 known picture failures on Linux; backend 1067 pass. Real push and a real phone not tried.

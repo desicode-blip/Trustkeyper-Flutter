@@ -208,7 +208,7 @@ List<Tk2Note> tk2Notes(Tk2Store store, DateTime now) {
           kind: 'houses',
           at: l.createdAt,
           title: 'Owner added a house',
-          body: '${l.ownerName.isEmpty ? 'The owner' : l.ownerName} filled in ${l.publicTitle} from your link. Check it and share it.',
+          body: '${l.ownerName.isEmpty ? 'The owner' : l.ownerName} filled in ${l.publicTitle} from your link.${store.needsReview(l) ? ' Check it and share it.' : ''}',
           icon: Icons.add_home_outlined,
           tone: 'ok',
           listingId: l.id,

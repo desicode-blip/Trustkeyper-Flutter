@@ -51,7 +51,15 @@ class Tk2Listing {
     this.ownerPhone = '',
     this.keys = '',
     this.note = '',
+    this.fromOwner = false,
+    this.reviewed = false,
   });
+
+  /// The house owner filled this in from the agent's link.
+  final bool fromOwner;
+
+  /// The agent went through the owner's details once ("Check and share").
+  final bool reviewed;
 
   // Shown to customers.
   final String society;
@@ -337,6 +345,8 @@ class Tk2Listing {
     String? ownerPhone,
     String? keys,
     String? note,
+    bool? fromOwner,
+    bool? reviewed,
   }) => Tk2Listing(
     id: id,
     property: property ?? this.property,
@@ -367,6 +377,8 @@ class Tk2Listing {
     ownerPhone: ownerPhone ?? this.ownerPhone,
     keys: keys ?? this.keys,
     note: note ?? this.note,
+    fromOwner: fromOwner ?? this.fromOwner,
+    reviewed: reviewed ?? this.reviewed,
   );
 
   Map<String, Object?> toJson() => {
@@ -398,6 +410,8 @@ class Tk2Listing {
     'ownerPhone': ownerPhone,
     'keys': keys,
     'note': note,
+    'fromOwner': fromOwner,
+    'reviewed': reviewed,
   };
 
   factory Tk2Listing.fromJson(Map<String, dynamic> json) => Tk2Listing(
@@ -432,6 +446,8 @@ class Tk2Listing {
     ownerPhone: json['ownerPhone'] as String? ?? '',
     keys: json['keys'] as String? ?? '',
     note: json['note'] as String? ?? '',
+    fromOwner: json['fromOwner'] == true,
+    reviewed: json['reviewed'] == true,
   );
 
   /// Rent line for cards: "₹32,000 incl. maintenance" or "₹32,000 + ₹3,000 maintenance".
@@ -1419,8 +1435,13 @@ class Tk2Store extends ChangeNotifier {
 
   /// Backend → this device: listings and off-market notes. Listings still
   /// uploading ([keep]) stay as they are on this device.
-  void applyListings(List<Tk2Listing> listings, Map<String, Tk2Inactive> off, {Set<String> keep = const {}}) {
+  /// [sentAt]: when each house was last written on the server.
+  void applyListings(List<Tk2Listing> listings, Map<String, Tk2Inactive> off, {Set<String> keep = const {}, Map<String, int> sentAt = const {}, DateTime? now}) {
     final local = {for (final l in _listings) l.id: l};
+    // An owner sent this house in the last day and it is new on this phone:
+    // tell the agent.
+    final since = (now ?? DateTime.now()).subtract(const Duration(days: 1)).millisecondsSinceEpoch;
+    newOwnerHouses.addAll([for (final l in listings) if (!local.containsKey(l.id) && needsReview(l) && (sentAt[l.id] ?? 0) >= since) l.id]);
     _listings
       ..clear()
       ..addAll([for (final l in listings) keep.contains(l.id) ? local[l.id] ?? l : l]);
@@ -1446,6 +1467,16 @@ class Tk2Store extends ChangeNotifier {
       ..addAll([for (final v in visits) v.code.isEmpty && (codes[v.id] ?? '').isNotEmpty ? v._copy(code: codes[v.id]) : v]);
     _save();
   }
+
+  /// Houses owners just sent, until the agent's app rings for them.
+  final List<String> newOwnerHouses = [];
+
+  /// The owner filled this house in and the agent has not checked it yet. Only
+  /// then is it reviewed before sharing. Houses already sent to a tenant, or
+  /// with a brokerage (only the agent can set one), were checked before this
+  /// was recorded.
+  bool needsReview(Tk2Listing l) =>
+      l.fromOwner && !l.reviewed && l.brokeragePayer == 'None' && !_tenants.any((t) => t.shared.contains(l.id));
 
   /// Visits customers just booked, until the broker app rings for them.
   final List<Tk2Visit> newVisits = [];

@@ -18,10 +18,23 @@ import 'tk2_widgets.dart';
 
 /// After the house facts: rent, deposit, move-in date, visit fee and photos.
 class Tk2ListingForm extends StatefulWidget {
-  const Tk2ListingForm({required this.store, required this.id, this.isNew = false, this.ownerMode = false, this.onDone, this.only, super.key});
+  const Tk2ListingForm({
+    required this.store,
+    required this.id,
+    this.isNew = false,
+    this.review = false,
+    this.ownerMode = false,
+    this.onDone,
+    this.only,
+    super.key,
+  });
   final Tk2Store store;
   final String id;
   final bool isNew;
+
+  /// First check of a house the owner filled in, on the way to sharing it:
+  /// ends in "Save and share" and returns true to the share flow.
+  final bool review;
 
   /// Edit just these steps of the property page's tabs: 'public' (what
   /// customers see: rent, visit times, fee, photos), 'private' (only you)
@@ -63,13 +76,16 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
     if (Tk2Cloud.live && amount > 0 && amount < 10) return 'Choose ₹0 or ₹10–₹500';
     return amount > Tk2Listing.maxVisitFee ? 'Visit fee can be up to ₹${Tk2Listing.maxVisitFee}' : null;
   }
+
   late final maintenance = TextEditingController(text: (start?.maintenance ?? 0) > 0 ? '${start!.maintenance}' : '');
   late bool included = start?.maintenanceIncluded ?? true;
   late bool negotiable = start?.rentNegotiable ?? false;
   late Set<String> who = Tk2Listing.tenantSet(start?.tenants ?? 'Anyone');
   // none · 15 · 30 · amount
   // Who pays the broker (Owner · Tenant · Both · None) and how much each.
-  late String payer = start?.brokeragePayer ?? 'None';
+  // Empty until chosen: only the agent knows this, so it is never assumed.
+  late String payer = _payerUnknown ? '' : start!.brokeragePayer;
+  late final bool _payerUnknown = start == null || widget.isNew || widget.review || widget.store.needsReview(start!);
   late final ownerFee = TextEditingController(text: (start?.ownerBrokerage ?? 0) > 0 ? '${start!.ownerBrokerage}' : '');
   late Set<int> visitDays = Tk2Listing.visitDaySet(start?.visitDays ?? 'all');
   int step = 0;
@@ -210,6 +226,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
       if (k == 'times' && visitDays.isEmpty) 'days',
       if (k == 'fee' && feeError != null) 'fee',
       if (k == 'fee' && tk2TokenError(token.text).$2 != null) 'token',
+      if (k == 'private' && payer.isEmpty) 'payer',
       if (k == 'private' && (payer == 'Owner' || payer == 'Both') && _num(ownerFee) <= 0) 'ownerFee',
       if (k == 'private' && (payer == 'Tenant' || payer == 'Both') && _num(brokerage) <= 0) 'tenantFee',
     };
@@ -218,7 +235,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
   int get _tenantFee => payer == 'Tenant' || payer == 'Both' ? _num(brokerage) : 0;
   int get _ownerFee => payer == 'Owner' || payer == 'Both' ? _num(ownerFee) : 0;
 
-  void _next() {
+  void _next({bool share = true}) {
     final need = _check(step);
     if (need.isNotEmpty) {
       setState(
@@ -235,7 +252,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
         step++;
       });
     } else {
-      _save();
+      _save(share: share);
     }
   }
 
@@ -250,38 +267,42 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool share = true}) async {
     final l = start;
     if (l == null) return;
     setState(() => saving = true);
     if (firstToken) await widget.store.setDefaultToken(_num(token));
     await widget.store.saveListing(
-      l.withDoor(door.text).copyWith(
-        rent: _num(rent),
-        deposit: _num(deposit),
-        brokerage: _tenantFee,
-        brokerageDays: Tk2Listing.daysFor(_num(rent), _tenantFee),
-        brokeragePayer: payer,
-        ownerBrokerage: _ownerFee,
-        visitDays: Tk2Listing.visitDayText(visitDays),
-        visitFrom: visitFrom,
-        visitTo: visitTo,
-        availableFrom: availableFrom,
-        photos: photos,
-        visitFee: _num(fee),
-        token: _num(token),
-        society: society.text.trim(),
-        locality: locality.text.trim(),
-        ownerName: ownerName.text.trim(),
-        ownerPhone: ownerPhone.text.trim(),
-        keys: keys,
-        note: note.text.trim(),
-        maintenance: included ? 0 : _num(maintenance),
-        maintenanceIncluded: included,
-        rentNegotiable: negotiable,
-        tenants: Tk2Listing.tenantText(who),
-        pets: pets,
-      ),
+      l
+          .withDoor(door.text)
+          .copyWith(
+            rent: _num(rent),
+            deposit: _num(deposit),
+            brokerage: _tenantFee,
+            brokerageDays: Tk2Listing.daysFor(_num(rent), _tenantFee),
+            brokeragePayer: payer.isEmpty ? 'None' : payer,
+            ownerBrokerage: _ownerFee,
+            visitDays: Tk2Listing.visitDayText(visitDays),
+            visitFrom: visitFrom,
+            visitTo: visitTo,
+            availableFrom: availableFrom,
+            photos: photos,
+            visitFee: _num(fee),
+            token: _num(token),
+            society: society.text.trim(),
+            locality: locality.text.trim(),
+            ownerName: ownerName.text.trim(),
+            ownerPhone: ownerPhone.text.trim(),
+            keys: keys,
+            note: note.text.trim(),
+            maintenance: included ? 0 : _num(maintenance),
+            maintenanceIncluded: included,
+            rentNegotiable: negotiable,
+            tenants: Tk2Listing.tenantText(who),
+            pets: pets,
+            // The whole form was gone through: no review before the next share.
+            reviewed: l.reviewed || (!widget.ownerMode && widget.only == null),
+          ),
     );
     if (!mounted) return;
     if (widget.onDone != null) {
@@ -291,7 +312,7 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
       context.go('/home');
       context.push('/p/${l.id}?added=1');
     } else {
-      context.pop();
+      context.pop(widget.review && share);
     }
   }
 
@@ -340,27 +361,47 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
                           'photos' => _photoStep(l),
                           _ => _privateStep(),
                         },
-                        // The button scrolls with the page, so the keyboard never hides it.
-                        const SizedBox(height: 28),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // Always on screen; the page scrolls above it, and it sits on
+              // top of the keyboard while typing.
+              Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFEDF1F6))),
+                ),
+                child: SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         PrimaryButton(
-                          label: last
-                              ? (widget.ownerMode
-                                    ? 'Next'
-                                    : widget.isNew
-                                    ? 'Save property'
-                                    : 'Save')
-                              : 'Next',
-                          icon: last && !widget.ownerMode ? Icons.check : Icons.chevron_right,
+                          label: !last || widget.ownerMode
+                              ? 'Next'
+                              : widget.review
+                              ? 'Save and share'
+                              : widget.isNew
+                              ? 'Save property'
+                              : 'Save',
+                          icon: !last || widget.ownerMode
+                              ? Icons.chevron_right
+                              : widget.review
+                              ? Icons.ios_share
+                              : Icons.check,
                           loading: saving,
                           onPressed: saving ? null : _next,
                         ),
-                        if (_keys[step] == 'photos' && photos.isEmpty) ...[
-                          const SizedBox(height: 4),
-                          Center(
-                            child: TextButton(onPressed: _next, child: const Text('Skip for now')),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
+                        if (_keys[step] == 'photos' && photos.isEmpty)
+                          TextButton(onPressed: saving ? null : _next, child: const Text('Skip for now'))
+                        else if (last && widget.review)
+                          TextButton(onPressed: saving ? null : () => _next(share: false), child: const Text('Save, share later')),
                       ],
                     ),
                   ),
@@ -496,14 +537,20 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
       decoration: InputDecoration(
         labelText: 'Visit fee',
         prefixText: '₹ ',
-        helperText: Tk2Cloud.live ? '₹0 for free or ₹10–₹500 for a paid visit' : _num(fee) == 0 ? 'Free visit – customers book without paying' : 'Up to ₹${Tk2Listing.maxVisitFee}. Type 0 for a free visit.',
+        helperText: Tk2Cloud.live
+            ? '₹0 for free or ₹10–₹500 for a paid visit'
+            : _num(fee) == 0
+            ? 'Free visit – customers book without paying'
+            : 'Up to ₹${Tk2Listing.maxVisitFee}. Type 0 for a free visit.',
         errorText: feeError,
       ),
     ),
     if (!Tk2Cloud.live && _num(fee) == 1)
       const Padding(
         padding: EdgeInsets.only(top: 8),
-        child: Text('₹1 tests checkout only. Both property agent shares (95p and 50p) are below the ₹1 Route minimum. Use ₹10 in Test mode to check refunds and transfers without spending money.'),
+        child: Text(
+          '₹1 tests checkout only. Both property agent shares (95p and 50p) are below the ₹1 Route minimum. Use ₹10 in Test mode to check refunds and transfers without spending money.',
+        ),
       ),
     const SizedBox(height: 28),
     const Text(
@@ -579,15 +626,24 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
 
   /// "Upload photos for this property": a link anyone can open to add photos.
   Future<void> _sharePhotoLink(Tk2Listing l) async {
-    final title = [l.property.rooms, if (society.text.trim().isNotEmpty) society.text.trim() else if (locality.text.trim().isNotEmpty) locality.text.trim()].join(' · ');
+    final title = [
+      l.property.rooms,
+      if (society.text.trim().isNotEmpty) society.text.trim() else if (locality.text.trim().isNotEmpty) locality.text.trim(),
+    ].join(' · ');
     // Server on: the link uploads straight to this house; else the demo link.
     String link;
     try {
       final drop = await widget.store.photoDropFor(l.id, title);
       if (drop != null) _watchDrop(drop);
-      link = drop != null ? tk2PhotoDropLink(drop, title, widget.store.brokerName, widget.store.brokerPhone) : tk2PhotoLink(title, widget.store.brokerName, widget.store.brokerPhone);
+      link = drop != null
+          ? tk2PhotoDropLink(drop, title, widget.store.brokerName, widget.store.brokerPhone)
+          : tk2PhotoLink(title, widget.store.brokerName, widget.store.brokerPhone);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('Could not make the link. Check your internet and try again.')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('Could not make the link. Check your internet and try again.')));
+      }
       return;
     }
     if (!mounted) return;
@@ -609,6 +665,85 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
   }
 
   List<Widget> _privateStep() => [
+    // The one thing only the agent can answer, so it comes first and looks
+    // different from the details below, which are only checked.
+    Container(
+      key: const ValueKey('brokerage-question'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: missing.contains('payer') ? AppColors.error : AppColors.primary, width: 1.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Who pays the brokerage fee?',
+            style: TextStyle(fontSize: 22, height: 28 / 22, fontWeight: FontWeight.w700, color: AppColors.heading),
+          ),
+          const SizedBox(height: 4),
+          const Text('Your fee for finding the tenant.', style: TextStyle(fontSize: 15, color: AppColors.body)),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final choice in const ['Owner', 'Tenant', 'Both', 'None'])
+                ChoiceChip(
+                  label: Text(choice == 'None' ? 'No one' : choice),
+                  backgroundColor: Colors.white,
+                  selected: payer == choice,
+                  onSelected: (_) => setState(() {
+                    payer = choice;
+                    missing.removeAll(const ['payer', 'ownerFee', 'tenantFee']);
+                  }),
+                ),
+            ],
+          ),
+          if (missing.contains('payer')) _needed('Choose who pays you'),
+          if (payer == 'Owner' || payer == 'Both') ...[
+            const SizedBox(height: 16),
+            _moneyField(ownerFee, 'From owner', bad: missing.contains('ownerFee'), filled: true),
+            if (missing.contains('ownerFee')) _needed('Type the owner\'s brokerage'),
+            _feePresets(ownerFee),
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 4),
+              child: Text('Tenants never see this amount.', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+            ),
+          ],
+          if (payer == 'Tenant' || payer == 'Both') ...[
+            const SizedBox(height: 16),
+            _moneyField(brokerage, 'From tenant', bad: missing.contains('tenantFee'), filled: true),
+            if (missing.contains('tenantFee')) _needed('Type the tenant\'s brokerage'),
+            _feePresets(brokerage),
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 4),
+              child: Text('Tenants see this amount before they book.', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+            ),
+          ],
+          if (payer.isNotEmpty && payer != 'None') ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('You will get', style: TextStyle(color: Color(0xFF008763), fontSize: 16)),
+                  ),
+                  Text(
+                    Tk2Store.money(_tenantFee + _ownerFee),
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.heading),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+    const SizedBox(height: 24),
+    if (widget.review) _label('Check the rest'),
     Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -660,55 +795,6 @@ class _Tk2ListingFormState extends State<Tk2ListingForm> {
           ),
           const SizedBox(height: 16),
           _text(note, 'Note for yourself', Icons.sticky_note_2_outlined, filled: true),
-          // Brokerage: same flow as the main app (who pays, how much each).
-          const SizedBox(height: 20),
-          _label('Your brokerage · who pays you?'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final choice in const ['Owner', 'Tenant', 'Both', 'None'])
-                ChoiceChip(
-                  label: Text(choice),
-                  selected: payer == choice,
-                  onSelected: (_) => setState(() {
-                    payer = choice;
-                    missing.removeAll(const ['ownerFee', 'tenantFee']);
-                  }),
-                ),
-            ],
-          ),
-          if (payer == 'Owner' || payer == 'Both') ...[
-            const SizedBox(height: 16),
-            _moneyField(ownerFee, 'From owner', bad: missing.contains('ownerFee'), filled: true),
-            if (missing.contains('ownerFee')) _needed('Type the owner\'s brokerage'),
-            _feePresets(ownerFee),
-          ],
-          if (payer == 'Tenant' || payer == 'Both') ...[
-            const SizedBox(height: 16),
-            _moneyField(brokerage, 'From tenant', bad: missing.contains('tenantFee'), filled: true),
-            if (missing.contains('tenantFee')) _needed('Type the tenant\'s brokerage'),
-            _feePresets(brokerage),
-            const Padding(
-              padding: EdgeInsets.only(top: 6, left: 4),
-              child: Text('Tenants see this amount before they book.', style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text('You will get', style: TextStyle(color: Color(0xFF008763), fontSize: 16)),
-                ),
-                Text(
-                  Tk2Store.money(_tenantFee + _ownerFee),
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.heading),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     ),

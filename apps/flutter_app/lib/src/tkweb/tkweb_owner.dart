@@ -205,6 +205,7 @@ class _TkwOwnerCountState extends State<TkwOwnerCount> {
           askThings: false,
           firstStage: 3,
           initialName: 'My house',
+          initialCity: '',
           heading: 'Your house',
           doneLabel: 'Next: rent',
           onSelected: (BrokerProperty p) {
@@ -565,6 +566,16 @@ class _TkwOwnerKeysState extends State<TkwOwnerKeys> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const Text(
+              'Who has the house keys now?',
+              style: TextStyle(fontSize: 20, height: 26 / 20, fontWeight: FontWeight.w700, color: AppColors.heading),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'We ask this person for the keys when someone comes to see the house.',
+              style: TextStyle(fontSize: 15, height: 21 / 15, color: AppColors.muted),
+            ),
+            const SizedBox(height: 16),
             for (final (c, svg) in choices) _option(c, svg),
             if (bad.contains('who')) const Text('Choose who has the keys', style: TextStyle(fontSize: 14.5, color: AppColors.error)),
           ],

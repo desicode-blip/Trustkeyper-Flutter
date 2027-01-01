@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_colors.dart';
 import '../features/broker/presentation/broker_onboarding.dart';
@@ -16,6 +17,18 @@ typedef Tk2To = ({String name, String phone, String email});
 Future<void> showTk2Send(BuildContext context, Tk2Store store, Tk2Listing l, {Tk2To? to}) async {
   if (to == null) return showTk2Share(context, store, l);
   await tk2SendHomes(context, store, [l], to);
+}
+
+/// The first time a house an owner filled in is shared, the agent goes through
+/// it, ending in "Save and share". Returns [homes] as they are after that, or
+/// null when the agent stopped. Every other share passes straight through.
+Future<List<Tk2Listing>?> tk2ReviewFirst(BuildContext context, Tk2Store store, List<Tk2Listing> homes) async {
+  for (final l in homes) {
+    if (!store.needsReview(store.listing(l.id) ?? l)) continue;
+    final share = await context.push<bool>('/listing/${l.id}?review=1');
+    if (share != true || !context.mounted) return null;
+  }
+  return [for (final l in homes) store.listing(l.id) ?? l];
 }
 
 /// Your tenants who are looking, for the share sheet: ones this home suits
@@ -37,7 +50,10 @@ List<Tk2SharePerson> tk2PeopleFor(Tk2Store store, Tk2Listing l) {
 
 /// Property share: 1 your tenants in the app, 2 Copy link, 3 WhatsApp,
 /// WhatsApp Business, Text message, Email, Gmail.
-Future<void> showTk2Share(BuildContext context, Tk2Store store, Tk2Listing l) async {
+Future<void> showTk2Share(BuildContext context, Tk2Store store, Tk2Listing listing) async {
+  final checked = await tk2ReviewFirst(context, store, [listing]);
+  if (checked == null || !context.mounted) return;
+  final l = checked.single;
   if (!await tk2ReadyToShare(context, store, [l]) || !context.mounted) return;
   final text = store.shareText(l);
   final pick = await tk2ShareSheet(
@@ -74,6 +90,9 @@ Future<void> showTk2Share(BuildContext context, Tk2Store store, Tk2Listing l) as
 /// homes as sent to them. Returns false when nothing went out.
 Future<bool> tk2SendHomes(BuildContext context, Tk2Store store, List<Tk2Listing> homes, Tk2To to) async {
   if (homes.isEmpty) return false;
+  final checked = await tk2ReviewFirst(context, store, homes);
+  if (checked == null || !context.mounted) return false;
+  homes = checked;
   if (!await tk2ReadyToShare(context, store, homes) || !context.mounted) return false;
   if (!await tk2SureToSendAgain(context, store, homes, to) || !context.mounted) return false;
   final first = to.name.trim().split(' ').first;

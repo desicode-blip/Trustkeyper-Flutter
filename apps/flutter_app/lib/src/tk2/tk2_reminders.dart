@@ -100,6 +100,8 @@ class Tk2RemindersClient with WidgetsBindingObserver {
           message.data['kind'] == 'tk2_reminder' &&
           message.data['category'] == 'plan') {
         onPlanReminder?.call();
+      } else if (message.data['category'] == 'owner_house') {
+        // The app is open: the house itself arrives and rings (Tk2Shell).
       } else if (active && message.data['kind'] == 'tk2_reminder' && message.data['screen'] == 'notifications') {
         onVisitUpdate?.call(message.notification?.body ?? 'Your visit status changed.');
       }

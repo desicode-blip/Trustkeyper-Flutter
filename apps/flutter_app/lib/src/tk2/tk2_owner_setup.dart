@@ -8,6 +8,7 @@ import '../features/broker/data/property_onboarding.dart';
 import '../features/broker/presentation/onboarding_widgets.dart';
 import 'tk2_deal_screens.dart' show saveTk2PrivateFile;
 import 'tk2_manage_screens.dart' show Tk2ConfidentialPanel;
+import 'tk2_send.dart';
 import 'tk2_store.dart';
 
 /// The house a broker asked its owner to add ("Send link to owner").
@@ -149,7 +150,11 @@ class _Body extends StatelessWidget {
       onBack: () => _back(context),
       footer: [
         if (got)
-          PrimaryButton(label: 'Check and share', icon: Icons.chevron_right, onPressed: () => context.push('/listing/${h.id}'))
+          PrimaryButton(
+            label: store.needsReview(h) ? 'Check and share' : 'Share',
+            icon: Icons.chevron_right,
+            onPressed: () => showTk2Share(context, store, h),
+          )
         else ...[
           PrimaryButton(label: 'Remind $_first', icon: Icons.send_outlined, onPressed: () => _remind(context)),
           if (item.channel != 'email') ...[
@@ -170,7 +175,7 @@ class _Body extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (got)
-          const OnbBanner('The owner sent the house. Check the details, add anything missing, then share it.', kind: 'ok', icon: Icons.check_circle_outline)
+          OnbBanner(store.needsReview(h) ? 'The owner sent the house. Check the details, add anything missing, then share it.' : 'You checked this house. Share it with tenants any time.', kind: 'ok', icon: Icons.check_circle_outline)
         else if (store.sync == null)
           OnbBanner('Link sent ${_ago(item.lastAskedAt)}. In this test build the house reaches you when $_first sends it on WhatsApp.', kind: 'wait', icon: Icons.schedule)
         else

@@ -91,6 +91,7 @@ class Tk2Notify {
 
   static const today = 'today';
   static const visits = 'visits';
+  static const owners = 'owners';
   static const tasks = 'tasks';
   static const rent = 'rent';
   static const inspection = 'inspection';
@@ -103,6 +104,7 @@ class Tk2Notify {
   static const kinds = [
     (today, "Today's work every morning", 'A daily reminder to review your Plan'),
     (visits, 'Visits', 'New bookings, customer cancellations and an hour before a visit'),
+    (owners, 'House details from owners', 'When an owner fills in the house from your link'),
     (tasks, 'My tasks', 'At the time you set on a task you added'),
     (rent, 'Rent and owner payments', 'When rent or your fee is not marked paid after the due day'),
     (inspection, 'Inspections', 'On the day a house inspection is due'),

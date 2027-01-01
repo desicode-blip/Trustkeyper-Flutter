@@ -25,6 +25,7 @@ MESSAGES = {
     "earned": "Visit code confirmed. Your share is 95% of the visit fee. Check Payments.",
     "absence": "A tenant reported a missed visit. The booking is under review.",
     "review_closed": "The missed visit report was dismissed. Check Visits.",
+    "owner_house": "An owner sent their house details. Open TrustKeyper to check and share it.",
     "plan": "You have a reminder. Open TrustKeyper to review your work.",
 }
 
@@ -150,7 +151,7 @@ class ReminderService:
         path = f"{DEVICES}/{device}"
         row = record(await self.store.read(path))
         if (row.get("uid") != uid or row.get("expiresMs", 0) <= self.now()
-                or not row.get("token") or (kind != "plan" and not row.get("visits"))):
+                or not row.get("token") or (kind not in ("plan", "owner_house") and not row.get("visits"))):
             return True
         try:
             return await self._deliver(path, row, uid, kind, tag)
@@ -198,6 +199,8 @@ class ReminderService:
         await self.store.transaction(expire)
 
     async def _visit(self, key, row, now):
+        if row["kind"] == "owner_house":
+            return await self._owner_house(key, row, now)
         visit = record(await self.store.read("tk2Visits/" + row["visitId"]))
         kind = row["kind"]
         status = visit.get("status")
@@ -214,9 +217,32 @@ class ReminderService:
         uid = visit.get("brokerUid")
         if not uid or not valid or row["scheduledMs"] < now - 30 * MINUTE:
             return {"dueMs": NEVER}
+        return await self._alert(key, row, uid, kind, "visits", now)
+
+    async def queue_owner_house(self, listing_id):
+        """An owner sent a house from the agent's link. Safe to run twice."""
+        path = f"{ALERTS}/{listing_id}_owner_house"
+        now = self.now()
+
+        async def save(tx):
+            house = record(await tx.get("tk2Private/" + listing_id))
+            if not all(house.get(k) for k in ("brokerUid", "ownerUid", "inviteId")) or await tx.get(path):
+                return
+            tx.set(path, {"kind": "owner_house", "listingId": listing_id, "dueMs": now, "scheduledMs": now})
+
+        await self.store.transaction(save)
+
+    async def _owner_house(self, key, row, now):
+        house = record(await self.store.read("tk2Private/" + row["listingId"]))
+        uid = house.get("brokerUid")
+        if not uid or row["scheduledMs"] < now - 30 * MINUTE:
+            return {"dueMs": NEVER}
+        return await self._alert(key, row, uid, "owner_house", "owners", now)
+
+    async def _alert(self, key, row, uid, kind, setting, now):
         profile = record(await self.store.read("tk2Brokers/" + uid))
         muted = record(profile.get("notify")).get("off", [])
-        if not profile or not isinstance(muted, list) or "visits" in muted:
+        if not profile or not isinstance(muted, list) or setting in muted:
             return {"dueMs": NEVER}
         failed = []
         for device in row.get("retry", []) or await self.store.devices(uid):

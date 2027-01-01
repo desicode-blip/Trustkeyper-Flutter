@@ -272,3 +272,33 @@ async def test_bank_notification_is_os_visible_and_short_lived(monkeypatch):
     assert message.notification.body == "Payout bank verified"
     assert message.apns.headers["apns-push-type"] == "alert"
     assert message.android.ttl == 3600 and message.android.notification.tag == "bank-event"
+
+
+async def test_owner_house_rings_the_agent_once_and_follows_its_own_setting(env):
+    await env.service.register(AUTH, {**DEVICE, "visits": False, "slots": []})
+    env.store.rows = {k: v for k, v in env.store.rows.items() if not k.startswith(ALERTS)}
+    # A house the agent added has no owner invite: no alert.
+    env.store.set("tk2Private/own", {"brokerUid": "broker"})
+    await env.service.queue_owner_house("own")
+    env.store.set("tk2Private/house", {"brokerUid": "broker", "ownerUid": "owner", "inviteId": "invite"})
+    await env.service.queue_owner_house("house")
+    await env.service.run()
+    await env.service.queue_owner_house("house")
+    await env.service.run()
+    assert [p["data"]["category"] for p in env.sent] == ["owner_house"]
+    env.store.set("tk2Private/next", {"brokerUid": "broker", "ownerUid": "owner", "inviteId": "invite2"})
+    env.store.set("tk2Brokers/broker", {"notify": {"off": ["owners"]}})
+    await env.service.queue_owner_house("next")
+    await env.service.run()
+    assert len(env.sent) == 1
+
+
+async def test_phone_alerts_carry_a_sound(monkeypatch):
+    from backend.infrastructure.firebase import messaging as fcm
+
+    seen = []
+    monkeypatch.setattr(fcm.messaging, "send_each_for_multicast",
+                        lambda message: seen.append(message) or SimpleNamespace(responses=[]))
+    await fcm.getMessaging()["sendEachForMulticast"]({"tokens": ["t"], "data": {"category": "owner_house"}})
+    assert seen[0].apns.payload.aps.sound == "default"
+    assert seen[0].android.notification.sound == "default"

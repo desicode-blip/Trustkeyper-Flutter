@@ -718,7 +718,7 @@ class _Tk2DesignDetailState extends State<Tk2DesignDetail> {
                 if (store.isActive(l.id)) ...[
                   const SizedBox(width: 12),
                   Expanded(
-                    child: PrimaryButton(label: 'Share', onPressed: () => showTk2Share(context, store, l)),
+                    child: PrimaryButton(label: store.needsReview(l) ? 'Check and share' : 'Share', onPressed: () => showTk2Share(context, store, l)),
                   ),
                 ],
               ],

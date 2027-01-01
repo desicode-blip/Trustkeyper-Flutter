@@ -1,119 +1,7 @@
+import '../features/broker/data/city_areas.dart';
 import 'tk2_store.dart';
 
-/// Hyderabad areas (from the Rental Desk list, plus more).
-const tk2Areas = [
-  'Gachibowli',
-  'Kondapur',
-  'Madhapur',
-  'Hitech City',
-  'Financial District',
-  'Nanakramguda',
-  'Kokapet',
-  'Narsingi',
-  'Puppalaguda',
-  'Manikonda',
-  'Nallagandla',
-  'Tellapur',
-  'Kollur',
-  'Gopanpally',
-  'Lingampally',
-  'Chandanagar',
-  'Miyapur',
-  'Bachupally',
-  'Nizampet',
-  'Kukatpally',
-  'KPHB',
-  'Jubilee Hills',
-  'Banjara Hills',
-  'Film Nagar',
-  'Raidurg',
-  'Khajaguda',
-  'Shaikpet',
-  'Tolichowki',
-  'Mehdipatnam',
-  'Attapur',
-  'Begumpet',
-  'Ameerpet',
-  'Somajiguda',
-  'Secunderabad',
-  'Kompally',
-  'Uppal',
-  'LB Nagar',
-  'Kothapet',
-  'Dilsukhnagar',
-  'Gandipet',
-  'Osman Nagar',
-  'Serilingampally',
-  'Hafeezpet',
-  'Hydernagar',
-  'Pragathi Nagar',
-  'Moosapet',
-  'Erragadda',
-  'SR Nagar',
-  'Panjagutta',
-  'Mokila',
-  'Shamshabad',
-  'Adibatla',
-  'Pocharam',
-  'Kokapet Neopolis',
-  'Mindspace',
-  'Alkapur Township',
-  'Bowenpally',
-  'Kapra',
-  'Sainikpuri',
-  'Malkajgiri',
-  'Habsiguda',
-  'Tarnaka',
-  'Nagole',
-  'Madinaguda',
-  'Ameenpur',
-  'Beeramguda',
-  'Patancheru',
-  'Shamirpet',
-  'Medchal',
-  'Kismatpur',
-  'Bandlaguda Jagir',
-  'Rajendranagar',
-  'Manchirevula',
-  'Gowlidoddi',
-  'Masjid Banda',
-  'Botanical Garden',
-  'Kavuri Hills',
-  'Ayyappa Society',
-  'Jubilee Enclave',
-  'Whitefields',
-  'Sriram Nagar',
-  'Vittal Rao Nagar',
-  'Kothaguda',
-  'Madhura Nagar',
-  'Yousufguda',
-  'Borabanda',
-  'Sanath Nagar',
-  'Balanagar',
-  'Jeedimetla',
-  'Suchitra',
-  'Alwal',
-  'Trimulgherry',
-  'Marredpally',
-  'Himayatnagar',
-  'Abids',
-  'Nampally',
-  'Lakdikapul',
-  'Khairatabad',
-  'Narayanguda',
-  'Kachiguda',
-  'Malakpet',
-  'Saroornagar',
-  'Vanasthalipuram',
-  'Hayathnagar',
-  'Boduppal',
-  'Peerzadiguda',
-  'Ghatkesar',
-  'ECIL',
-  'AS Rao Nagar',
-  'Neredmet',
-  'Yapral',
-];
+export '../features/broker/data/city_areas.dart' show tk2Areas;
 
 /// Well-known gated societies in Hyderabad.
 const tk2Societies = [
@@ -195,13 +83,20 @@ List<String> tk2PlaceSuggestions(String typed, Tk2Store store, {Iterable<String>
   return out.take(max).toList();
 }
 
-/// Suggestions for one property's "Society" or "Area / locality" box.
-List<String> tk2PropertyPlaceSuggestions(String typed, String kind, Tk2Store store) {
+/// Suggestions for one property's "Society" or "Area / locality" box, from the
+/// 3rd letter: only places in [city], and none until the city is chosen.
+List<String> tk2PropertyPlaceSuggestions(String typed, String kind, String city, Tk2Store store) {
   final q = typed.trim().toLowerCase();
-  if (q.length < 3) return const [];
+  final chosen = cityNamed(city);
+  if (q.length < 3 || chosen.isEmpty) return const [];
+  // Older homes were saved without a city; they are all in Hyderabad.
+  final own = [
+    for (final l in store.listings)
+      if ((l.property.city.trim().isEmpty ? 'Hyderabad' : cityNamed(l.property.city)).toLowerCase() == chosen.toLowerCase()) l,
+  ];
   final source = kind == 'society'
-      ? [for (final l in store.listings) l.society, ...tk2Societies]
-      : [for (final l in store.listings) l.area.split(',').first, ...tk2Areas];
+      ? [for (final l in own) l.society, if (chosen == 'Hyderabad') ...tk2Societies]
+      : [for (final l in own) l.area.split(',').first, ...areasOf(chosen)];
   final seen = <String>{};
   final starts = <String>[], has = <String>[];
   for (final raw in source) {

@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../data/broker_property_repository.dart';
+import '../data/city_areas.dart';
 import 'onboarding_start_screens.dart';
 import 'onboarding_widgets.dart';
 
@@ -28,6 +29,7 @@ class BrokerPropertyScreen extends StatefulWidget {
     this.firstStage,
     this.initialName = '',
     this.heading,
+    this.initialCity = 'Hyderabad',
     super.key,
   });
 
@@ -60,13 +62,18 @@ class BrokerPropertyScreen extends StatefulWidget {
   /// Title instead of "Add new property" (the owner's web flow says "Your house").
   final String? heading;
 
+  /// City of a new property before one is picked. Empty on the owner's page:
+  /// they pick it, since their house can be in any city.
+  final String initialCity;
+
   final BrokerPropertyRepository? repository;
   final BrokerProperty? initialProperty;
   final ValueChanged<BrokerProperty>? onSelected;
 
   /// TrustKeeper 2 sets this: suggestions for "Society" and "Area / locality"
-  /// from the 3rd letter typed ([kind] is 'society' or 'area'). Null = none.
-  static List<String> Function(String typed, String kind)? placeSuggestions;
+  /// from the 3rd letter typed ([kind] is 'society' or 'area'), in the chosen
+  /// city. Null = none.
+  static List<String> Function(String typed, String kind, String city)? placeSuggestions;
 
   @override
   State<BrokerPropertyScreen> createState() => _BrokerPropertyScreenState();
@@ -80,7 +87,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
   final flat = TextEditingController();
   final society = TextEditingController();
   final area = TextEditingController();
-  final city = TextEditingController(text: 'Hyderabad');
+  late final city = TextEditingController(text: widget.initialCity);
   bool legacy = false;
   bool get _oneLine =>
       legacy &&
@@ -722,7 +729,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
     final suggest = BrokerPropertyScreen.placeSuggestions;
     final typed = c.text.trim();
     final options = suggest != null && (kind == 'area' || kind == 'society') && _suggesting == kind && typed.length >= 3
-        ? suggest(typed, kind).where((o) => o.toLowerCase() != typed.toLowerCase()).toList()
+        ? suggest(typed, kind, city.text).where((o) => o.toLowerCase() != typed.toLowerCase()).toList()
         : const <String>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -739,6 +746,7 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
           ),
           decoration: InputDecoration(
             labelText: label,
+            helperText: kind == 'area' && suggest != null && !legacy && city.text.trim().isEmpty ? 'Choose the city first to see its areas' : null,
             errorText: key != null && bad.contains(key) ? need : null,
           ),
         ),
@@ -772,9 +780,52 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
     );
   }
 
+  Future<void> _pickCity() async {
+    FocusScope.of(context).unfocus();
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (_) => _CitySheet(current: city.text),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      // An area picked from the other city's list is wrong now. Typed ones stay.
+      final typed = area.text.trim();
+      if (cityNamed(picked) != cityNamed(city.text) && areasOf(city.text).contains(typed) && !areasOf(picked).contains(typed)) {
+        area.clear();
+      }
+      city.text = picked;
+      _suggesting = null;
+      bad.remove('city');
+    });
+  }
+
+  Widget _cityField() => Semantics(
+    button: true,
+    child: InkWell(
+      key: const ValueKey('property-city'),
+      borderRadius: BorderRadius.circular(16),
+      onTap: _pickCity,
+      child: InputDecorator(
+        isEmpty: city.text.trim().isEmpty,
+        decoration: InputDecoration(
+          labelText: 'City',
+          suffixIcon: const Icon(Icons.expand_more, color: AppColors.muted),
+          errorText: bad.contains('city') ? 'Choose the city' : null,
+        ),
+        child: Text(city.text, style: const TextStyle(fontSize: 18, height: 24 / 18, color: AppColors.heading)),
+      ),
+    ),
+  );
+
   Widget _addressFields() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      // City first: the area box suggests places in that city.
+      _cityField(),
+      const SizedBox(height: 14),
       // Address in parts: flat stays private, the rest can be shown.
       _part(
         flat,
@@ -801,8 +852,6 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
       _part(society, 'Society / building name (if any)', null, null),
       const SizedBox(height: 14),
       _part(area, 'Area / locality', 'area', 'Type the area'),
-      const SizedBox(height: 14),
-      _part(city, 'City', 'city', 'Type the city'),
       const SizedBox(height: 26),
       TextField(
         key: const ValueKey('property-size'),
@@ -1604,6 +1653,74 @@ class _BrokerPropertyScreenState extends State<BrokerPropertyScreen> {
     } finally {
       if (mounted) setState(() => saving = false);
     }
+  }
+}
+
+/// Pick a city: the list, a search box, and "Use …" for a city not listed.
+class _CitySheet extends StatefulWidget {
+  const _CitySheet({required this.current});
+  final String current;
+
+  @override
+  State<_CitySheet> createState() => _CitySheetState();
+}
+
+class _CitySheetState extends State<_CitySheet> {
+  String typed = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final cities = citiesMatching(typed);
+    final other = typed.trim();
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .62,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 14),
+              child: Text(
+                'Which city is the house in?',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.heading),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: TextField(
+                key: const ValueKey('city-search'),
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Search city', prefixIcon: Icon(Icons.search)),
+                onChanged: (v) => setState(() => typed = v),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                children: [
+                  for (final c in cities)
+                    ListTile(
+                      leading: const Icon(Icons.location_city_outlined, color: AppColors.primaryDark),
+                      title: Text(c, style: const TextStyle(fontSize: 17, color: AppColors.heading)),
+                      trailing: c == cityNamed(widget.current) ? const Icon(Icons.check, color: AppColors.primary) : null,
+                      onTap: () => Navigator.of(context).pop(c),
+                    ),
+                  if (other.length >= 2 && !cities.contains(cityNamed(other)))
+                    ListTile(
+                      key: const ValueKey('city-other'),
+                      leading: const Icon(Icons.add_location_alt_outlined, color: AppColors.primaryDark),
+                      title: Text('Use “$other”', style: const TextStyle(fontSize: 17, color: AppColors.heading)),
+                      onTap: () => Navigator.of(context).pop(other),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

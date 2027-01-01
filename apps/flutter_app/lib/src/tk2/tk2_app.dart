@@ -41,6 +41,7 @@ import 'tk2_notes.dart';
 import 'tk2_places.dart';
 import 'tk2_owner_setup.dart';
 import 'tk2_payout.dart';
+import 'tk2_send.dart';
 import 'tk2_store.dart';
 import 'tk2_tenants.dart';
 import 'tk2_today.dart';
@@ -86,7 +87,7 @@ class _TrustKeeper2AppState extends State<TrustKeeper2App> {
 /// Reminders to owners of houses being set up open WhatsApp, Messages or
 /// email for real, the same way the link went last time.
 void tk2WireOwnerMessages(Tk2Store store) {
-  BrokerPropertyScreen.placeSuggestions = (typed, kind) => tk2PropertyPlaceSuggestions(typed, kind, store);
+  BrokerPropertyScreen.placeSuggestions = (typed, kind, city) => tk2PropertyPlaceSuggestions(typed, kind, city, store);
   OnbOwnerMessages.ready = tk2OwnerReady;
   OnbOwnerMessages.link = (item, owner) {
     final c = tk2OwnerContact(item, owner);
@@ -188,6 +189,7 @@ GoRouter _tk2Router(Tk2Store store, bool authenticated) => GoRouter(
         store: store,
         id: state.pathParameters['id']!,
         isNew: state.uri.queryParameters['new'] == '1',
+        review: state.uri.queryParameters['review'] == '1',
         only: state.uri.queryParameters['only'],
       ),
     ),
@@ -383,6 +385,7 @@ class _Tk2ShellState extends State<Tk2Shell> {
   void initState() {
     super.initState();
     widget.store.addListener(_newVisits);
+    widget.store.addListener(_newOwnerHouses);
     final sync = widget.store.sync;
     if (sync != null && Tk2Cloud.hasBrokerSession) {
       final client = Tk2RemindersClient(widget.store, () {
@@ -411,14 +414,50 @@ class _Tk2ShellState extends State<Tk2Shell> {
       unawaited(client.start());
     }
     // Booked while the app was closed: already here when Home opens.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _newVisits());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _newVisits();
+      _newOwnerHouses();
+    });
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_newVisits);
+    widget.store.removeListener(_newOwnerHouses);
     unawaited(widget.store.sync?.reminders?.stop());
     super.dispose();
+  }
+
+  /// An owner filled in their house from the agent's link: ring, and show an
+  /// alert over whatever is open.
+  void _newOwnerHouses() {
+    final store = widget.store;
+    if (!mounted || store.newOwnerHouses.isEmpty) return;
+    final homes = [for (final id in store.newOwnerHouses) ?store.listing(id)];
+    store.newOwnerHouses.clear();
+    if (homes.isEmpty || !store.notify.isOn(Tk2Notify.owners) || store.notesMuted.contains('houses')) return;
+    tk2RingNewVisit();
+    final l = homes.last;
+    final who = l.ownerName.trim().isEmpty ? 'The owner' : l.ownerName.trim();
+    // The store tells us while it is still updating; open the alert after that.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final check = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          key: const ValueKey('owner-house-alert'),
+          icon: const Icon(Icons.add_home_outlined, size: 36, color: AppColors.primary),
+          title: const Text('Owner sent the house details', textAlign: TextAlign.center),
+          content: Text('$who filled in ${l.publicTitle}.${homes.length > 1 ? ' ${homes.length - 1} more came in too.' : ''} Check it and share it with tenants.', textAlign: TextAlign.center),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Later')),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Check and share')),
+          ],
+        ),
+      );
+      if (check == true && mounted) await showTk2Share(context, store, l);
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// A customer booked: ring loudly and say who, when and where.

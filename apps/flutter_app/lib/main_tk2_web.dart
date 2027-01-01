@@ -79,7 +79,7 @@ Future<void> _openPropertyApp(String fragment) async {
   // Still logged in from last time: follow own visits again.
   if (Tk2Cloud.uid != null && TkwSession.instance.signedIn) Tk2Store.instance.sync?.startTenant();
   // Owner adding a house: area and society suggestions as in the broker app.
-  BrokerPropertyScreen.placeSuggestions = (typed, kind) => tk2PropertyPlaceSuggestions(typed, kind, Tk2Store.instance);
+  BrokerPropertyScreen.placeSuggestions = (typed, kind, city) => tk2PropertyPlaceSuggestions(typed, kind, city, Tk2Store.instance);
   final start = await TkwStart.fromFragment(fragment);
   runApp(TkWebApp(start: start));
 }
