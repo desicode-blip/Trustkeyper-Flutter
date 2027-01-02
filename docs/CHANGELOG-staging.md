@@ -2376,4 +2376,5 @@ Aman chose "Automatically after onboarding" (1 Jan): only Razorpay's check shoul
 - Nobody at TrustKeyper looks at the Aadhaar before this approval. The team can still pause or reject an account later.
 - The app asks for it at the end of the onboarding and before a home goes to a tenant, then passes the bank to Razorpay as before. Until the function is deployed, the account keeps waiting and the notice says so.
 - Razorpay code, live rules and payouts are unchanged. Tenants still can't book before Razorpay has checked the bank. A UPI ID alone is not enough for approval.
-- To go live (needs Aman's yes): deploy only this function to `trustkeyper`, and open it to the app like the other account functions.
+- To go live (Aman said yes, 2 Jan): `bash scripts/package-onboarding-approval.sh <empty folder>` makes a folder with only this function (codebase `onboarding-approval`), then `firebase deploy --project trustkeyper --only functions:onboarding-approval` from there, and open it to the app like the other account functions. Undo: delete this one function; the app then waits for approval by hand again.
+- The server account it runs as must be able to read the agents' photos in the app's file storage.
